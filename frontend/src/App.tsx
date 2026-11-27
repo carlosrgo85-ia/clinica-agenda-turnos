@@ -39,6 +39,7 @@ import { SecretsPage } from "./pages/SecretsPage";
 import { InsurersPage } from "./pages/InsurersPage";
 import { PlatformInsurersPage } from "./pages/PlatformInsurersPage";
 import { CatalogsHubPage } from "./pages/CatalogsHubPage";
+import { HelpPage } from "./pages/HelpPage";
 
 export default function App() {
   return (
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="/test-chat" element={<TestChatPage />} />
               <Route path="/patients" element={<PatientsPage />} />
               <Route path="/patients/:patientId" element={<PatientDetailPage />} />
+              <Route path="/help" element={<HelpPage />} />
 
               {/* Las de plataforma cuelgan de /platform, como en el backend.
                   Los catálogos van un nivel más abajo, en /platform/catalogs:

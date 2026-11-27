@@ -111,13 +111,19 @@ describe("las secciones del menú", () => {
 
   it("lo frecuente va arriba y la configuración, los accesos y el sistema al fondo", () => {
     const orden = groupNavItems(NAV_ITEMS, todos).map((g) => g.group.id);
-    expect(orden).toEqual(["plataforma", "dia", "seguimiento", "configuracion", "accesos", "sistema"]);
+    expect(orden).toEqual(["plataforma", "dia", "seguimiento", "configuracion", "accesos", "sistema", "ayuda"]);
     const dia = groupNavItems(NAV_ITEMS, deClinica).find((g) => g.group.id === "dia")!;
     expect(dia.items.map((i) => i.title)).toEqual(["Agenda", "Citas", "Pacientes", "Por atender", "Conversaciones"]);
     expect(dia.group.defaultCollapsed).toBe(false);
     for (const id of ["configuracion", "accesos", "sistema"] as const) {
       expect(NAV_GROUPS.find((g) => g.id === id)!.defaultCollapsed, id).toBe(true);
     }
+  });
+
+  it("la Ayuda la ve cualquier usuario con sesión, aun sin ningún permiso", () => {
+    const sinPermisos = groupNavItems(NAV_ITEMS, { clinicId: "c1", hasPermission: () => false });
+    expect(sinPermisos.map((g) => g.group.id)).toEqual(["ayuda"]);
+    expect(sinPermisos[0].items.map((i) => i.href)).toEqual(["/help"]);
   });
 
   it("un admin de clínica no ve Plataforma ni Sistema, y un super-admin sí", () => {
@@ -131,7 +137,8 @@ describe("las secciones del menú", () => {
 
   it("respeta los permisos: sin ninguno de una sección, la sección no se dibuja", () => {
     const soloAgenda = groupNavItems(NAV_ITEMS, { clinicId: "c1", hasPermission: (p) => p === "turnos.ver" });
-    expect(soloAgenda.map((g) => g.group.id)).toEqual(["dia"]);
+    // La Ayuda no pide permiso: la ve cualquier usuario con sesión.
+    expect(soloAgenda.map((g) => g.group.id)).toEqual(["dia", "ayuda"]);
     expect(soloAgenda[0].items.map((i) => i.title)).toEqual(["Agenda", "Citas"]);
   });
 

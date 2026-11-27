@@ -27,6 +27,7 @@ import {
   FlaskConical,
   Coins,
   Plus,
+  CircleHelp,
   type LucideIcon,
 } from "lucide-react";
 
@@ -49,7 +50,7 @@ export interface NavItem {
   keywords?: string[];
 }
 
-export type NavGroupId = "plataforma" | "dia" | "seguimiento" | "configuracion" | "accesos" | "sistema";
+export type NavGroupId = "plataforma" | "dia" | "seguimiento" | "configuracion" | "accesos" | "sistema" | "ayuda";
 
 export interface NavGroup {
   id: NavGroupId;
@@ -70,6 +71,8 @@ export const NAV_GROUPS: NavGroup[] = [
   { id: "configuracion", title: "Configuración de la clínica", defaultCollapsed: true },
   { id: "accesos", title: "Accesos", defaultCollapsed: true },
   { id: "sistema", title: "Sistema", defaultCollapsed: true },
+  // Al fondo y a la vista: es para cualquier usuario con sesión, sin permiso.
+  { id: "ayuda", title: "Ayuda", defaultCollapsed: false },
 ];
 
 /**
@@ -122,6 +125,9 @@ export const NAV_ITEMS: NavItem[] = [
   // --- Sistema (al fondo: se usan poco y son técnicos) ---
   { title: "Catálogos", href: "/platform/catalogs", icon: Library, superadminOnly: true, group: "sistema", description: "Planes, títulos, seguros, países y secretos de la plataforma.", keywords: ["planes", "países", "títulos", "secretos", "obras sociales", "feriados nacionales"] },
   { title: "Auditoría", href: "/platform/audit", icon: ScrollText, permission: "auditoria.ver", superadminOnly: true, group: "sistema", description: "Quién hizo qué en el sistema.", keywords: ["registro", "quién hizo", "seguridad", "historial de cambios", "logs"] },
+
+  // --- Ayuda (cualquier usuario con sesión, sin permiso; privada) ---
+  { title: "Ayuda", href: "/help", icon: CircleHelp, group: "ayuda", description: "Guías para usar Pontic.", keywords: ["soporte", "manual", "cómo se usa", "tutorial", "dudas", "contacto"] },
 ];
 
 /**

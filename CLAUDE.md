@@ -3078,6 +3078,13 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
 - **Mensajes de Facebook (Messenger).** Plan aparte, mismo problema de identidad que Instagram; conviene resolver los dos canales
   con una sola abstracción de "canal" en vez de dos caminos paralelos. `Clinic` ya guarda los links de redes solo como referencia
   (sin credenciales): esto necesitaría credenciales cifradas como el token de WhatsApp.
+- **Módulo de ayuda (pendiente; hoy hay solo una página marcador, 2026-11-27).** `/help` («Ayuda», sección propia al final del menú, `HelpPage.tsx`) dice que la ayuda está en
+  preparación y da el correo de contacto; la ve cualquier usuario con sesión, sin permiso. **Requisito del dueño: la ayuda es PRIVADA, solo para usuarios logueados** (no una página pública
+  ni indexable). Al construirla: que el contenido **no viaje en el bundle público** de la SPA (el JavaScript se descarga sin login, así que la ayuda real no puede ir escrita en los
+  componentes) sino que se pida a la API detrás de `authenticate` (y `route-guards.test.ts` la recorre como cualquier ruta nueva); que **no entre al sitio público** (`public/site/`) ni a un
+  sitemap; que sea contextual por rol (cada usuario ve lo de las pantallas a las que tiene permiso); puntos a resolver: quién la escribe y la mantiene (la ayuda se desactualiza con cada
+  cambio, como `CLAUDE.md`), formato (guías cortas por pantalla, preguntas frecuentes, videos privados), buscador, y si lo que se lee queda en la auditoría (`SENSITIVE_READS`: no hace falta si no
+  trae datos de pacientes). Los videos de ayuda no pueden alojarse en un enlace público.
 - **Atender llamadas de voz.** Plan aparte. Requiere voz a texto y texto a voz, latencia baja y un proveedor de telefonía; el
   asistente actual está pensado para texto (respuestas con listas, varios mensajes, links). Evaluar costo por minuto y
   reflejarlo en "Costos" (`config/cost-catalog.ts`).
