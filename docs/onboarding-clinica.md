@@ -271,3 +271,41 @@ Mandarle un WhatsApp de prueba al número de la clínica y confirmar que:
   `GET /dashboard/clinics/:clinicId/appointments/search?q=<id>`
 - Si se crea un evento a mano en el calendario, después de correr el sync
   ese horario deja de ofrecerse
+
+## 6. Salir a producción: publicar la app en Meta y abrir de a poco
+
+Escrito el 2026-11-27. Los requisitos de Meta salen de guías de terceros: **confirmar cada punto en el panel de Meta** antes de darlo por cierto.
+
+**Por qué:** con la app en modo desarrollo («Sin publicar») Meta acepta los mensajes pero no los entrega a clientes reales, y el número de pruebas solo escribe a una lista de destinatarios. Para atender pacientes hay que (a) usar un número real y (b) publicar la app (modo Live).
+
+### Checklist de Meta (una vez por plataforma, salvo lo marcado «por clínica»)
+
+- [ ] **Verificación del negocio** (Centro de seguridad de Meta Business Suite). Es un trámite de días. Sin ella los límites de envío son bajos (250 destinatarios únicos en 24 h según las guías). Persona física en México: la guía más citada pide la **Constancia de Situación Fiscal**; hay quien reporta que Meta no acepta documentos fiscales que uno mismo descarga: tener a mano un **estado de cuenta bancario del negocio** o un recibo de servicios como respaldo. Nombre, domicilio y teléfono deben coincidir letra por letra con el documento; cambiarlos después reinicia el proceso.
+- [ ] **Configuración básica de la app** (Configuración de la app → Básica): URL de la política de privacidad `https://app.pontic.com.mx/privacidad`, URL de los términos `https://app.pontic.com.mx/terminos`, icono, categoría y correo de contacto. Sin la política no deja publicar.
+- [ ] **Publicar** la app (menú «Publicar»): Meta lista lo que falta; completarlo y pasar a Live.
+- [ ] **Webhook:** URL `https://app.pontic.com.mx/webhook`, con el token de verificación (`WHATSAPP_VERIFY_TOKEN`), el campo `messages` suscrito y el **WABA de la clínica suscrito a la app** (por clínica).
+- [ ] **Número real de la clínica** agregado a su WABA (por clínica): nombre de visualización aprobado y estado **Conectado**. Ver la sección 1.
+- [ ] **Método de pago** en el WABA (por clínica): el proveedor paga los mensajes y se los recupera con la membresía.
+- [ ] **Token permanente** de un usuario del sistema, con vencimiento «Nunca» y acceso a ese WABA (por clínica). Guardarlo en el gestor de contraseñas.
+- [ ] **Plantillas** creadas y aprobadas en ese WABA (por clínica): «Crear las que falten» y esperar a Meta. Revisar su categoría (Utilidad o Marketing).
+
+### Checklist en Pontic (por clínica)
+
+- [ ] Cargar en el detalle de la clínica el **identificador del número** (`phone_number_id`) del número nuevo, el WABA ID y el token. Sin cambiar el identificador los mensajes no llegan a la clínica correcta.
+- [ ] **Enlace del aviso de privacidad** de la clínica cargado (el asistente lo manda en el segundo mensaje).
+- [ ] **Destinatario de urgencias** (`urgencyNotifyEmail` o `email`) y número interno de avisos (`adminPhone`) cargados; sin ellos las derivaciones no avisan a nadie.
+- [ ] Horario, profesionales, servicios y espacios cargados; calendario conectado.
+- [ ] Interruptores de **próxima cita** y de **seguimiento de campañas** apagados (son Marketing; requieren plan Plus y confirmar la plantilla).
+- [ ] Desplegada la versión con el límite de 60 s al modelo y sin pensamiento adaptativo.
+
+### Apertura gradual
+
+1. **Primera semana, solo lo que llega del sitio web.** El botón de WhatsApp del sitio apunta al número nuevo. Poco volumen. Cada día mirar **Monitoreo** (errores y «Solicitudes al asistente»), **Conversaciones** y **Por atender**, y que alguien de la clínica atienda las derivaciones.
+2. **Criterios para seguir:** ninguna disculpa por falla del modelo, las citas se agendan y se reflejan en el calendario, y las derivaciones se atienden el mismo día. Si algo falla: quitar el enlace del sitio.
+3. **Después:** anunciar el número a más pacientes por otros canales y activar el recordatorio de 24 h una vez aprobada la plantilla.
+
+### Riesgos conocidos al abrir
+
+- La política de privacidad y los términos están publicados **sin revisión de un abogado** (decisión de 2026-11-25): con pacientes reales el riesgo es concreto.
+- Los **límites de envío** cambiaron en octubre de 2025 según las guías (ahora son por portafolio de Meta, no por número): verlos en WhatsApp Manager.
+- Los términos publicados dicen que Meta cobra a la clínica; con el modelo «el proveedor paga» hay que actualizarlos (ver `docs/legal/pendientes-antes-de-publicar.md`, sección 3 quater).
