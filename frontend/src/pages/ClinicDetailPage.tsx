@@ -157,7 +157,7 @@ export function ClinicDetailPage() {
    * arranca siempre vacío y "vacío" significa "no lo cambies" — no es un
    * valor precargado que se edita, como todos los demás.
    */
-  const [waForm, setWaForm] = useState({ whatsappWabaId: "", whatsappToken: "" });
+  const [waForm, setWaForm] = useState({ whatsappPhoneNumberId: "", whatsappWabaId: "", whatsappToken: "" });
   const [templates, setTemplates] = useState<TemplateStatus[] | null>(null);
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [templatesBusy, setTemplatesBusy] = useState(false);
@@ -250,7 +250,7 @@ export function ClinicDetailPage() {
       });
       // El token nunca se prefilla: la API no lo devuelve, y en blanco
       // significa "dejá el que ya está".
-      setWaForm({ whatsappWabaId: clinicData.whatsappWabaId ?? "", whatsappToken: "" });
+      setWaForm({ whatsappPhoneNumberId: clinicData.whatsappPhoneNumberId ?? "", whatsappWabaId: clinicData.whatsappWabaId ?? "", whatsappToken: "" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar la clínica");
     } finally {
@@ -305,6 +305,10 @@ export function ClinicDetailPage() {
         privacyNoticeUrl: form.privacyNoticeUrl.trim() || null,
         services: form.services,
         whatsappWabaId: waForm.whatsappWabaId || null,
+        // Solo si se cambió: así guardar otra cosa no revalida un identificador que no se tocó.
+        ...(clinic && waForm.whatsappPhoneNumberId.trim() !== clinic.whatsappPhoneNumberId
+          ? { whatsappPhoneNumberId: waForm.whatsappPhoneNumberId.trim() }
+          : {}),
         // El token va solo si se escribió uno nuevo: en blanco significa
         // "dejá el que ya está". El backend además ignora el string vacío,
         // así que no hay forma de borrar la credencial sin querer.
@@ -556,13 +560,18 @@ export function ClinicDetailPage() {
 
         <div style={{ display: "flex", gap: 12 }}>
           <div className="field" style={{ flex: 1 }}>
-            <Label>WhatsApp phone number ID</Label>
-            {/* Único campo del alta que acá no se edita: es con lo que el
-                webhook identifica a la clínica, y cambiarlo significa dar de
-                alta el número de nuevo. */}
-            <p className="muted" style={{ margin: "4px 0 0" }}>
-              <code>{clinic.whatsappPhoneNumberId}</code> — es con lo que el webhook identifica a
-              esta clínica. Para cambiarlo hay que dar de alta el número de nuevo.
+            <Label htmlFor="detail-phone-id">WhatsApp phone number ID</Label>
+            <Input
+              id="detail-phone-id"
+              inputMode="numeric"
+              value={waForm.whatsappPhoneNumberId}
+              disabled={!canEdit}
+              onChange={(e) => setWaForm((f) => ({ ...f, whatsappPhoneNumberId: e.target.value }))}
+            />
+            <p className="muted" style={{ fontSize: "0.85em", marginTop: 4 }}>
+              Es con lo que el webhook identifica a esta clínica. Se cambia cuando la clínica pasa del
+              número de pruebas de Meta a su número real (otro WABA, otro identificador). Desde que se
+              guarda, los mensajes del número anterior dejan de llegar a esta clínica.
             </p>
           </div>
           <div className="field" style={{ flex: 1 }}>

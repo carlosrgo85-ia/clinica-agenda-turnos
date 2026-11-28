@@ -84,6 +84,8 @@ en **cualquier** cambio, y revisarlo antes de dar algo por terminado.
    **diseño**, no de la entrega. El resultado de la revisión se apunta en `docs/legal/pendientes-antes-de-publicar.md`. Si la
    plataforma empieza a operar en otro país, esta regla se repite para ese país.
 
+**El identificador del número (`Clinic.whatsappPhoneNumberId`) se edita desde el detalle de la clínica** (2026-11-27; antes la pantalla decía «para cambiarlo hay que dar de alta el número de nuevo» y no se podía). Hace falta al pasar del número de pruebas de Meta a un número real: el WABA de pruebas no admite números reales, así que la clínica estrena WABA e identificador. `PUT /platform/clinics/:id` lo valida (solo dígitos) y responde 409 `numero_en_uso` si otra clínica ya lo tiene (`@unique`: el webhook identifica a la clínica por él). **Desde que se guarda, los mensajes del número anterior dejan de llegar a esa clínica.** Test: `tests/platform-whatsapp-number.test.ts`.
+
 ## Plantillas de WhatsApp: son por WABA, no por plataforma
 
 Cada clínica es dueña de su propio WhatsApp Business Account (WABA) —es el

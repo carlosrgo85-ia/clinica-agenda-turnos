@@ -381,6 +381,16 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     res.status(400).json({ error: "`active` tiene que ser booleano." });
     return;
   }
+  // El identificador del número de WhatsApp (`phone_number_id`): con él el webhook reconoce a la clínica. Se edita cuando
+  // la clínica pasa del número de pruebas de Meta a su número real (otro WABA, otro identificador). Son solo dígitos.
+  if (b.whatsappPhoneNumberId !== undefined) {
+    const id = typeof b.whatsappPhoneNumberId === "string" ? b.whatsappPhoneNumberId.trim() : "";
+    if (!/^\d{6,25}$/.test(id)) {
+      res.status(400).json({ error: "`whatsappPhoneNumberId` tiene que ser el identificador numérico del número en Meta (solo dígitos)." });
+      return;
+    }
+    b.whatsappPhoneNumberId = id;
+  }
   if (b.minLeadMinutes !== undefined && !isValidLeadMinutes(b.minLeadMinutes)) {
     res.status(400).json({
       error: "`minLeadMinutes` tiene que ser un entero entre 0 y 10080 (una semana). 0 = sin mínimo.",
@@ -486,6 +496,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.assistantDisclosedInProfile !== undefined) data.assistantDisclosedInProfile = b.assistantDisclosedInProfile;
   if (b.nextVisitOutreachLeadDays !== undefined) data.nextVisitOutreachLeadDays = b.nextVisitOutreachLeadDays;
   if (b.country !== undefined) data.country = b.country;
+  if (b.whatsappPhoneNumberId !== undefined) data.whatsappPhoneNumberId = b.whatsappPhoneNumberId;
 
   /**
    * Rotar el token de WhatsApp: entra en texto plano y se guarda cifrado,
@@ -507,7 +518,17 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     return;
   }
 
-  const updated = await updateClinic(req.params.id, data);
+  let updated: boolean;
+  try {
+    updated = await updateClinic(req.params.id, data);
+  } catch (error) {
+    // Dos clínicas no pueden compartir el número: el webhook no sabría a cuál mandar el mensaje.
+    if ((error as { code?: string }).code === "P2002") {
+      res.status(409).json({ error: "Ese número de WhatsApp ya está asignado a otra clínica.", code: "numero_en_uso" });
+      return;
+    }
+    throw error;
+  }
   if (!updated) {
     res.status(404).json({ error: "Clínica no encontrada" });
     return;
