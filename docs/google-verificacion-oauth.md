@@ -112,7 +112,10 @@ Duración razonable: 3 a 5 minutos, sin cortes en la parte del consentimiento.
 ### Si Google pide una cuenta de prueba para los revisores
 Crea un usuario de demostración en la clínica de demostración y manda las credenciales **solo por el formulario**, nunca en el repositorio ni en un correo. Desactívala al terminar la revisión.
 
-## 4. Después de enviar
+## 4. Resultado: APROBADA el 2026-11-30
+Google aprobó la verificación del proyecto `clinica-agenda-turnos` (574651061591) para el permiso **`calendar.events`**. El correo no menciona `calendar.calendarlist.readonly`: casi seguro porque no lo exige (confirmar en Google Auth Platform → Centro de verificación). Recordatorios que trae el correo: mantener al día las cuentas Propietario y Editor del proyecto (ahí llegan los avisos); **cualquier permiso nuevo o cambio en la pantalla de consentimiento exige otra verificación**; la verificación no se hereda. Por eso: **no cambiar los permisos, el nombre, el logo ni las URL de la pantalla de consentimiento**, y no reescribir la sección 6 de la política (uso de datos de Google).
+
+## 5. Después de enviar (histórico)
 - Google suele contestar por correo en **3 a 5 días hábiles**; si pide ajustes, responde desde el mismo hilo o desde el Centro de verificación.
 - **Mientras esté en revisión**, la app puede seguir en modo Prueba (reconectar cada 7 días).
 - **No cambies** los textos de la política ni de las URL durante la revisión, y no borres el registro de verificación del dominio.
