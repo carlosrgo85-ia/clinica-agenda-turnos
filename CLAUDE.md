@@ -3133,6 +3133,18 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   link con texto prellenado. El webhook no tiene tests (caso CA-01).
 - **Que el modelo cuente bien la promoción** (caso CA-02): solo lo que figura en la descripción, sin inventar precios.
 
+### Pendiente de Carlos: dejar andando las notas de voz (anotado el 2026-12-08)
+
+El código está hecho y probado con Google simulado (commit `3f8f168`); falta lo que solo puede hacer Carlos. Ver «Notas de voz» arriba y `docs/despliegue.md`.
+
+1. [ ] **Google Cloud, en el mismo proyecto de las demás APIs:** habilitar *Cloud Speech-to-Text API*; poner un **presupuesto con alertas**; crear la cuenta de servicio (`pontic-speech`, rol *Cloud Speech Client*) y bajar su JSON. **No activar el registro de datos.**
+2. [ ] **Render:** `GOOGLE_SPEECH_CREDENTIALS` = el JSON en base64 (`base64 -w0 clave.json`); opcionales `GOOGLE_SPEECH_LOCATION`, `GOOGLE_SPEECH_MODEL`, `GOOGLE_SPEECH_LANGUAGE`.
+3. [ ] **Subir los commits** (el bundle `backups/nuevos-commits.bundle` trae todo hasta `3f8f168`) y esperar el despliegue de Render.
+4. [ ] **Costos → Tarifas:** cargar `google_speech:transcripcion` en **USD por minuto**, verificando antes el precio vigente en la página de Google.
+5. [ ] **Dar la función a la clínica:** agregar `transcripcion_voz` al plan Base desde Planes, o subir a RL a Plus (ojo: Plus también enciende recordatorios de 2 h y seguimiento post-visita). El seed solo la pone en Plus.
+6. [ ] **Probar con audios reales** en español de México (VZ-01 en `docs/casos-de-uso-y-pruebas.md`): que Google acepte el Opus de WhatsApp, que `long` + `global` soporten `es-MX` (si no, cambiar el modelo o la región por variable), y la calidad con nombres y términos del rubro.
+7. [ ] **Legal antes de activarlo en una clínica** (`docs/legal/pendientes-antes-de-publicar.md`, 3 sexies): comprobar contra la documentación de Google que sin el registro de datos no conserva el audio ni el texto y en qué región procesa; **avisar por escrito a la clínica piloto** (el anexo promete aviso de cambios de subencargados); y que el aviso de privacidad de cada clínica mencione las notas de voz.
+
 ### Pendientes antes de salir a producción (resumen, 2026-11-13)
 
 - **Ambientes:** cuando existan integración y producción, en cada uno hay que aplicar las migraciones
