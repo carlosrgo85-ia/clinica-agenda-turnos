@@ -74,6 +74,7 @@ const UNIDADES: Record<string, string> = {
   usd_por_millon_tokens: "USD por millón de tokens",
   usd_por_mensaje: "USD por mensaje",
   usd_por_llamada: "USD por llamada",
+  usd_por_minuto: "USD por minuto de audio",
   mensajes_por_mes: "Mensajes gratis por mes (el número va en Precio)",
 };
 

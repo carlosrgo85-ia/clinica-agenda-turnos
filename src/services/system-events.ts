@@ -30,6 +30,8 @@ export const SYSTEM_EVENT_KINDS = {
   GOOGLE_OAUTH_INVALIDO: "google_oauth_invalido",
   /** No salió un correo de la plataforma (invitación, recuperar contraseña): casi siempre el SMTP. */
   CORREO_ENVIO: "correo_envio",
+  /** No se pudo transcribir una nota de voz (descarga de Meta o Google Speech-to-Text). Sin el audio ni el texto. */
+  TRANSCRIPCION_FALLO: "transcripcion_fallo",
 } as const;
 
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[keyof typeof SYSTEM_EVENT_KINDS];
@@ -44,6 +46,7 @@ export const SYSTEM_EVENT_LABELS: Record<SystemEventKind, string> = {
   auditoria_fallo: "No se pudo escribir un registro de auditoría",
   google_oauth_invalido: "Google rechaza la app de OAuth de la plataforma",
   correo_envio: "No salió un correo de la plataforma",
+  transcripcion_fallo: "No se pudo transcribir una nota de voz",
 };
 
 const MAX_MESSAGE_LENGTH = 500;

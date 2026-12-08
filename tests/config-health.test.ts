@@ -216,10 +216,20 @@ describe("aplicar feriados", () => {
   });
 });
 
+/**
+ * Carga los feriados del año en curso Y, desde diciembre, el del año siguiente: `getConfigHealth()` pide los dos en esa
+ * época (para que el calendario esté confirmado antes del 1 de enero), y con solo el actual esta suite fallaba cada diciembre.
+ */
+async function cargarFeriadosRelevantes(clinicId: string) {
+  const year = new Date().getUTCFullYear();
+  await applyHolidays({ clinicId, year });
+  if (new Date().getUTCMonth() === 11) await applyHolidays({ clinicId, year: year + 1 });
+}
+
 describe("salud de configuración", () => {
   it("una clínica completa no tiene issues", async () => {
     const clinic = await crearClinica({ conCalendario: true });
-    await applyHolidays({ clinicId: clinic.id, year: new Date().getUTCFullYear() });
+    await cargarFeriadosRelevantes(clinic.id);
 
     const health = await getConfigHealth(clinic.id);
     expect(health?.ok).toBe(true);
@@ -228,7 +238,7 @@ describe("salud de configuración", () => {
 
   it("la falta del link del aviso de privacidad es una advertencia, no un bloqueo", async () => {
     const clinic = await crearClinica({ conCalendario: true, sinAviso: true });
-    await applyHolidays({ clinicId: clinic.id, year: new Date().getUTCFullYear() });
+    await cargarFeriadosRelevantes(clinic.id);
     const health = await getConfigHealth(clinic.id);
     const issue = health?.issues.find((i) => i.code === "sin_aviso_de_privacidad");
     expect(issue?.severidad).toBe("advertencia");
@@ -237,7 +247,7 @@ describe("salud de configuración", () => {
 
   it("marca la falta de horario como bloqueante", async () => {
     const clinic = await crearClinica({ conHorario: false, conCalendario: true });
-    await applyHolidays({ clinicId: clinic.id, year: new Date().getUTCFullYear() });
+    await cargarFeriadosRelevantes(clinic.id);
 
     const health = await getConfigHealth(clinic.id);
     const issue = health?.issues.find((i) => i.code === "sin_horario_de_atencion");

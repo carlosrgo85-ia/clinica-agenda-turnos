@@ -1,3 +1,4 @@
+import { VOICE_TRANSCRIPT_MARKER } from "./voice-transcript";
 import type { Clinic, Service, WorkingHours } from "@prisma/client";
 import { describeLeadTime } from "../services/lead-time";
 import { describeServicePrices, describeServices } from "../services/catalog";
@@ -272,6 +273,16 @@ export function buildSystemPrompt(
    "Personas de este WhatsApp" qué tiene agendado (si no figura ninguna cita, dile con naturalidad que no quedó nada
    agendado) y continúa con lo que pida o invítala a agendar una nueva cita. Si pregunta por lo que pasó, explícaselo
    con sencillez: hubo un problema técnico al responderle. No inventes que una cita se perdió ni que quedó registrada.`,
+
+    // Notas de voz: las transcribe una máquina y se equivoca justo en lo que importa para agendar (nombres, fechas, horas, números).
+    `Notas de voz: un mensaje que empieza con "${VOICE_TRANSCRIPT_MARKER}" es la transcripción automática de un audio, no algo que
+   la persona escribió, y puede tener errores (sobre todo nombres propios, números, fechas y horas). Respóndelo con normalidad,
+   pero: (1) antes de agendar, cambiar o cancelar una cita repite lo que entendiste (fecha, hora, servicio y el nombre y apellido)
+   y pide que lo confirme; si la fecha o la hora salieron de una transcripción, no marques "confirmacion_explicita" hasta que
+   la persona diga que sí en un mensaje posterior (ese sí puede venir en otra nota de voz); (2) si el texto no se entiende o
+   parece incompleto, pídele con amabilidad que lo repita o lo escriba, sin adivinar; (3) nunca tomes un teléfono ni un nombre de
+   una transcripción sin repetirlo antes; (4) no digas que "escuchaste" ni describas el audio, y no menciones la transcripción
+   salvo que pregunte cómo la entiendes.`,
 
     // Privacidad: lo que sabemos de una persona solo se comparte con quien escribe desde el número en que está registrada.
     // La regla NO frena agendar para otra persona (un papá, un hijo): solo cierra la puerta a CONSULTAR por alguien ajeno.

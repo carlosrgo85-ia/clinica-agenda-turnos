@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/client";
+import { VOICE_TRANSCRIPT_MARKER } from "../src/prompts/voice-transcript";
 import { buildSystemPrompt, formaDeTratamiento, recordatorioDeTratamiento } from "../src/prompts/system-prompt";
 import { interpretWithClient } from "../src/services/claude";
 import { encryptToken } from "../src/services/crypto";
@@ -32,6 +33,13 @@ describe("el trato de usted", () => {
     expect(prompt).toContain("Fallas técnicas anteriores");
     expect(prompt).toContain("NO una cita ni un trámite con problemas");
     expect(prompt).toContain("invítala a agendar una nueva cita");
+  });
+
+  it("el system prompt trata las notas de voz transcritas: repetir lo entendido antes de agendar y no confirmar con una transcripción", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
+    expect(prompt).toContain(`"${VOICE_TRANSCRIPT_MARKER}"`);
+    expect(prompt).toContain("repite lo que entendiste");
+    expect(prompt).toContain('no marques "confirmacion_explicita" hasta que');
   });
 
   it("el system prompt pide hablar de usted con ejemplos y prohíbe el tú y el vos; en México, 'cita' y no 'turno'", () => {

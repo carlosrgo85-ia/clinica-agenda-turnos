@@ -35,11 +35,11 @@
 Si no desea que lo contactemos por estos motivos, indíquelo a **[CORREO]** o respóndanos por WhatsApp, y lo marcaremos para no contactarlo.
 
 ### 4. Atención por un asistente virtual (inteligencia artificial)
-Una parte de la atención por WhatsApp (consultar horarios, agendar, cambiar o cancelar citas) la realiza un **asistente virtual** con inteligencia artificial. Para ello, el contenido de sus mensajes y los datos necesarios de su cita y de su ficha se procesan con herramientas de terceros (ver punto 5). **El asistente no da consejos médicos ni diagnósticos**; ante una urgencia o una consulta que requiera atención de una persona, lo derivará a nuestro personal. **Ante una emergencia, llame a los servicios de emergencia.** Usted puede pedir que lo atienda una persona.
+Una parte de la atención por WhatsApp (consultar horarios, agendar, cambiar o cancelar citas) la realiza un **asistente virtual** con inteligencia artificial. Para ello, el contenido de sus mensajes y los datos necesarios de su cita y de su ficha se procesan con herramientas de terceros (ver punto 5). **El asistente no da consejos médicos ni diagnósticos**; ante una urgencia o una consulta que requiera atención de una persona, lo derivará a nuestro personal. **Ante una emergencia, llame a los servicios de emergencia.** Si usted nos envía una **nota de voz** (cuando tengamos activa esta función), el audio se **convierte en texto** con un servicio de un tercero y se descarta; solo se conserva el texto. Usted puede pedir que lo atienda una persona.
 
 ### 5. Con quién compartimos sus datos
 Para prestarle el servicio utilizamos proveedores que tratan datos **por nuestra cuenta**:
-- **[NOMBRE DE LA PLATAFORMA]** (plataforma de gestión de citas y asistente virtual) y sus proveedores: servicios de alojamiento, **Meta Platforms (WhatsApp)**, un **proveedor de inteligencia artificial** y servicios de calendario (**Google** / **Microsoft**), conforme a su propia política de privacidad: [LINK A LA POLÍTICA DE LA PLATAFORMA].
+- **[NOMBRE DE LA PLATAFORMA]** (plataforma de gestión de citas y asistente virtual) y sus proveedores: servicios de alojamiento, **Meta Platforms (WhatsApp)**, un **proveedor de inteligencia artificial**, un servicio de **voz a texto** (**Google**) para las notas de voz y servicios de calendario (**Google** / **Microsoft**), conforme a su propia política de privacidad: [LINK A LA POLÍTICA DE LA PLATAFORMA].
 - [OTROS: laboratorios, aseguradoras, autoridades sanitarias, cuando corresponda y la ley lo permita o usted lo autorice.]
 Algunos de estos proveedores pueden tratar los datos fuera de México. [AJUSTAR SEGÚN LO QUE EXIJA LA LEY VIGENTE SOBRE TRANSFERENCIAS Y REMISIONES.]
 

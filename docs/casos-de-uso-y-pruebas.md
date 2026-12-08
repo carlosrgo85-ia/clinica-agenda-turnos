@@ -871,6 +871,33 @@ de fechas, profesional y servicio, y descarga en CSV. Las reglas están cubierta
 | RP-05 | Más de 500 filas | La pantalla muestra las primeras y avisa; el CSV trae todas (hasta 10.000). | Auto + Manual |
 | RP-06 | Período anterior al 2026-11-13 | Avisa que no hay eventos antes de esa fecha (cancelaciones y reagendados previos no se guardaron). | Manual |
 
+## VZ — Notas de voz de WhatsApp
+
+Cubiertas por `speech.test.ts`, `voice-notes.test.ts` y `non-text-reply.test.ts` con Google y Meta simulados; **lo que entiende Google con audios reales y lo que hace el modelo con la transcripción no**.
+
+### VZ-01 — ⚠ IMPORTANTE: agendar con notas de voz, de punta a punta
+
+**Cobertura:** **Manual** (clínica con la función `transcripcion_voz` en su plan, credenciales de Google cargadas y tarifa cargada).
+
+1. Desde un celular, mandar una nota de voz: «Hola, quiero agendar una limpieza el jueves por la mañana».
+2. El asistente contesta como si fuera texto (ofrece horarios). En **Conversaciones** el mensaje del paciente aparece con la marca `[Nota de voz transcrita automáticamente]` y el texto entendido.
+3. Elegir un horario con otra nota de voz y dar el nombre y apellido hablando. El asistente **repite** fecha, hora, servicio y nombre y **pide confirmación**; la cita **no** se crea hasta que la persona diga que sí.
+4. Decir «sí» (por voz o escrito): se agenda. Comprobar en Costos que aparece el consumo de `google_speech` en segundos.
+5. Probar con ruido de fondo y con un nombre poco común: si lo entiende mal, el asistente lo repite y la persona puede corregirlo.
+
+### Otros casos de VZ
+
+| ID | Caso | Esperado | Cobertura |
+|---|---|---|---|
+| VZ-02 | Clínica sin la función en el plan (o Google sin configurar) | El audio **no se descarga**; el paciente recibe el aviso fijo «Por ahora no puedo escuchar notas de voz…». | Auto |
+| VZ-03 | Nota de más de ~60 s o de más de 1,5 MB | «La nota de voz es demasiado larga…», sin evento de falla. | Auto + Manual |
+| VZ-04 | Audio vacío o ininteligible | «No logré entender su nota de voz…»; el uso igual se registra (Google lo cobra). | Auto |
+| VZ-05 | Google o Meta caídos (credencial inválida) | «No pude escuchar su nota de voz…» y un evento `transcripcion_fallo` en Monitoreo, sin audio ni texto. | Auto + Manual |
+| VZ-06 | Varias notas de voz seguidas | Se juntan en un solo turno como los mensajes escritos (cola); el aviso fijo no se repite dentro de 10 minutos. | Manual |
+| VZ-07 | Quien llega por una campaña diciendo la frase en una nota de voz | Se reconoce la campaña (se usa el texto sin la marca). | Manual |
+| VZ-08 | Una imagen, un video o un documento | Siguen con el aviso «solo puedo leer mensajes de texto». | Auto |
+| VZ-09 | Que el audio no quede guardado | En la base solo queda el texto (`ConversationMessage`); ninguna tabla guarda el audio. | Manual (revisar la base) |
+
 ## CH — Chat de pruebas
 
 La pantalla "Chat de pruebas" (`/test-chat`, `chat_pruebas.usar`). Las reglas están cubiertas por `sandbox.test.ts` y

@@ -138,6 +138,24 @@ describe("el costo de WhatsApp y de las integraciones", () => {
   });
 });
 
+describe("la transcripción de notas de voz: tarifa por minuto, cantidad en segundos", () => {
+  it("con la tarifa en USD por MINUTO, 90 segundos de audio cuestan minuto y medio", async () => {
+    const c = await crearClinica();
+    await tarifa("google_speech:transcripcion", 0.016, "2020-01-01", "usd_por_minuto");
+    await recordUsageEvent({ clinicId: c.id, provider: "google_speech", kind: "transcripcion", quantity: 90 });
+    const fila = await prisma.usageEvent.findFirstOrThrow({ where: { clinicId: c.id, provider: "google_speech" } });
+    expect(fila.quantity).toBe(90);
+    expect(Number(fila.costUsd)).toBeCloseTo(0.024, 6);
+  });
+
+  it("sin tarifa cargada queda 'sin tarifa' (null), no como gratis", async () => {
+    const c = await crearClinica();
+    await recordUsageEvent({ clinicId: c.id, provider: "google_speech", kind: "transcripcion", quantity: 12 });
+    const fila = await prisma.usageEvent.findFirstOrThrow({ where: { clinicId: c.id, provider: "google_speech" } });
+    expect(fila.costUsd).toBeNull();
+  });
+});
+
 describe("el registro de los envíos de WhatsApp", () => {
   it("sendTemplateMessage y sendTextMessage registran el envío que salió, sin teléfono ni texto", async () => {
     const c = await crearClinica("MX");

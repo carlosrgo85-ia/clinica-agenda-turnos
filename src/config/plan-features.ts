@@ -13,6 +13,7 @@ export const PLAN_FEATURES = {
   POST_VISIT_FOLLOWUP: "seguimiento_post_visita",
   NEXT_VISIT_OUTREACH: "contacto_proxima_cita",
   CAMPAIGN_FOLLOWUP: "seguimiento_campanas",
+  VOICE_TRANSCRIPTION: "transcripcion_voz",
 } as const;
 
 export type PlanFeatureKey = (typeof PLAN_FEATURES)[keyof typeof PLAN_FEATURES];
@@ -28,6 +29,7 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureDefinition[] = [
   { id: PLAN_FEATURES.POST_VISIT_FOLLOWUP, description: "Seguimiento post-consulta" },
   { id: PLAN_FEATURES.NEXT_VISIT_OUTREACH, description: "Contactar al paciente cuando se acerca su próxima cita sugerida" },
   { id: PLAN_FEATURES.CAMPAIGN_FOLLOWUP, description: "Seguimiento de quienes llegaron por una campaña y no agendaron" },
+  { id: PLAN_FEATURES.VOICE_TRANSCRIPTION, description: "Entender las notas de voz de WhatsApp (se transcriben a texto)" },
 ];
 
 export const ALL_PLAN_FEATURE_IDS: PlanFeatureKey[] = PLAN_FEATURE_CATALOG.map((f) => f.id);

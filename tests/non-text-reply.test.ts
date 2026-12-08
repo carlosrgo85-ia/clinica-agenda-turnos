@@ -60,6 +60,17 @@ describe("replyToNonTextMessage", () => {
     expect(historial.map((m) => [m.role, m.content])).toEqual([["assistant", RESPUESTA_A_AUDIO]]);
   });
 
+  it("con un texto propio (nota de voz que no se pudo transcribir) manda ese y no el aviso de siempre", async () => {
+    const c = await crearClinica();
+    const enviados: string[] = [];
+    const ok = await replyToNonTextMessage(
+      { clinicId: c.id, from: "5215511112222", type: "audio", texto: "No pude escuchar su nota de voz en este momento." },
+      { send: async (t) => void enviados.push(t) }
+    );
+    expect(ok).toBe(true);
+    expect(enviados).toEqual(["No pude escuchar su nota de voz en este momento."]);
+  });
+
   it("no lo repite si manda varios audios seguidos, pero sí pasado el tiempo", async () => {
     const c = await crearClinica();
     const enviados: string[] = [];

@@ -12,6 +12,7 @@ import {
   sleep,
 } from "../services/inbound-queue";
 import { replyToNonTextMessage, sendFor } from "../services/non-text-reply";
+import { transcribeVoiceNote, voiceNoteDepsFor } from "../services/voice-notes";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
 
 export const webhookRouter = Router();
@@ -58,27 +59,44 @@ webhookRouter.post("/", async (req, res) => {
   const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
   if (!phoneNumberId) return;
 
-  // Una nota de voz, una imagen o un archivo: no se leen, pero tampoco se deja al paciente en visto (se le pide que escriba).
-  // `replyToNonTextMessage` ignora los tipos que no piden nada (reacciones, stickers) y nunca lanza.
-  if (message.type !== "text") {
-    const clinicDelMensaje = await findClinicByPhoneNumberId(phoneNumberId);
-    if (clinicDelMensaje?.active) {
-      await replyToNonTextMessage(
-        { clinicId: clinicDelMensaje.id, from: message.from, type: message.type },
-        { send: sendFor(clinicDelMensaje, message.from) }
-      );
-    }
-    return;
-  }
-
   const clinic = await findClinicByPhoneNumberId(phoneNumberId);
-  if (!clinic || !clinic.active) {
-    console.warn(`Mensaje recibido de un número no registrado: ${phoneNumberId}`);
-    return;
-  }
 
   const from: string = message.from;
-  const text: string = message.text.body;
+  let text: string;
+  /** El texto sin la marca de transcripción, para reconocer campañas por frase. */
+  let textForCampaign: string;
+
+  if (message.type === "text") {
+    if (!clinic || !clinic.active) {
+      console.warn(`Mensaje recibido de un número no registrado: ${phoneNumberId}`);
+      return;
+    }
+    text = message.text.body;
+    textForCampaign = text;
+  } else {
+    // Una imagen, un archivo o una nota de voz. Sin clínica activa no se hace nada.
+    if (!clinic?.active) return;
+
+    // Una nota de voz se transcribe si la clínica tiene la función (plan + Google configurado) y entra a la cola como si
+    // fuera texto. Si no se puede, o la clínica no la tiene, se le pide al paciente que escriba (nunca se lo deja en visto).
+    if (message.type === "audio") {
+      const voz = await transcribeVoiceNote({ mediaId: message.audio?.id }, voiceNoteDepsFor(clinic));
+      if (voz.ok) {
+        text = voz.text;
+        textForCampaign = voz.transcript;
+      } else {
+        await replyToNonTextMessage(
+          { clinicId: clinic.id, from, type: "audio", texto: voz.reply ?? undefined },
+          { send: sendFor(clinic, from) }
+        );
+        return;
+      }
+    } else {
+      // `replyToNonTextMessage` ignora los tipos que no piden nada (reacciones, stickers) y nunca lanza.
+      await replyToNonTextMessage({ clinicId: clinic.id, from, type: message.type }, { send: sendFor(clinic, from) });
+      return;
+    }
+  }
 
   /**
    * ¿Llegó por una campaña o promoción? Se detecta ANTES de encolar, así el contacto ya existe cuando el
@@ -90,7 +108,7 @@ webhookRouter.post("/", async (req, res) => {
     await recordCampaignContact({
       clinicId: clinic.id,
       phone: from,
-      text,
+      text: textForCampaign,
       adSourceId: extractAdSourceId(message),
     });
   } catch (error) {

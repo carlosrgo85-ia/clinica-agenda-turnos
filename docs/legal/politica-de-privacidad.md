@@ -1,6 +1,6 @@
 # Política de Privacidad
 
-**Pontic** · Versión 1.0 · Vigente desde: 25 de noviembre de 2026
+**Pontic** · Versión 1.1 · Vigente desde: 8 de diciembre de 2026
 
 Esta política explica qué datos personales trata **Carlos Rafael García Ortiz (persona física)** ("**nosotros**" o "la **Plataforma**") al prestar su servicio de asistente de WhatsApp para la gestión de citas, para qué los usa, con quién los comparte y qué derechos tiene usted.
 
@@ -23,6 +23,7 @@ Si usted es paciente y quiere ejercer sus derechos sobre sus datos de salud o de
 **De pacientes y clientes de la Clínica**
 - Nombre y apellido, y número de WhatsApp. Si la Clínica lo carga: fecha de su última visita y de su próxima cita sugerida.
 - **El contenido de los mensajes** que usted intercambia con el asistente, y los datos que usted comparta en ellos (por ejemplo, el motivo de una consulta o una molestia). **Pueden ser datos de salud**, que muchas leyes consideran sensibles. Le pedimos no compartir por WhatsApp más información de salud que la necesaria para agendar su cita.
+- **Notas de voz.** Si usted envía una nota de voz y la Clínica tiene activa esta función, el audio se **convierte en texto** y el texto se trata como cualquier otro mensaje (ver sección 4). **El audio no se guarda**: se descarta en cuanto se transcribe. Si la Clínica no tiene la función, la nota de voz no se descarga y se le pide que escriba. Una nota de voz puede contener datos de salud: le pedimos no compartir más de lo necesario.
 - Sus citas: fecha, hora, servicio, profesional, espacio, estado, y el motivo de una cancelación si usted lo da.
 - Notas y comentarios que el personal de la Clínica escribe sobre usted, y su historial de atenciones.
 - Si usted agenda una cita para **otra persona** (un familiar): el nombre de esa persona y, si usted lo indica, el número con el que se la registra y otros números autorizados a consultar su cita.
@@ -60,6 +61,8 @@ El asistente usa un **modelo de inteligencia artificial de un proveedor externo*
 - Según la documentación pública de Anthropic para su API comercial (centro de privacidad de Anthropic, consultada el 2026-11-25), Anthropic actúa como **encargado** de esos datos; el contenido de las solicitudes y respuestas **no se conserva más de 30 días** en sus sistemas; **no se usa para entrenar modelos sin permiso expreso**; y puede conservarse por más tiempo cuando hace falta para hacer cumplir su política de uso (el contenido que sus sistemas automáticos de seguridad marquen como sospechoso puede conservarse hasta 2 años, y los resultados de esa clasificación hasta 7 años) o cuando una ley lo obligue. Estas condiciones pueden cambiar: actualizaremos esta política si cambia el modelo que usamos o el acuerdo con el proveedor.
 - No se toman decisiones que produzcan efectos legales sobre usted basadas únicamente en tratamiento automatizado.
 
+**Notas de voz.** Cuando la función está activa, el audio se envía a **Google Cloud (Speech-to-Text)** solo para obtener su transcripción; el texto resultante se guarda como un mensaje más y se envía al modelo como el resto de la conversación. Según la documentación pública de Google Cloud, si el cliente no activa el registro de datos, Google no guarda el audio ni la transcripción; **no lo activamos**. Estas condiciones pueden cambiar. La transcripción automática puede tener errores, por eso el asistente repite lo que entendió antes de agendar, cambiar o cancelar una cita.
+
 Dejamos un registro de cada solicitud al modelo con datos de funcionamiento (duración, tamaño, resultado y la decisión estructurada, como el servicio o la fecha pedida). **Ese registro no guarda el texto de los mensajes.** Se conserva 90 días.
 
 ## 5. Con quién compartimos datos (proveedores)
@@ -70,7 +73,7 @@ Usamos proveedores que tratan datos **por nuestra cuenta**, solo para prestar el
 |---|---|---|
 | **Meta Platforms** (WhatsApp Business Platform) | Recibir y enviar los mensajes por WhatsApp | Mensajes y número de teléfono |
 | **Anthropic** | Modelo de inteligencia artificial del asistente | Contenido de la conversación y datos de la ficha, según la sección 4 |
-| **Google** (Calendar, Places) | Reflejar citas en el calendario de la Clínica; completar datos del negocio desde su ficha pública | Datos de la cita; rangos horarios de eventos |
+| **Google** (Calendar, Places, Cloud Speech-to-Text) | Reflejar citas en el calendario de la Clínica; completar datos del negocio desde su ficha pública; transcribir las notas de voz | Datos de la cita; rangos horarios de eventos; el audio de las notas de voz (solo se transcribe, no se conserva) |
 | **Microsoft** (Outlook / Graph) | Igual, para Clínicas que usan Outlook | Igual |
 | **Render (Render Services, Inc.)** | Alojamiento de la aplicación y de la base de datos | Todos los datos de la Plataforma |
 | **GoDaddy (Professional Email con tecnología de Titan)** | Envío de correos (reportes, avisos, invitaciones) | Destinatario y contenido del aviso |
@@ -99,6 +102,7 @@ Nuestros proveedores (ver sección 5) pueden tratar datos fuera de México, por 
 | Dato | Plazo |
 |---|---|
 | Datos de pacientes, citas, conversaciones y notas | Mientras la Clínica sea cliente. Tras la baja, la Clínica tiene **30 días** para pedir la entrega de sus datos; después los **eliminamos o anonimizamos dentro de los 90 días siguientes**, salvo lo que la ley obligue a conservar (por ejemplo, para determinar posibles responsabilidades hasta su prescripción). |
+| Audio de las notas de voz | **No se conserva**: se descarta al transcribirlo. Se conserva el texto, como el resto de la conversación. |
 | Registros de solicitudes al modelo de IA | 90 días |
 | Eventos técnicos de monitoreo | 30 días |
 | Métricas de uso y costos (sin datos de pacientes) | 400 días |

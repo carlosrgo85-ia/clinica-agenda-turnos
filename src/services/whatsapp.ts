@@ -82,6 +82,38 @@ async function postMessage(
   }
 }
 
+/** El archivo que mandó el paciente pesa más de lo que se acepta: no se descarga. */
+export class MediaTooLargeError extends Error {
+  constructor(public readonly bytes: number) {
+    super(`El archivo pesa ${bytes} bytes y supera el máximo permitido`);
+    this.name = "MediaTooLargeError";
+  }
+}
+
+/**
+ * Descarga un archivo que mandó el paciente (hoy, una nota de voz). Son dos pasos de Meta: se pide la URL del archivo con
+ * su id, y esa URL (que caduca en minutos) se baja con el mismo token. Si Meta informa que pesa más de `maxBytes` no se descarga.
+ * El archivo queda solo en memoria: quien lo llama lo descarta al terminar.
+ */
+export async function downloadMedia(
+  creds: ClinicWhatsAppCreds,
+  mediaId: string,
+  maxBytes: number
+): Promise<{ bytes: Buffer; mimeType: string | null }> {
+  const headers = { Authorization: `Bearer ${creds.token}` };
+  const meta = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(mediaId)}?phone_number_id=${encodeURIComponent(creds.phoneNumberId)}`, { headers });
+  if (!meta.ok) throw new Error(`Meta devolvió ${meta.status} al pedir el archivo: ${redactTokens((await meta.text()).slice(0, 300))}`);
+  const info = (await meta.json()) as { url?: string; mime_type?: string; file_size?: number };
+  if (!info.url) throw new Error("Meta no devolvió la URL del archivo");
+  if (typeof info.file_size === "number" && info.file_size > maxBytes) throw new MediaTooLargeError(info.file_size);
+
+  const file = await fetch(info.url, { headers });
+  if (!file.ok) throw new Error(`Meta devolvió ${file.status} al descargar el archivo`);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.length > maxBytes) throw new MediaTooLargeError(bytes.length);
+  return { bytes, mimeType: info.mime_type ?? null };
+}
+
 /** Envía un mensaje de texto libre (solo válido dentro de la ventana de 24hs). */
 export async function sendTextMessage(
   creds: ClinicWhatsAppCreds,

@@ -39,8 +39,18 @@ Guardar `CALENDAR_TOKEN_ENCRYPTION_KEY` en un lugar seguro aparte: si se pierde,
 | `SMTP_*` | un SMTP real (Mailhog es solo de desarrollo) |
 | `TRUST_PROXY_HOPS` | ver abajo |
 | `GOOGLE_PLACES_API_KEY` | opcional |
+| `GOOGLE_SPEECH_CREDENTIALS` | opcional: el JSON de la cuenta de servicio de Google Cloud para transcribir las notas de voz (ver abajo) |
 
 Las credenciales de OAuth de Google y de Microsoft **no** van al `.env`: se cargan en la app, en Catálogos → Secretos.
+
+### Notas de voz: Google Cloud Speech-to-Text
+Va en el **mismo proyecto de Google Cloud** que las demás APIs de Google de la plataforma (decidido el 2026-12-08: un solo proyecto para que el mantenimiento sea más simple). Es una API con credenciales del servidor, **sin OAuth y sin pasar por la verificación de la app de Google**.
+1. En Google Cloud Console, en ese proyecto: habilitar **Cloud Speech-to-Text API** (con la facturación ya activa) y poner un **presupuesto con alertas** (el costo es por minuto de audio, no por mensaje).
+2. IAM → Cuentas de servicio: crear una cuenta (por ejemplo `pontic-speech`) con el rol **Cloud Speech Client**. Descargar su clave JSON.
+3. En Render, `GOOGLE_SPEECH_CREDENTIALS` = el JSON **en base64** (`base64 -w0 clave.json`), que no tiene saltos de línea. Si falta, se prueba con la cuenta de servicio de Calendar (`GOOGLE_CLIENT_EMAIL`/`GOOGLE_PRIVATE_KEY`) más `GOOGLE_CLOUD_PROJECT`. Opcionales: `GOOGLE_SPEECH_LOCATION` (default `global`), `GOOGLE_SPEECH_MODEL` (default `long`) y `GOOGLE_SPEECH_LANGUAGE` (default `es-MX`).
+4. **No activar el registro de datos** del proyecto para Speech-to-Text: es lo que hace que Google no guarde el audio ni el texto.
+5. Cargar en Costos → Tarifas `google_speech:transcripcion` en **USD por minuto** (verificar la tarifa vigente en la página de precios de Google antes) y dar la función `transcripcion_voz` al plan de la clínica (Plus la trae; para Base, agregarla desde Planes).
+6. **Probarlo con un audio real** de WhatsApp en español de México antes de abrirlo a pacientes: formato (Opus), calidad con nombres y términos del rubro, y que el modelo y la región elegidos acepten es-MX.
 
 ### `TRUST_PROXY_HOPS`
 Sin esto, la IP que ve el servidor es la del proxy: el límite de intentos de login cuenta a todos como una sola persona y la auditoría guarda una IP que no es la del usuario. Es la cantidad de proxies **entre el usuario y la app**: **En Render la cantidad real es 3** (verificado el 2026-11-25 con la URL `onrender.com`, sin dominio propio): con 1, Auditoría guardaba IPs `172.71.x.x` (de Cloudflare, que cambian en cada evento); con 2, una IP interna `10.x.x.x` de Render; con 3, la IP pública real. **Si se conecta un dominio propio con el proxy naranja de Cloudflare, puede cambiar** (un salto más): volver a comprobarlo. Mal puesto, `X-Forwarded-For` se puede falsificar. Después de desplegar, entrar al panel y comprobar en Auditoría que la IP guardada es la tuya.

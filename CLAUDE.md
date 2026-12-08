@@ -1378,6 +1378,21 @@ mensajes a la vez de la misma persona no se pisan: el segundo recibe 409.
 **Lo que no cubre**: probar el webhook ni a Meta (el `referral` de un anuncio, las plantillas, que el mensaje llegue): para eso
 hace falta WhatsApp de verdad (casos CA-01 y similares); ni los recordatorios y seguimientos, que no se disparan para pruebas.
 
+## Notas de voz: transcribir los audios de WhatsApp (2026-12-08)
+
+El paciente manda una nota de voz y el asistente la entiende como si la hubiera escrito. Antes (2026-11-27) el audio recibía un aviso fijo pidiendo que escribiera.
+Todo vive en `services/voice-notes.ts` (flujo), `services/speech.ts` (Google) y `downloadMedia()` de `services/whatsapp.ts`; el cableado está en `routes/webhook.ts`.
+
+- **Google Cloud Speech-to-Text v2, en el mismo proyecto de Google Cloud que las demás APIs de Google** (decidido: un solo proyecto para que el mantenimiento sea más simple). Es una API con credenciales del servidor (cuenta de servicio, `GOOGLE_SPEECH_CREDENTIALS` en base64, o la de Calendar + `GOOGLE_CLOUD_PROJECT`): **no usa OAuth ni pasa por la verificación de la app de Google**. Pasos de alta en `docs/despliegue.md`.
+- **Dos llaves, como el contacto por próxima cita:** la clínica tiene la función `transcripcion_voz` en su plan (`PLAN_FEATURES.VOICE_TRANSCRIPTION`; **el seed la pone en Plus**, para Base se agrega desde Planes) **y** Google está configurado. Si falta cualquiera, el audio **no se descarga ni se envía a nadie** y el paciente recibe el aviso fijo de antes.
+- **El audio no se guarda**: vive en memoria lo que dura la transcripción. El texto entra a la MISMA cola que un mensaje escrito (`PendingInboundMessage`), con la marca `[Nota de voz transcrita automáticamente]` al principio (`prompts/voice-transcript.ts`), así queda en el historial y el modelo sabe que lo transcribió una máquina. Para detectar campañas se usa el texto sin la marca.
+- **El prompt lo trata con cuidado** (regla «Notas de voz»): repetir lo entendido (fecha, hora, servicio, nombre y apellido) antes de agendar, cambiar o cancelar; **no marcar `confirmacion_explicita` con fecha u hora que salieron de una transcripción** hasta que la persona diga que sí en un mensaje posterior (que puede ser otra nota de voz); pedir que repita o escriba si no se entiende; no adivinar teléfonos ni nombres. Es probabilístico: los tests prueban que la regla llega, no que el modelo obedezca.
+- **Límites y fallas, siempre con una respuesta al paciente** (usted, fijas, no pasan por el modelo): nota demasiado grande (más de 1,5 MB, ni se descarga) o de más de ~60 s (Google la rechaza: se usa `Recognize` síncrono, no por lotes) → «demasiado larga, ¿me lo podría escribir o enviar una más corta?»; no se entendió nada → «no logré entender»; falla de Meta o de Google → «no pude escuchar» **y** un evento `transcripcion_fallo` en Monitoreo (sin audio ni texto). `transcribeVoiceNote()` **nunca lanza**. `replyToNonTextMessage()` recibe ahora un `texto` propio y respeta el enfriamiento de 10 minutos.
+- **Costo:** `UsageEvent` con `provider: google_speech`, `kind: transcripcion`, **cantidad en SEGUNDOS** facturados (Google cobra por minuto en incrementos de un segundo) y la tarifa `google_speech:transcripcion` cargada en **USD por MINUTO** (unidad nueva `usd_por_minuto`: `recordUsageEvent()` divide por 60). Sin tarifa queda «sin tarifa», no gratis. Se registra también si no se entendió nada (Google lo cobró). **Cargar la tarifa vigente antes de abrirlo** (verificarla en la página de precios de Google).
+- **Privacidad y México (regla transversal 3):** un proveedor nuevo recibe la voz del paciente, que puede traer datos de salud. Política v1.1 (secciones 2, 4, 5 y 8) y el modelo de aviso de la clínica ya lo dicen; hay que **verificar contra Google** que sin el registro de datos no conserva el audio y en qué región procesa (`docs/legal/pendientes-antes-de-publicar.md`, 3 sexies). **Avisar por escrito a cada clínica antes de activarlo en su plan** (el anexo promete aviso de cambios de subencargados) y que su aviso de privacidad mencione las notas de voz. **No se activa el registro de datos del proyecto.**
+- **Sin verificar con audios reales** (las pruebas usan Google simulado): que Google acepte el Opus de WhatsApp con detección automática de formato, que el modelo `long` y la región `global` soporten `es-MX`, y qué tan bien entienda nombres y términos del rubro. Si `long`/`global` no sirven, se cambia con `GOOGLE_SPEECH_MODEL` y `GOOGLE_SPEECH_LOCATION` (por ejemplo un modelo Chirp en `us-central1`) sin tocar código. Pruebas: `tests/speech.test.ts`, `tests/voice-notes.test.ts`.
+- **Lo que no cubre:** las **llamadas telefónicas** (son otro proyecto: transcripción en tiempo real a 8 kHz, telefonía, voz sintética y latencia; el proveedor de transcripción elegido sí las soporta), notas de más de ~60 s (haría falta `BatchRecognize` con Cloud Storage), y el Chat de pruebas (solo texto).
+
 ## Seguros: con cuáles trabaja la clínica
 
 Los pacientes preguntan seguido si la clínica trabaja con su obra social. El
@@ -3029,17 +3044,7 @@ esperándola. Si falla, el turno ya está creado y es válido — se devuelve
 Decidido: primero se pasa el agente de WhatsApp a producción con una clínica interesada; lo siguiente se agrega después
 y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los puntos a resolver al empezar.
 
-- **PRIORIDAD 1 entre las funciones nuevas (decidido el 2026-11-27): transcribir las notas de voz de WhatsApp. Hoy se contestan con un aviso fijo.** Antes el webhook descartaba todo lo que no fuera texto y el paciente
-  quedaba en visto. Ahora `services/non-text-reply.ts` contesta (sin pasar por el modelo, **sin descargar ni enviar el audio a nadie**): «Por ahora no puedo escuchar notas de voz. ¿Me lo
-  podría escribir?» para audios, y el equivalente para imágenes, videos y documentos; no contesta reacciones, stickers ni mensajes del sistema; no repite el aviso dentro de 10 minutos y lo
-  deja en el historial. **Para transcribir de verdad** (WhatsApp manda un `audio` con el id del archivo; se descarga con el token de la clínica, la URL caduca en minutos; se pasa a un
-  servicio de voz a texto; el texto entra a la misma cola y el asistente lo trata como escrito; se descarta el audio y se guarda solo la transcripción marcada como tal; el asistente repite lo
-  que entendió antes de agendar), hay que decidir: **proveedor** (recomendado: **Google Cloud Speech-to-Text v2**, es-MX: su documentación oficial dice que por defecto no registra el audio ni
-  la transcripción si no se activa el registro de datos; ~US$ 0,016 por minuto, o sea ~US$ 0,005 por una nota de 20 s; segunda opción **OpenAI `gpt-4o-transcribe`**, ~US$ 0,006 por minuto, pero
-  su retención hay que confirmarla en la página oficial de OpenAI; **Deepgram** se descarta hasta verificar su retención: las fuentes se contradicen), **`docs/legal/`** (un proveedor
-  nuevo que recibe la voz del paciente, que puede traer datos de salud: política de privacidad y términos; **no tocar el texto público mientras Google revisa la app**: publicarlo junto con la
-  versión 1.1), **función de plan** (`PLAN_FEATURES`) y **costo** (entrada nueva en `config/cost-catalog.ts` y en Costos, por minuto), y qué hacer con audios ilegibles o muy largos.
-  Verificar siempre las condiciones y precios en la página oficial del proveedor antes de contratar.
+- ~~Transcribir las notas de voz de WhatsApp~~ **Hecho (2026-12-08)**: ver «Notas de voz» más arriba. Falta probarlo con audios reales y cargar las credenciales y la tarifa en cada ambiente.
 
 - **Cotizar MÁS IVA en lugar de «IVA incluido» (decidido el 2026-11-27).** Los términos publicados dicen que los precios incluyen el IVA; se cambian a «más IVA»
   (mejora el ingreso neto sin subir el precio que se ve, y es lo habitual en la competencia). **Se ajusta cuando Google apruebe la verificación**, no antes: cambiar los

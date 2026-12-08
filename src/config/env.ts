@@ -59,6 +59,21 @@ export const env = {
   },
 
   /**
+   * Voz a texto (Google Cloud Speech-to-Text v2) para las notas de voz de WhatsApp. Va en el MISMO proyecto de Google Cloud
+   * que el resto de las APIs de Google de la plataforma. Opcional: sin credenciales la función no se activa y el paciente recibe
+   * el aviso fijo de siempre. `credentials` es el JSON de una cuenta de servicio con rol "Cloud Speech Client" (en crudo o en
+   * base64: en Render conviene base64, que no tiene saltos de línea); si falta, se prueba con `GOOGLE_CLIENT_EMAIL` /
+   * `GOOGLE_PRIVATE_KEY` (la cuenta de servicio de Calendar) y `GOOGLE_CLOUD_PROJECT`. Ver `services/speech.ts`.
+   */
+  googleSpeech: {
+    credentials: optional("GOOGLE_SPEECH_CREDENTIALS"),
+    projectId: optional("GOOGLE_CLOUD_PROJECT"),
+    location: optional("GOOGLE_SPEECH_LOCATION") ?? "global",
+    model: optional("GOOGLE_SPEECH_MODEL") ?? "long",
+    languageCode: optional("GOOGLE_SPEECH_LANGUAGE") ?? "es-MX",
+  },
+
+  /**
    * Cliente de OAuth con el que las clínicas conectan su propia cuenta de
    * Google. Se crea una vez para toda la plataforma en Google Cloud
    * Console (tipo "Aplicación web") y la `redirectUri` tiene que estar

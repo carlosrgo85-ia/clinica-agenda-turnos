@@ -10,8 +10,8 @@ import { SANDBOX_PHONE_PREFIX } from "./sandbox-phone";
  * fija y no pasa por el modelo: **no procesa el contenido** (no se descarga el audio ni se envía a ningún tercero), solo avisa
  * y pide que lo escriban. Va de usted, como el resto de lo que sale sin pasar por el modelo.
  *
- * El día que se transcriban las notas de voz (pendiente: elegir el proveedor de voz a texto y actualizar `docs/legal/`), el
- * audio dejará de caer acá.
+ * Las notas de voz de una clínica con la función `transcripcion_voz` y Google configurado ya NO caen acá: se transcriben
+ * (`services/voice-notes.ts`). Caen acá las de las demás, y las que no se pudieron transcribir (con otro texto, `texto`).
  */
 export const RESPUESTA_A_AUDIO =
   "Por ahora no puedo escuchar notas de voz. ¿Me lo podría escribir, por favor? Con gusto le ayudo.";
@@ -49,11 +49,11 @@ export interface NonTextReplyDeps {
  * dentro de `REPLY_COOLDOWN_MS`. No registra el contenido ni el tipo de archivo, y los teléfonos de prueba se ignoran.
  */
 export async function replyToNonTextMessage(
-  params: { clinicId: string; from: string; type: string | undefined },
+  params: { clinicId: string; from: string; type: string | undefined; /** Otro texto en vez del de siempre (notas de voz que no se pudieron transcribir). */ texto?: string },
   deps: NonTextReplyDeps
 ): Promise<boolean> {
   try {
-    const texto = replyForNonTextType(params.type);
+    const texto = params.texto ?? replyForNonTextType(params.type);
     if (!texto) return false;
     if (params.from.startsWith(SANDBOX_PHONE_PREFIX)) return false;
 

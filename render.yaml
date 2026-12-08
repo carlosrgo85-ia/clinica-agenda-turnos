@@ -40,6 +40,9 @@ services:
         sync: false
       - key: GOOGLE_PLACES_API_KEY
         sync: false
+      # Voz a texto (notas de voz de WhatsApp): el JSON de la cuenta de servicio de Google Cloud (en base64) y, opcional, la región y el modelo.
+      - key: GOOGLE_SPEECH_CREDENTIALS
+        sync: false
       - key: PLATFORM_TIMEZONE
         value: UTC
 

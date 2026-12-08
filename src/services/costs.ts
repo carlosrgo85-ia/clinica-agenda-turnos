@@ -133,6 +133,11 @@ export interface UsageInput {
   at?: Date;
 }
 
+/** ¿La tarifa de esta operación es por minuto con la cantidad en segundos? (hoy, solo la transcripción de voz) */
+function usaTarifaPorMinuto(provider: string, kind: string): boolean {
+  return COST_CATALOG.find((c) => c.key === `${provider}:${kind}`)?.unit === "usd_por_minuto";
+}
+
 /** Registra un evento con su costo congelado. **Nunca lanza**: que falle no puede tumbar lo que se estaba haciendo. */
 export async function recordUsageEvent(e: UsageInput): Promise<void> {
   try {
@@ -156,7 +161,8 @@ export async function recordUsageEvent(e: UsageInput): Promise<void> {
         templateName: e.templateName ?? null,
         country: e.country ? e.country.toUpperCase() : null,
         quantity: unidades,
-        costUsd: costo === null ? null : costo * unidades,
+        // La tarifa de voz es por MINUTO y la cantidad se guarda en segundos (un entero): se convierte acá.
+        costUsd: costo === null ? null : costo * (usaTarifaPorMinuto(e.provider, e.kind) ? unidades / 60 : unidades),
       },
     });
   } catch (error) {
@@ -589,7 +595,7 @@ export async function buildInventory(range: CostRange): Promise<{ filas: Invento
 
 // --- Tarifas y tipos de cambio (se editan en la pantalla) ---
 
-export const RATE_UNITS = ["usd_por_millon_tokens", "usd_por_mensaje", "usd_por_llamada", "mensajes_por_mes"] as const;
+export const RATE_UNITS = ["usd_por_millon_tokens", "usd_por_mensaje", "usd_por_llamada", "usd_por_minuto", "mensajes_por_mes"] as const;
 
 export function validateRateInput(b: Record<string, unknown>):
   | { ok: true; value: { provider: string; item: string; unit: (typeof RATE_UNITS)[number]; priceUsd: number; effectiveFrom: Date; note: string | null } }

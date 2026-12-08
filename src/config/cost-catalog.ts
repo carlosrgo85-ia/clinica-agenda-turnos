@@ -7,7 +7,7 @@
  * cada proveedor: un precio escrito acá se desactualiza sin que nadie se entere.
  */
 
-export type RateUnit = "usd_por_millon_tokens" | "usd_por_mensaje" | "usd_por_llamada" | "mensajes_por_mes";
+export type RateUnit = "usd_por_millon_tokens" | "usd_por_mensaje" | "usd_por_llamada" | "usd_por_minuto" | "mensajes_por_mes";
 
 export interface CostCatalogEntry {
   /** Clave estable: `<provider>:<kind>`. Es la que une el evento con su fila del inventario. */
@@ -29,6 +29,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   anthropic: "Modelo de IA (Anthropic)",
   whatsapp: "WhatsApp (Meta)",
   google_places: "Google Places",
+  google_speech: "Google Speech-to-Text (notas de voz)",
   google_calendar: "Google Calendar",
   microsoft_graph: "Microsoft Graph (Outlook)",
 };
@@ -83,6 +84,16 @@ export const COST_CATALOG: CostCatalogEntry[] = [
     unit: "usd_por_llamada",
     free: false,
     recordedIn: "services/google-places.ts → fetchPlaceDetails()",
+  },
+  {
+    key: "google_speech:transcripcion",
+    provider: "google_speech",
+    providerLabel: PROVIDER_LABELS.google_speech,
+    label: "Transcribir una nota de voz (la cantidad son SEGUNDOS de audio)",
+    billing: "Google cobra por minuto de audio, en incrementos de un segundo. Se carga la tarifa en USD por MINUTO y el costo se calcula con los segundos facturados.",
+    unit: "usd_por_minuto",
+    free: false,
+    recordedIn: "services/voice-notes.ts → transcribeVoiceNote()",
   },
   {
     key: "google_calendar:crear_evento",
