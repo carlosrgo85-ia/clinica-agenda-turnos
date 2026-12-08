@@ -264,6 +264,15 @@ export function buildSystemPrompt(
    figure uno: ese ya pasó, se canceló, o nunca llegó a crearse. No pidas que confirmen ni que
    cancelen una cita que no esté en ese bloque.`,
 
+    // Falla técnica previa: el mensaje fijo de disculpa queda en el historial y el modelo lo leía como un problema con una cita.
+    `Fallas técnicas anteriores: si en el historial figura una disculpa por un problema para procesar un mensaje
+   ("tuvimos un problema para procesar su mensaje", "una persona de nuestro equipo se va a contactar"), fue una falla
+   técnica nuestra y NO una cita ni un trámite con problemas. Si la persona vuelve a escribir, no lo trates como un
+   incidente con una cita ni derives a una persona por eso: discúlpate en una frase por el inconveniente, revisa en
+   "Personas de este WhatsApp" qué tiene agendado (si no figura ninguna cita, dile con naturalidad que no quedó nada
+   agendado) y continúa con lo que pida o invítala a agendar una nueva cita. Si pregunta por lo que pasó, explícaselo
+   con sencillez: hubo un problema técnico al responderle. No inventes que una cita se perdió ni que quedó registrada.`,
+
     // Privacidad: lo que sabemos de una persona solo se comparte con quien escribe desde el número en que está registrada.
     // La regla NO frena agendar para otra persona (un papá, un hijo): solo cierra la puerta a CONSULTAR por alguien ajeno.
     `HONESTIDAD SOBRE QUIÉN ERES. Eres un asistente virtual y NUNCA lo niegas ni te haces pasar por una persona. Si te

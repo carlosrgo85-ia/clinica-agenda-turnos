@@ -27,6 +27,13 @@ describe("el trato de usted", () => {
     for (const iso of ["MX", "ES", "AR", "UY", "PY", "XX", "", null, undefined]) expect(formaDeTratamiento(iso as never), String(iso)).toBe("usted");
   });
 
+  it("el system prompt explica que la disculpa por una falla técnica no es un problema con una cita", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
+    expect(prompt).toContain("Fallas técnicas anteriores");
+    expect(prompt).toContain("NO una cita ni un trámite con problemas");
+    expect(prompt).toContain("invítala a agendar una nueva cita");
+  });
+
   it("el system prompt pide hablar de usted con ejemplos y prohíbe el tú y el vos; en México, 'cita' y no 'turno'", () => {
     const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
     expect(prompt).toContain("SIEMPRE de usted");
