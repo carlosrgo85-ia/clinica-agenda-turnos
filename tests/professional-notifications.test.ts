@@ -19,7 +19,12 @@ vi.mock("../src/services/whatsapp", () => ({
 vi.mock("../src/services/system-events", () => ({
   describeError: String,
   recordSystemEvent: async () => undefined,
-  SYSTEM_EVENT_KINDS: { WHATSAPP_ENVIO: "whatsapp_envio" },
+  SYSTEM_EVENT_KINDS: { WHATSAPP_ENVIO: "whatsapp_envio", CORREO_ENVIO: "correo_envio" },
+}));
+
+vi.mock("../src/services/ics-uid", () => ({
+  // Sin base: la cita "b2" viene de reprogramar la "a0"; el resto es su propia raíz.
+  resolveIcsRootId: async (id: string) => (id === "b2" ? "a0" : id),
 }));
 
 import { notifyProfessionalOfAppointment, PLANTILLAS_PROFESIONAL } from "../src/services/professional-notifications";
@@ -104,5 +109,17 @@ describe("avisos al profesional: canal y tipo de aviso", () => {
       expect(t!.ejemplos).toHaveLength(5);
       expect(t!.body.match(/\{\{\d+\}\}/g)).toHaveLength(5);
     }
+  });
+});
+
+describe("avisos al profesional: el evento del calendario sobrevive a una reprogramación", () => {
+  it("una cita que viene de reprogramar otra usa el UID de la primera, para que el calendario la actualice", async () => {
+    await notifyProfessionalOfAppointment({ ...base, appointmentId: "b2", professional: prof(), evento: "modificada" });
+    expect(envios.correos[0].appointmentId).toBe("a0");
+  });
+
+  it("una cita que nunca se reprogramó conserva su propio id", async () => {
+    await notifyProfessionalOfAppointment({ ...base, appointmentId: "a1", professional: prof(), evento: "agendada" });
+    expect(envios.correos[0].appointmentId).toBe("a1");
   });
 });

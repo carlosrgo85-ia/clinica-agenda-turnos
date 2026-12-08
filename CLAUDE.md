@@ -601,7 +601,7 @@ la preferencia; un valor ausente cuenta como prendido. Quién avisa qué:
   Al profesional se le avisa de la cancelación aunque no se marque «Avisar al paciente»: son avisos distintos.
 - **Reprogramar por WhatsApp** (`booking.ts`): mismo profesional → UNA `modificada` (no una baja más una cita nueva); otro profesional → `cancelada` al anterior y `agendada` al nuevo.
 - **Mail**: la invitación del `.ics` se actualiza o se saca del calendario del profesional: misma `UID` (`<id>@pontic`) y `SEQUENCE` creciente
-  (segundos desde la época); la cancelación va con `METHOD:CANCEL` y `STATUS:CANCELLED`. **WhatsApp**: dos plantillas nuevas en `CLINIC_TEMPLATES`,
+  (segundos desde la época). **El `UID` es el de la PRIMERA cita de la cadena de reprogramaciones** (`services/ics-uid.ts` → `resolveIcsRootId()`, sigue `rescheduledFromId`): reagendar por WhatsApp crea una cita con otro id, y con el id de cada fila el calendario del profesional dejaba la vieja y sumaba otra al lado (2026-12-08); un fallo del mail ahora también deja un evento `correo_envio` en Monitoreo; la cancelación va con `METHOD:CANCEL` y `STATUS:CANCELLED`. **WhatsApp**: dos plantillas nuevas en `CLINIC_TEMPLATES`,
   `cita_modificada_profesional` y `cita_cancelada_profesional` (5 variables cada una, Utilidad); **hay que correr «Crear las que falten» en cada WABA y
   esperar la aprobación de Meta**: hasta entonces ese aviso falla y queda en Monitoreo.
 - No cubre: avisar al profesional cuando lo único que cambia es su espacio habitual sin tocar nada más ni los bloqueos manuales; el aviso de WhatsApp

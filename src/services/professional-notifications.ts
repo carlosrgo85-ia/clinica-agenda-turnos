@@ -3,6 +3,7 @@ import { clinicDateKey, formatWallTime } from "./time";
 import { sendProfessionalAppointmentEmail } from "./email";
 import { clinicWhatsAppCreds, sendTemplateMessage } from "./whatsapp";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "./system-events";
+import { resolveIcsRootId } from "./ics-uid";
 
 /**
  * Le avisa al profesional de lo que pasa con una cita suya: se la asignaron, cambió o se canceló.
@@ -92,6 +93,9 @@ export async function notifyProfessionalOfAppointment(
 
   if (professional.notifyByEmail && professional.contactEmail) {
     try {
+      // El UID de la invitación es el de la primera cita de la cadena de reprogramaciones (ver `ics-uid.ts`): así un cambio
+      // actualiza el evento que ya tiene el profesional y una baja lo saca, en vez de dejar el viejo y sumar uno nuevo.
+      const uidDelEvento = await resolveIcsRootId(params.appointmentId).catch(() => params.appointmentId);
       await sendProfessionalAppointmentEmail({
         clinicName: clinic.name,
         // El organizador de la invitación es la clínica, no el servidor de
@@ -99,7 +103,7 @@ export async function notifyProfessionalOfAppointment(
         clinicEmail: clinic.email,
         to: professional.contactEmail,
         professionalName: professional.name,
-        appointmentId: params.appointmentId,
+        appointmentId: uidDelEvento,
         start: params.startTime,
         end: params.endTime,
         fecha,
@@ -116,6 +120,12 @@ export async function notifyProfessionalOfAppointment(
         `No se pudo avisarle por mail a ${professional.name} de la clínica ${clinic.id}:`,
         error
       );
+      // Antes solo quedaba en el log: un aviso que no sale no puede ser invisible en Monitoreo.
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.CORREO_ENVIO,
+        clinicId: clinic.id,
+        message: `Aviso al profesional: ${describeError(error)}`,
+      });
     }
   }
 
