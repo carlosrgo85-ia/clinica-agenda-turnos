@@ -2,7 +2,7 @@
 
 **Pontic** · Versión 1.0 · Vigente desde: 25 de noviembre de 2026
 
-Estos términos regulan el uso de la plataforma de **Carlos Garcia Ortiz (persona física)** (el "**Proveedor**") por parte de la clínica, consultorio o negocio que la contrata (el "**Cliente**" o la "**Clínica**"). Al crear una cuenta, usar el servicio o aceptar una propuesta que los mencione, el Cliente declara que **tiene facultades para obligar a su organización** y acepta estos términos y la [Política de Privacidad](politica-de-privacidad.md).
+Estos términos regulan el uso de la plataforma de **Carlos Rafael García Ortiz (persona física)** (el "**Proveedor**") por parte de la clínica, consultorio o negocio que la contrata (el "**Cliente**" o la "**Clínica**"). Al crear una cuenta, usar el servicio o aceptar una propuesta que los mencione, el Cliente declara que **tiene facultades para obligar a su organización** y acepta estos términos y la [Política de Privacidad](politica-de-privacidad.md).
 
 ## 1. El servicio
 
@@ -92,7 +92,7 @@ Estos términos se rigen por las leyes de México. Las partes intentarán resolv
 
 ## 16. Contacto
 
-**Carlos Garcia Ortiz (persona física)** · Rodríguez Saro 631, Colonia Del Valle, C.P. 03104, Ciudad de México, México · avisos@pontic.com.mx
+**Carlos Rafael García Ortiz (persona física)** · Calle Fresnos 9, Colonia Casa Blanca, C.P. 52179, Metepec, Estado de México, México · avisos@pontic.com.mx
 
 ---
 

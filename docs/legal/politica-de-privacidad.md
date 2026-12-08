@@ -2,7 +2,7 @@
 
 **Pontic** · Versión 1.0 · Vigente desde: 25 de noviembre de 2026
 
-Esta política explica qué datos personales trata **Carlos Garcia Ortiz (persona física)** ("**nosotros**" o "la **Plataforma**") al prestar su servicio de asistente de WhatsApp para la gestión de citas, para qué los usa, con quién los comparte y qué derechos tiene usted.
+Esta política explica qué datos personales trata **Carlos Rafael García Ortiz (persona física)** ("**nosotros**" o "la **Plataforma**") al prestar su servicio de asistente de WhatsApp para la gestión de citas, para qué los usa, con quién los comparte y qué derechos tiene usted.
 
 ## 1. A quién se aplica y quién es responsable de qué
 
@@ -135,5 +135,5 @@ Podemos actualizarla. Publicaremos la nueva versión con su fecha y, si el cambi
 
 ## 15. Contacto
 
-**Carlos Garcia Ortiz (persona física)** · Rodríguez Saro 631, Colonia Del Valle, C.P. 03104, Ciudad de México, México · avisos@pontic.com.mx
-Persona designada para atender las solicitudes de datos personales: Carlos Garcia Ortiz · avisos@pontic.com.mx
+**Carlos Rafael García Ortiz (persona física)** · Calle Fresnos 9, Colonia Casa Blanca, C.P. 52179, Metepec, Estado de México, México · avisos@pontic.com.mx
+Persona designada para atender las solicitudes de datos personales: Carlos Rafael García Ortiz · avisos@pontic.com.mx
