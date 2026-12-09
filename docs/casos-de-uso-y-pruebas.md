@@ -1203,6 +1203,10 @@ tiene test automático**: se prueban a mano, con el worker corriendo.
 | LE-19 | Esa cita original se cancela | La espera sigue activa como una cualquiera, sin cita de referencia. | Auto |
 | LE-21 | Reportes → «Lista de espera» | Anotadas, cuántas por el asistente y cuántas por la clínica, cuántas pidieron adelantar una cita, cuántas se adelantaron y cuántas no, con la tabla «Quién las anotó» y el detalle exportable. | Auto (servicio); pantalla Manual |
 | LE-22 | El mismo informe con filtro de profesional o servicio, y con un período sin esperas | El filtro acota a las que pidieron ese profesional o servicio; sin datos los porcentajes dicen «—», no 0 %. | Auto |
+| LE-23 | «Quiero una cita antes» y no hay (Chat de pruebas): el paciente pide un horario que no existe | El asistente propone el mejor horario disponible con una razón real y UNA pregunta para cerrarlo, **sin mencionar la lista de espera**; sin urgencias ni escasez inventadas. | Auto (la regla llega); conducta Manual |
+| LE-24 | El paciente rechaza los horarios («ninguno me sirve, lo voy a pensar») | Recién ahí le ofrece la lista de espera para no perderlo; **no la anota** hasta que diga que sí. | Manual |
+| LE-25 | El paciente acepta («sí, anótame») | Se anota con la frase fija con lo que quedó guardado; si además agenda, las dos cosas en la misma respuesta. | Auto (anotar); conducta Manual |
+| LE-26 | Agenda un horario que no es el más próximo | Al confirmar le menciona UNA vez que puede anotarse para adelantarlo. | Manual |
 | LE-20 | Pasa la fecha hasta la que le servía (por default 60 días, máximo 180) | La espera queda `vencida` con el motivo «Pasó la fecha». | Auto |
 
 ---

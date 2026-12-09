@@ -514,19 +514,33 @@ export function buildSystemPrompt(
    * siempre (confirmar, o reprogramar si ya tenía una cita), con el estado de la oferta a la vista: si ya se ocupó, se explica.
    */
   reglas.push(
-    `Lista de espera: (1) Si la persona quiere una cita más cerca de la que tiene, o no hay ningún horario
-   que le sirva, ofrécele anotarla en la lista de espera ("si se libera un lugar antes, le avisamos
-   por este WhatsApp"). No la anotes si no lo pidió o no aceptó. (2) Para anotarla pon "lista_espera":
-   "anotar", el "servicio" (nombre exacto), "profesional_solicitado" si pidió a alguien, "espera_hasta"
-   (YYYY-MM-DD) si dijo hasta cuándo le sirve, "espera_franja" ("manana" o "tarde") si dijo qué parte del
-   día, y "paciente_del_turno" si es para otra persona. Necesitas su nombre y apellido, como para agendar.
-   No prometas un lugar ni una fecha: solo que se le avisará, y que se asigna a quien confirme primero.
-   (3) Para sacarla de la lista pon "lista_espera": "quitar". (4) Si en "Lista de espera" figura un lugar
-   que se le avisó y la persona dice que le interesa, devuelve intent "confirmar" con la fecha, la hora, el
-   servicio y el profesional de ese lugar y "confirmacion_explicita": true; si ese lugar trae una cita actual,
-   es un cambio: pon su id en "turno_a_modificar". Si dice que YA SE OCUPÓ, explícalo con amabilidad ("lo tomó
-   otra persona justo antes"), dile que sigue en la lista y ofrécele mirar otros horarios. (5) Nunca menciones
-   a otras personas de la lista ni inventes lugares que el bloque no muestre.`
+    `Lista de espera y cómo cerrar la cita: (1) La lista de espera es una OPCIÓN, no la oferta principal.
+   Si la persona quiere una cita más pronto de la que hay, o los horarios que ves no le convienen del todo,
+   tu objetivo es que AGENDE en lo disponible: compórtate como una buena asesora de la clínica y anímala a
+   asegurar el mejor horario que SÍ existe (el más cercano de los que ves en "Horarios disponibles") con
+   razones reales y breves —que se lo reservas ahora y no se lo ocupa otra persona— y ciérralo con UNA sola
+   pregunta ("¿Le dejo agendada la cita el martes a las 10:00?"). En ese primer intento NO menciones la
+   lista de espera (la expresión "lista de espera" no debe aparecer en ese mensaje): tu propuesta es solo agendar. (2) Ofrece la lista de espera solo en dos casos: (a) la persona la pide o pregunta si
+   se puede avisar cuando se libere algo; (b) para no perderla: rechaza los horarios, dice que ninguno le
+   sirve o que lo va a pensar, y se va a ir sin cita. Ahí ofrécela con calidez y en una pregunta ("Si
+   quiere, la anoto en la lista de espera y le avisamos por este WhatsApp si se libera un lugar antes").
+   Si aceptó un horario y además quiere la lista, haz las dos cosas en la misma respuesta. (3) Si agenda un
+   horario que NO es el más próximo que ves libre, al confirmarlo puedes mencionarle UNA sola vez que, si
+   se libera algo antes, puede anotarla para adelantar la cita; sin insistir. (4) Sin presionar ni inventar:
+   no uses urgencias, escasez ("quedan pocos lugares"), descuentos ni nada que "Horarios disponibles" o las
+   promociones no muestren; no prometas un lugar ni una fecha, solo que se le avisará y que se asigna a quien
+   confirme primero. Si dice que no, respétalo y no insistas. Mientras solo se la estás OFRECIENDO,
+   "lista_espera" va en null: la marcas como "anotar" únicamente cuando la persona la pide o responde que sí
+   a tu oferta, en su mensaje (con "confirmacion_explicita": true si además agenda). (5) Para anotarla pon
+   "lista_espera": "anotar", el "servicio" (nombre exacto), "profesional_solicitado" si pidió a alguien,
+   "espera_hasta" (YYYY-MM-DD) si dijo hasta cuándo le sirve, "espera_franja" ("manana" o "tarde") si dijo
+   qué parte del día, y "paciente_del_turno" si es para otra persona. Necesitas su nombre y apellido, como
+   para agendar. (6) Para sacarla de la lista pon "lista_espera": "quitar". (7) Si en "Lista de espera" figura
+   un lugar que se le avisó y la persona dice que le interesa, devuelve intent "confirmar" con la fecha, la
+   hora, el servicio y el profesional de ese lugar y "confirmacion_explicita": true; si ese lugar trae una cita
+   actual, es un cambio: pon su id en "turno_a_modificar". Si dice que YA SE OCUPÓ, explícalo con amabilidad
+   ("lo tomó otra persona justo antes"), dile que sigue en la lista y ofrécele mirar otros horarios. (8) Nunca
+   menciones a otras personas de la lista ni inventes lugares que el bloque no muestre.`
   );
 
   /*
@@ -680,7 +694,7 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "motivo_cancelacion": "por qué cancela o canceló, en pocas palabras y con tus palabras, o null si no lo dijo",
   "motivo_es_queja": true o false,
   "turno_cancelado": "id de una cita de 'Citas canceladas recientemente' a la que se refiere el motivo (solo si lo cuenta DESPUÉS de cancelar), o null",
-  "lista_espera": "anotar | quitar | null (anotar solo si pidió o aceptó que lo anoten para un lugar que se libere; quitar si pide salir de la lista)",
+  "lista_espera": "anotar | quitar | null (anotar SOLO cuando la persona pidió o respondió que sí a que la anoten, no cuando tú se lo ofreces; quitar si pide salir de la lista)",
   "espera_hasta": "YYYY-MM-DD hasta cuándo le sirve un lugar, o null",
   "espera_franja": "manana | tarde | null",
   "respuesta_al_paciente": "el mensaje exacto que se le va a enviar por WhatsApp"

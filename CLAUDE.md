@@ -1447,6 +1447,13 @@ Quien quiere una cita antes de la que hay, o todavía no encontró lugar, queda 
 - **Encendido por defecto: `Clinic.waitlistOffersEnabled`** (decidido el 2026-12-09; la migración también lo prendió en las clínicas que ya existían). Solo le escribe a quien pidió que le avisaran. **Mientras
   Meta no apruebe `lugar_disponible` en el WABA de la clínica, el aviso falla**: se borra la oferta, se corta la tanda y queda UN evento en Monitoreo (la cancelación y lo demás salen igual), así que
   conviene correr «Crear las que falten» en cada clínica antes de usarla. El super-admin puede apagarlo en el detalle de la clínica; apagado, la lista funciona igual (anotar, ver, quitar, editar) y la pantalla lo avisa.
+- **Cómo se comporta el asistente: primero cierra la cita, la lista de espera es una OPCIÓN** (decidido el 2026-12-09, regla «Lista de espera y cómo cerrar la cita» de `prompts/system-prompt.ts`). Si la persona quiere una cita
+  más pronto de la que hay, **no se la deja ir sin cita**: actúa como una asesora de la clínica y la anima a agendar el mejor horario que sí existe (el más cercano de «Horarios disponibles»), con razones reales
+  (se lo reserva ahora y no se lo ocupa otra persona) y UNA sola pregunta para cerrarla; **en ese primer intento no menciona la lista de espera**. La ofrece solo (a) si la persona la pide o (b) **para no perderla**: rechaza
+  los horarios, dice que ninguno le sirve o que lo va a pensar y se va a ir sin cita. Si agenda un horario que no es el más próximo, al confirmarlo puede mencionar UNA vez que si se libera algo antes puede anotarla para adelantar la cita. **Límites
+  honestos** (publicidad y Profeco, regla transversal 3): nada de urgencias, escasez («quedan pocos lugares») ni descuentos que el bloque no muestre, no promete lugar ni fecha, y si dice que no lo respeta. **Mientras solo la ofrece, `lista_espera`
+  va en null**: se marca «anotar» cuando la persona la pide o dice que sí (si además agenda, las dos cosas en la misma respuesta). Es una regla de prompt (**probabilística**): se verificó con el modelo real en el Chat de pruebas (persuade a agendar; ofrece la
+  lista al rechazar; anota con la frase fija al aceptar), pero en una muestra chica a veces la menciona un mensaje antes de tiempo. No es grave (sigue siendo opcional); si pasa seguido, revisar en el Chat de pruebas.
 - **Aceptar: el camino de siempre.** El bloque «Lista de espera» (`prompts/waitlist-context.ts`, parámetro **obligatorio** `listaDeEspera` de `interpretPatientMessage()`) le muestra al modelo, **solo de las
   personas de ESE número**, sus esperas activas y los lugares que se les avisó en las últimas 48 h con su estado (DISPONIBLE / YA SE OCUPÓ / YA NO ESTÁ VIGENTE). Si responde que sí, el asistente devuelve
   `confirmar` con ese lugar (y `turno_a_modificar` con su cita actual si la tiene: es un cambio) y se agenda por `booking.ts`. **A quien llega tarde NO se le manda otra plantilla**: cuando escribe, el asistente ve
@@ -3174,6 +3181,9 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   abstracción de «canal» y no dos caminos paralelos; como feature de plan (`PLAN_FEATURES`: `canal_instagram`, `canal_facebook`), no un booleano en `Clinic`.
   Los campos `Patient.instagramHandle` / `facebookProfile` ya existen pero son **solo una referencia que carga el personal**: la conversación se identificará por
   el id que entrega Meta (IGSID / PSID, distinto por página), no por el usuario.
+  - **Es el MISMO asistente en los tres canales** (decidido el 2026-12-09): quien escribe por Instagram o Facebook puede agendar, cambiar y cancelar, y recibe la misma conducta (persuadir a agendar en lo disponible,
+    ofrecer la lista de espera y, al agendar un horario que no es el más próximo, mencionar que puede pedir adelantarlo). Mismo prompt y mismas reglas; lo único que cambia es la identidad (id de Meta + WhatsApp) y que
+    **los avisos de «se liberó un lugar», recordatorios y cambios solo salen por WhatsApp** (o correo): sin su WhatsApp no se le puede avisar de un lugar, y por eso el asistente se lo pide antes de agendar o de anotarla.
   - **Decidido: el WhatsApp es obligatorio para agendar.** Quien escribe por Instagram o Facebook puede preguntar y conversar sin ficha, pero **para agendar el
     asistente le pide su número de WhatsApp** (con código de país) y el código lo valida con `validateWhatsAppNumber()`. Es lo que permite el seguimiento y mandarle
     por WhatsApp (plantilla) las actualizaciones de su cita: recordatorios, cambios y cancelaciones **no pueden salir por Instagram ni Facebook** (fuera de las 24 h

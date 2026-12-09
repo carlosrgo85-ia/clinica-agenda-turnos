@@ -284,11 +284,32 @@ describe("la lista de espera en el prompt", () => {
     const { buildSystemPrompt } = await import("../src/prompts/system-prompt");
     const clinic = { name: "Clínica", country: "MX", serviceNoun: "servicio" } as never;
     const prompt = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: [] } as never);
-    expect(prompt).toContain("Lista de espera:");
+    expect(prompt).toContain("Lista de espera y cómo cerrar la cita:");
     expect(prompt).toContain('"lista_espera"');
     expect(prompt).toContain('"espera_hasta"');
     expect(prompt).toContain('"espera_franja"');
     // Quien llega tarde: se le explica que ya se ocupó, sin prometer nada más.
     expect(prompt).toContain("YA SE OCUPÓ");
+  });
+
+  it("el asistente persuade a agendar en lo disponible; la lista de espera es una opción (la pide la persona o se ofrece para no perderla)", async () => {
+    const { buildSystemPrompt } = await import("../src/prompts/system-prompt");
+    const clinic = { name: "Clínica", country: "MX", serviceNoun: "servicio" } as never;
+    // Los saltos de línea del prompt no importan para el sentido: se comparan con los espacios normalizados.
+    const prompt = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: [] } as never).replace(/\s+/g, " ");
+    expect(prompt).toContain("La lista de espera es una OPCIÓN, no la oferta principal");
+    expect(prompt).toContain("tu objetivo es que AGENDE en lo disponible");
+    expect(prompt).toContain("asesora de la clínica");
+    expect(prompt).toContain("En ese primer intento NO menciones la lista de espera");
+    // Solo se ofrece si la pide, o para no perder a quien se va a ir sin cita.
+    expect(prompt).toContain("la persona la pide");
+    expect(prompt).toContain("para no perderla");
+    // Mientras solo la ofrece, no la marca: si no, el código la anotaría (o pediría datos) sin que la persona haya aceptado.
+    expect(prompt).toContain('Mientras solo se la estás OFRECIENDO, "lista_espera" va en null');
+    // Al agendar un horario que no es el más próximo, puede mencionar el adelanto una vez.
+    expect(prompt).toContain("adelantar la cita");
+    // Límites honestos: nada de escasez ni urgencias inventadas.
+    expect(prompt).toContain("Sin presionar ni inventar");
+    expect(prompt).toContain("escasez");
   });
 });
