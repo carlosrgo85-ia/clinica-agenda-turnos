@@ -3101,13 +3101,31 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   decidir qué se protege; (6) **los términos de servicio publicados dicen lo contrario** (ver `docs/legal/pendientes-antes-de-publicar.md`, 3 quater): hay que cambiarlos antes de
   incorporar una clínica bajo este modelo. Mientras no estén los topes, **sumar clínicas de a una y vigilar Costos** cada semana.
 
-- **Instagram como canal.** Un plan de suscripción (o una feature de plan en `PLAN_FEATURES`, no un booleano en `Clinic`) que
-  permita conectar la cuenta de Instagram de la clínica. Hoy todo asume WhatsApp: el teléfono identifica la conversación,
-  `ConversationMessage` se guarda por número y las plantillas son por WABA. Hay que decidir cómo se identifica a la persona en un
-  canal sin teléfono (id de Instagram), cómo se vincula con una ficha `Patient` y cómo se ve en Conversaciones.
-- **Mensajes de Facebook (Messenger).** Plan aparte, mismo problema de identidad que Instagram; conviene resolver los dos canales
-  con una sola abstracción de "canal" en vez de dos caminos paralelos. `Clinic` ya guarda los links de redes solo como referencia
-  (sin credenciales): esto necesitaría credenciales cifradas como el token de WhatsApp.
+- **Instagram y Facebook (Messenger) como canales para el asistente (decidido el 2026-12-09, sin construir).** Un solo diseño para los dos, con una
+  abstracción de «canal» y no dos caminos paralelos; como feature de plan (`PLAN_FEATURES`: `canal_instagram`, `canal_facebook`), no un booleano en `Clinic`.
+  Los campos `Patient.instagramHandle` / `facebookProfile` ya existen pero son **solo una referencia que carga el personal**: la conversación se identificará por
+  el id que entrega Meta (IGSID / PSID, distinto por página), no por el usuario.
+  - **Decidido: el WhatsApp es obligatorio para agendar.** Quien escribe por Instagram o Facebook puede preguntar y conversar sin ficha, pero **para agendar el
+    asistente le pide su número de WhatsApp** (con código de país) y el código lo valida con `validateWhatsAppNumber()`. Es lo que permite el seguimiento y mandarle
+    por WhatsApp (plantilla) las actualizaciones de su cita: recordatorios, cambios y cancelaciones **no pueden salir por Instagram ni Facebook** (fuera de las 24 h
+    Meta no deja escribir sin plantillas). Una tabla `ChannelContact` liga el id de Meta con la ficha por teléfono (o crea la ficha). Mantiene `Patient.phone` obligatorio.
+  - **Se desarrolla YA y se activa después**: no hace falta esperar la verificación del negocio de Meta para construir; solo para **activar** con clínicas reales
+    (mientras la app no tenga acceso avanzado, funciona únicamente con cuentas administradoras o testers de la app). Probar con un canal simulado y con cuentas propias en modo desarrollo.
+  - **Qué hay que construir:** clave de conversación por canal (`wa:…`, `ig:<id>`, `fb:<id>`) en las columnas que hoy usan `patientPhone` (`ConversationMessage`,
+    `PendingInboundMessage`, `CampaignLead`, `Escalation`, chat de pruebas); refactor de `agent-turn.ts` (hoy supone un titular desde el primer mensaje); webhooks nuevos para
+    los objetos `page` e `instagram` (firma con el secreto de la app, deduplicación por id de mensaje, la clínica se identifica por id de página o de cuenta);
+    capa de envío por canal con la misma interfaz que `deps.send` (sin plantillas, con límite de largo, ubicación como link); credenciales por canal cifradas en
+    `ClinicChannel` con el inicio de sesión de Facebook de cada clínica (como el OAuth de Google: `state` firmado, token cifrado, aviso de cuenta revocada); prompt consciente del canal
+    (hoy habla de «WhatsApp»), con la presentación del asistente y el aviso de privacidad por canal; Conversaciones con el canal visible; auditoría, Monitoreo y Costos.
+  - **PENDIENTE ANTES de pedirle a Meta la aprobación (App Review) para leer y responder mensajes de Facebook e Instagram:** (1) verificación del negocio aprobada;
+    (2) **URL de eliminación de datos** (Facebook Login la exige; hoy no existe) y la política de privacidad ampliada para esos canales (Meta como encargado; **sin tocar la sección 6, la de Google**;
+    regla transversal 3 y `docs/legal/pendientes-antes-de-publicar.md`, 3 septies ter); (3) un **video por cada permiso** (`pages_messaging`, `pages_manage_metadata`, `pages_show_list`,
+    `instagram_basic`, `instagram_manage_messages`; **verificar la lista vigente en la documentación de Meta**) mostrando el recorrido real; (4) revisar las reglas de Meta sobre automatización
+    y bots en Instagram y la divulgación de que es un asistente virtual; (5) decidir la respuesta humana desde el panel (siguiente punto), que Meta pide ver para `HUMAN_AGENT`.
+  - **Pendiente de decidir: respuesta humana desde el panel.** Hoy una derivación («Por atender») solo avisa por correo y quien la atiende contesta por fuera. Meta solo deja
+    escribir pasadas las 24 h con la etiqueta `HUMAN_AGENT` (hasta 7 días) **y solo si la respuesta la escribe una persona**; usarla desde el asistente viola su política. Para
+    aprovecharla haría falta que el personal conteste desde Pontic (una caja de respuesta en la derivación o en Conversaciones). Sin eso, pasadas 24 h solo queda pedir el WhatsApp para seguir por ahí.
+  - **Pendiente de decidir:** si salen Facebook e Instagram juntos o Instagram primero.
 - **Módulo de ayuda (pendiente; hoy hay solo una página marcador, 2026-11-27).** `/help` («Ayuda», sección propia al final del menú, `HelpPage.tsx`) dice que la ayuda está en
   preparación y da el correo de contacto; la ve cualquier usuario con sesión, sin permiso. **Requisito del dueño: la ayuda es PRIVADA, solo para usuarios logueados** (no una página pública
   ni indexable). Al construirla: que el contenido **no viaje en el bundle público** de la SPA (el JavaScript se descarga sin login, así que la ayuda real no puede ir escrita en los
