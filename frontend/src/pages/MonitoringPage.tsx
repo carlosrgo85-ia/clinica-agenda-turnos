@@ -397,4 +397,7 @@ const EVENT_KINDS = [
   { kind: "servicio_sin_match", label: "Servicio pedido sin match en el catálogo" },
   { kind: "auditoria_fallo", label: "No se pudo escribir un registro de auditoría" },
   { kind: "google_oauth_invalido", label: "Google rechaza la app de OAuth de la plataforma" },
+  { kind: "correo_envio", label: "No salió un correo de la plataforma" },
+  { kind: "whatsapp_entrega", label: "WhatsApp no entregó un mensaje" },
+  { kind: "transcripcion_fallo", label: "No se pudo transcribir una nota de voz" },
 ];

@@ -30,6 +30,8 @@ export const SYSTEM_EVENT_KINDS = {
   GOOGLE_OAUTH_INVALIDO: "google_oauth_invalido",
   /** No salió un correo de la plataforma (invitación, recuperar contraseña): casi siempre el SMTP. */
   CORREO_ENVIO: "correo_envio",
+  /** Meta aceptó un mensaje pero después avisó que NO se entregó (aviso de estado `failed` del webhook). */
+  WHATSAPP_ENTREGA: "whatsapp_entrega",
   /** No se pudo transcribir una nota de voz (descarga de Meta o Google Speech-to-Text). Sin el audio ni el texto. */
   TRANSCRIPCION_FALLO: "transcripcion_fallo",
 } as const;
@@ -46,6 +48,7 @@ export const SYSTEM_EVENT_LABELS: Record<SystemEventKind, string> = {
   auditoria_fallo: "No se pudo escribir un registro de auditoría",
   google_oauth_invalido: "Google rechaza la app de OAuth de la plataforma",
   correo_envio: "No salió un correo de la plataforma",
+  whatsapp_entrega: "WhatsApp no entregó un mensaje",
   transcripcion_fallo: "No se pudo transcribir una nota de voz",
 };
 

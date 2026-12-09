@@ -13,6 +13,7 @@ import {
 } from "../services/inbound-queue";
 import { replyToNonTextMessage, sendFor } from "../services/non-text-reply";
 import { transcribeVoiceNote, voiceNoteDepsFor } from "../services/voice-notes";
+import { recordDeliveryStatuses } from "../services/delivery-status";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
 
 export const webhookRouter = Router();
@@ -53,6 +54,12 @@ webhookRouter.post("/", async (req, res) => {
       tipo: message?.type ?? (value?.statuses ? "status" : "sin_mensaje"),
     })
   );
+
+  // Un aviso de estado (enviado, entregado, leído, FALLÓ): solo se registran los que fallaron. Ver `services/delivery-status.ts`.
+  if (!message && value?.statuses) {
+    await recordDeliveryStatuses(value);
+    return;
+  }
 
   if (!message) return;
 
