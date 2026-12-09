@@ -3687,6 +3687,9 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
 - No borrar citas o pacientes directo de la base (una migración, un script, SQL) sin antes cancelar sus eventos espejo y sus invitaciones: la base no habla con Google. Quedan **eventos huérfanos** en el calendario del profesional
   (con su aviso de «Conflicto» y, antes del arreglo del 2026-12-09, bloqueos fantasma en Pontic). Pasó con la migración `cleanup_test_patients`, que borró las fichas de prueba de producción pero dejó sus invitaciones en el calendario: se
   borraron a mano. Un borrado así tiene que listar los `googleEventId` / UID de lo que borra para limpiarlos, o mandar la cancelación antes.
+- No subir un `package-lock.json` con URLs `resolved` de un registro que no sea `https://registry.npmjs.org`. En la máquina de desarrollo `npm install` baja de un Artifactory interno y **escribe ese host en el lockfile**; Render no
+  lo alcanza y el build muere en `npm ci` (pasó el 2026-12-09 al sumar `libphonenumber-js`). Tras instalar o actualizar una dependencia, revisar con `grep -c jfrog package-lock.json frontend/package-lock.json` (tiene que dar 0) y, si hay, cambiar el host por
+  `https://registry.npmjs.org` (la integridad es la misma). `tests/lockfile.test.ts` falla si queda alguno.
 - No traer una clínica o un profesional para espejar o borrar un evento sin
   `CLINIC_CALENDAR_INCLUDE` / `PROFESSIONAL_CALENDAR_INCLUDE`
   (`services/calendar.ts`). Sin la relación de la cuenta, el espejo no se
