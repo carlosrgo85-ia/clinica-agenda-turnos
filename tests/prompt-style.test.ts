@@ -100,7 +100,7 @@ describe("el trato de usted", () => {
     } as unknown as Parameters<typeof interpretWithClient>[0];
     await interpretWithClient(cliente, {
       clinic: c, patientMessage: "Quiero una cita", conversationHistory: "(sin historial)", turnosPaciente: "sin citas", historialPersonas: "ninguna",
-      canceladasSinMotivo: "ninguna", listaDeEspera: "Ninguna", campana: "Ninguna", promociones: "Ninguna", esPrimeraVez: true, workingHours: [], seguros: [],
+      canceladasSinMotivo: "ninguna", listaDeEspera: "Ninguna", presentacionPorCodigo: false, campana: "Ninguna", promociones: "Ninguna", esPrimeraVez: true, workingHours: [], seguros: [],
       trace: { turnId: "t1", kind: "interpretacion", attempt: 1, patientId: null },
     });
     expect(enviado!.messages[0].content).toContain('Forma de tratamiento: USTED.');

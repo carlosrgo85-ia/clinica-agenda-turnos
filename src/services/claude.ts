@@ -191,6 +191,12 @@ interface InterpretParams {
    */
   campana: string;
   /**
+   * El sistema agrega la presentación («Le atiende … el asistente virtual de …») al comienzo de ESTA respuesta (es la primera de esa persona y la clínica
+   * no la tiene en su perfil). **Obligatorio**: si el modelo no lo sabe, se presenta él también y el paciente lee la presentación dos veces
+   * («Le atiende el asistente virtual… Soy el asistente virtual…», pasó el 2026-12-09).
+   */
+  presentacionPorCodigo: boolean;
+  /**
    * Las promociones VIGENTES de la clínica (`prompts/campaign-context.ts` → `describeActivePromotions`), o
    * `SIN_PROMOCIONES`. Es lo que le permite reconocer a qué promoción se refiere alguien que no escribió la frase exacta de
    * ningún formato ("vengo por la promo de implantes") y contestar con lo que dice cada una. **Obligatorio** por lo mismo que
@@ -265,7 +271,11 @@ export async function interpretWithClient(
 Fecha y hora actual: ${ahora.toLocaleString(localeDe(params.clinic), { timeZone: params.clinic.timezone })}
 Momento del día: ${momento}
 ${recordatorioDeTratamiento(params.clinic.country, params.clinic.serviceNoun)}
-Paciente de primera vez: ${params.esPrimeraVez ? "sí" : "no"}
+Paciente de primera vez: ${params.esPrimeraVez ? "sí" : "no"}${
+    params.presentacionPorCodigo
+      ? "\nPresentación: el sistema ya la agrega al comienzo de tu respuesta; NO te presentes ni digas que eres un asistente virtual, solo saluda y avanza."
+      : ""
+  }
 
 Historial reciente:
 ${params.conversationHistory}

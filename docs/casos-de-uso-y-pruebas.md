@@ -1211,6 +1211,19 @@ tiene test automático**: se prueban a mano, con el worker corriendo.
 
 ---
 
+## PA — Presentación del asistente y conducta (2026-12-09)
+
+| ID | Caso | Esperado | Cobertura |
+|---|---|---|---|
+| PA-01 | Primer mensaje de una persona nueva | La presentación («Le atiende … el asistente virtual de …») sale UNA vez, por código; el modelo no vuelve a presentarse («Soy el asistente virtual…»). | Auto (la bandera llega); texto Manual |
+| PA-02 | La clínica tiene un nombre de asistente («Andy») | «Le atiende Andy, el asistente virtual de …»; si le preguntan si es una persona, dice que es un asistente virtual. | Auto (prompt y mensaje); conducta Manual |
+| PA-03 | El super-admin carga un nombre con un salto de línea, símbolos o más de 30 caracteres | Se rechaza (`assistantName`). | Auto |
+| PA-04 | Pide algo que no está en el catálogo («un diseño de sonrisa») | Dice que no lo tienen como tal y que la primera consulta define qué conviene; no nombra otros tratamientos ni describe lo que haría el profesional. | Auto (la regla llega); conducta Manual |
+| PA-05 | Escribe «Hola» y manda una nota de voz sin que la transcripción esté activa | UN solo mensaje: saluda y pide que lo escriba. El aviso queda en la conversación. | Auto (aviso); conducta Manual |
+| PA-06 | Manda una imagen o un archivo | Igual: UN solo mensaje que pide que lo escriba. Reacciones y stickers no se contestan. | Auto (aviso); conducta Manual |
+
+---
+
 ## Cómo registrar una corrida
 
 Para cada caso manual, anota fecha, quién lo probó, **resultado** (OK / falla /

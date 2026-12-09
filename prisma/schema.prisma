@@ -59,6 +59,9 @@ model Clinic {
   // una clínica dental, "servicio" en un spa. Solo es vocabulario del texto que
   // lee el paciente: el catálogo (`Service`) y las claves internas no cambian.
   serviceNoun String @default("servicio")
+  /// Cómo se llama el asistente ante el paciente ("Andy"). Opcional. **Siempre se presenta como asistente virtual** ("Le atiende Andy, el asistente
+  /// virtual de la clínica"): el nombre no lo hace pasar por una persona. Va dentro del prompt, así que se acota (`services/assistant-name.ts`).
+  assistantName String?
 
   // Qué cuenta como escalamiento a humano en este rubro. Reemplaza reglas
   // hardcodeadas tipo "dolor y sangrado" (dental) por texto configurable,

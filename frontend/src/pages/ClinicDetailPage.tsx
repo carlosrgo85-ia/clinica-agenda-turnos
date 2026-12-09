@@ -41,6 +41,7 @@ interface ClinicDetail {
   urgencyNotifyPhone: string | null;
   minLeadMinutes: number;
   serviceNoun?: string;
+  assistantName?: string | null;
   nextVisitOutreachEnabled: boolean;
   waitlistOffersEnabled: boolean;
   campaignFollowUpEnabled: boolean;
@@ -187,6 +188,7 @@ export function ClinicDetailPage() {
     urgencyNotifyPhone: "",
     minLeadMinutes: "60",
     serviceNoun: "servicio",
+    assistantName: "",
     nextVisitOutreachEnabled: false,
     waitlistOffersEnabled: true,
     campaignFollowUpEnabled: false,
@@ -245,6 +247,7 @@ export function ClinicDetailPage() {
         urgencyNotifyPhone: clinicData.urgencyNotifyPhone ?? "",
         minLeadMinutes: String(clinicData.minLeadMinutes ?? 0),
         serviceNoun: clinicData.serviceNoun ?? "servicio",
+        assistantName: clinicData.assistantName ?? "",
         nextVisitOutreachEnabled: clinicData.nextVisitOutreachEnabled ?? false,
         waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? true,
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
@@ -328,6 +331,8 @@ export function ClinicDetailPage() {
         urgencyNotifyPhone: form.urgencyNotifyPhone || null,
         minLeadMinutes: Number(form.minLeadMinutes),
         serviceNoun: palabra,
+        // Vacío = sin nombre (se presenta solo como «el asistente virtual»).
+        assistantName: form.assistantName.trim() || null,
         nextVisitOutreachEnabled: form.nextVisitOutreachEnabled,
         waitlistOffersEnabled: form.waitlistOffersEnabled,
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
@@ -829,6 +834,23 @@ export function ClinicDetailPage() {
               alguien que no escribió primero, y está pendiente. Por ahora el aviso va por mail.
             </p>
           </div>
+        </div>
+
+        <div className="field" style={{ marginTop: 12 }}>
+          <Label htmlFor="detail-assistant-name">Nombre del asistente (opcional)</Label>
+          <Input
+            id="detail-assistant-name"
+            maxLength={30}
+            placeholder="Ej. Andy"
+            disabled={!canEdit}
+            value={form.assistantName}
+            onChange={(e) => setForm((f) => ({ ...f, assistantName: e.target.value }))}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: 0 }}>
+            Cómo se presenta el asistente: «Le atiende <strong>Andy</strong>, el asistente virtual de la clínica». <strong>Siempre dice que es un asistente
+            virtual</strong>: el nombre no lo hace pasar por una persona (la política de uso del modelo lo exige). Solo letras, espacios, apóstrofo, punto o guion.
+            Vacío = «Le atiende el asistente virtual de la clínica».
+          </p>
         </div>
 
         <div className="field" style={{ marginTop: 12 }}>

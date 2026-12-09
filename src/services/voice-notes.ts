@@ -87,3 +87,14 @@ export function voiceNoteDepsFor(clinic: Parameters<typeof clinicWhatsAppCreds>[
     recordFailure: (message) => recordSystemEvent({ kind: SYSTEM_EVENT_KINDS.TRANSCRIPCION_FALLO, clinicId: clinic.id, message }),
   };
 }
+
+/**
+ * El aviso para la cola cuando una nota de voz NO se pudo transcribir (ver `markerForNonText`): dice por qué, para que el asistente le pida lo correcto
+ * (que la escriba, o que mande una más corta). `reply` es la respuesta fija que ya existía para cada caso (`null` = la función no está activa).
+ */
+export function markerForVoiceFailure(reply: string | null): string {
+  if (reply === RESPUESTA_AUDIO_LARGA) return "[La persona envió una nota de voz demasiado larga para escucharla]";
+  if (reply === RESPUESTA_AUDIO_NO_ENTENDIDA) return "[La persona envió una nota de voz que no se entendió]";
+  if (reply === RESPUESTA_AUDIO_FALLA) return "[La persona envió una nota de voz que no se pudo escuchar por un problema técnico]";
+  return "[La persona envió una nota de voz que no se puede escuchar]";
+}

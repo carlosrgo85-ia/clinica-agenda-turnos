@@ -435,6 +435,10 @@ export async function runAgentTurn(
   });
   const esPrimeraVez = turnosHistoricos === 0;
 
+  // ¿Esta respuesta lleva la presentación por código? Es la primera de la persona y la clínica no la tiene en su perfil. Si el modelo no lo sabe,
+  // se presenta él también y la presentación sale dos veces. (La marca se reclama recién al armar la respuesta.)
+  const presentacionPorCodigo = !clinic.assistantDisclosedInProfile && !patient.assistantIntroSentAt;
+
   const interpretarPrimera = (attempt: number) =>
     deps.interpret({
       clinic,
@@ -444,6 +448,7 @@ export async function runAgentTurn(
       historialPersonas,
       canceladasSinMotivo,
       listaDeEspera,
+      presentacionPorCodigo,
       campana,
       promociones,
       trace: { turnId, kind: "interpretacion", attempt, patientId: patient.id },
@@ -671,6 +676,7 @@ export async function runAgentTurn(
         historialPersonas,
         canceladasSinMotivo,
         listaDeEspera,
+        presentacionPorCodigo,
         campana,
         promociones,
         trace: { turnId, kind: "reinterpretacion", attempt: 1, patientId: patient.id },
@@ -1009,6 +1015,7 @@ export async function runAgentTurn(
           historialPersonas,
           canceladasSinMotivo,
           listaDeEspera,
+          presentacionPorCodigo,
           campana,
           promociones,
           trace: { turnId, kind: "explicacion_fallo", attempt: 1, patientId: patient.id },

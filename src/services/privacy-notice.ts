@@ -19,8 +19,10 @@ import type { Clinic } from "@prisma/client";
  * Ninguno afirma que la persona "acepta" algo: informan y enlazan. Si alcanza para el consentimiento de datos de salud lo decide
  * la ley y un abogado. Ver "Reglas transversales" (legislación mexicana) y `docs/legal/`.
  */
-export function buildAssistantIntroMessage(clinic: Pick<Clinic, "name">): string {
-  return `Le atiende el asistente virtual de ${clinic.name}.`;
+export function buildAssistantIntroMessage(clinic: Pick<Clinic, "name"> & { assistantName?: string | null }): string {
+  // Con nombre ("Andy") sigue diciendo que es un asistente virtual: el nombre no lo hace pasar por una persona.
+  const nombre = clinic.assistantName?.trim();
+  return nombre ? `Le atiende ${nombre}, el asistente virtual de ${clinic.name}.` : `Le atiende el asistente virtual de ${clinic.name}.`;
 }
 
 /** `null` si la clínica no cargó el link: sin aviso que mostrar no se manda nada. */

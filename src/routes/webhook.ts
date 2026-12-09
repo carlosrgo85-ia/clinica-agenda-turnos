@@ -11,8 +11,8 @@ import {
   joinBatch,
   sleep,
 } from "../services/inbound-queue";
-import { replyToNonTextMessage, sendFor } from "../services/non-text-reply";
-import { transcribeVoiceNote, voiceNoteDepsFor } from "../services/voice-notes";
+import { markerForNonText, replyToNonTextMessage, sendFor } from "../services/non-text-reply";
+import { markerForVoiceFailure, transcribeVoiceNote, voiceNoteDepsFor } from "../services/voice-notes";
 import { recordDeliveryStatuses } from "../services/delivery-status";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
 
@@ -72,6 +72,8 @@ webhookRouter.post("/", async (req, res) => {
   let text: string;
   /** El texto sin la marca de transcripción, para reconocer campañas por frase. */
   let textForCampaign: string;
+  /** Si lo que llegó no se puede leer (audio sin transcribir, imagen, archivo), para contestar con la respuesta fija si no se puede encolar. */
+  let avisoDelSistema: { type: string; texto?: string } | null = null;
 
   if (message.type === "text") {
     if (!clinic || !clinic.active) {
@@ -85,23 +87,26 @@ webhookRouter.post("/", async (req, res) => {
     if (!clinic?.active) return;
 
     // Una nota de voz se transcribe si la clínica tiene la función (plan + Google configurado) y entra a la cola como si
-    // fuera texto. Si no se puede, o la clínica no la tiene, se le pide al paciente que escriba (nunca se lo deja en visto).
+    // fuera texto. Si no se puede (o la clínica no la tiene), o es una imagen o un archivo, entra a la cola un AVISO del sistema
+    // (`markerForNonText`) y el asistente contesta todo junto en UN solo mensaje: antes salía una respuesta fija aparte y quien
+    // escribía «Hola» y mandaba un audio recibía dos mensajes seguidos. Nunca se lo deja en visto.
     if (message.type === "audio") {
       const voz = await transcribeVoiceNote({ mediaId: message.audio?.id }, voiceNoteDepsFor(clinic));
       if (voz.ok) {
         text = voz.text;
         textForCampaign = voz.transcript;
       } else {
-        await replyToNonTextMessage(
-          { clinicId: clinic.id, from, type: "audio", texto: voz.reply ?? undefined },
-          { send: sendFor(clinic, from) }
-        );
-        return;
+        text = markerForVoiceFailure(voz.reply);
+        textForCampaign = "";
+        avisoDelSistema = { type: "audio", texto: voz.reply ?? undefined };
       }
     } else {
-      // `replyToNonTextMessage` ignora los tipos que no piden nada (reacciones, stickers) y nunca lanza.
-      await replyToNonTextMessage({ clinicId: clinic.id, from, type: message.type }, { send: sendFor(clinic, from) });
-      return;
+      const aviso = markerForNonText(message.type);
+      // Reacciones, stickers y cambios de sistema no piden nada.
+      if (!aviso) return;
+      text = aviso;
+      textForCampaign = "";
+      avisoDelSistema = { type: message.type };
     }
   }
 
@@ -135,6 +140,10 @@ webhookRouter.post("/", async (req, res) => {
     encolado = await enqueueInboundMessage({ clinicId: clinic.id, patientPhone: from, text });
   } catch (error) {
     console.error(`No se pudo encolar el mensaje de la clínica ${clinic.id}:`, error);
+    // Un audio o un archivo no se deja en visto aunque no se pueda encolar: sale la respuesta fija de siempre (nunca lanza).
+    if (avisoDelSistema) {
+      await replyToNonTextMessage({ clinicId: clinic.id, from, type: avisoDelSistema.type, texto: avisoDelSistema.texto }, { send: sendFor(clinic, from) });
+    }
     return;
   }
 

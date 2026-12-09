@@ -35,6 +35,26 @@ export function replyForNonTextType(type: string | undefined): string | null {
   }
 }
 
+/**
+ * El aviso que entra a la COLA de mensajes en lugar de mandar una respuesta fija aparte (2026-12-09). Antes, quien escribía «Hola» y mandaba una nota de voz
+ * recibía DOS mensajes juntos (la respuesta al texto y el «no puedo escuchar notas de voz»), como spam. Ahora el aviso se junta con lo que escribió y
+ * el asistente contesta TODO en un solo mensaje (regla «MENSAJES ENTRE CORCHETES» del prompt). **No procesa el contenido**: el audio ni el archivo se
+ * descargan ni se envían a nadie; solo se avisa que llegó algo que no se puede leer. Queda en el historial, así que el personal también ve que mandó un
+ * audio (antes no se veía). `null` = tipo que no pide nada (reacciones, stickers): no se contesta.
+ */
+export function markerForNonText(type: string | undefined): string | null {
+  switch (type) {
+    case "audio":
+      return "[La persona envió una nota de voz que no se puede escuchar]";
+    case "image":
+    case "video":
+    case "document":
+      return "[La persona envió una imagen o un archivo que no se puede leer]";
+    default:
+      return null;
+  }
+}
+
 /** No se repite el mismo aviso si el paciente manda varios audios seguidos. */
 export const REPLY_COOLDOWN_MS = 10 * 60 * 1000;
 

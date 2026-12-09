@@ -19,6 +19,7 @@ import { normalizeTaxId } from "../services/tax-id";
 import { whatsAppTokenError } from "../services/whatsapp-token";
 import { normalizePostalCode, postalCodeError } from "../services/postal-code";
 import { prisma } from "../db/client";
+import { isValidAssistantName } from "../services/assistant-name";
 import { isValidServiceNoun } from "../services/service-noun";
 import { isValidPrivacyNoticeUrl } from "../services/privacy-notice";
 import { buildConversationCosts, buildCostSummary, buildInventory, parseCostRange, validateRateInput } from "../services/costs";
@@ -407,6 +408,11 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     });
     return;
   }
+  // El nombre del asistente es opcional (vacío o null lo quita): letras, espacios, apóstrofo, punto o guion, de 2 a 30 caracteres.
+  if (b.assistantName !== undefined && b.assistantName !== null && b.assistantName !== "" && !isValidAssistantName(b.assistantName)) {
+    res.status(400).json({ error: "`assistantName` tiene que ser un nombre de una línea, de 2 a 30 caracteres, solo con letras, espacios, apóstrofo, punto o guion (ej. \"Andy\")." });
+    return;
+  }
   // Un token con espacios (se copió el rótulo de Meta junto al token) se rechaza al guardar, no al primer envío.
   if (typeof b.whatsappToken === "string" && b.whatsappToken.trim()) {
     const problemaToken = whatsAppTokenError(b.whatsappToken);
@@ -495,6 +501,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.active !== undefined) data.active = b.active;
   if (b.minLeadMinutes !== undefined) data.minLeadMinutes = b.minLeadMinutes;
   if (b.serviceNoun !== undefined) data.serviceNoun = (b.serviceNoun as string).trim();
+  if (b.assistantName !== undefined) data.assistantName = typeof b.assistantName === "string" && b.assistantName.trim() ? b.assistantName.trim() : null;
   if (b.nextVisitOutreachEnabled !== undefined) data.nextVisitOutreachEnabled = b.nextVisitOutreachEnabled;
   if (b.waitlistOffersEnabled !== undefined) data.waitlistOffersEnabled = b.waitlistOffersEnabled;
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;
