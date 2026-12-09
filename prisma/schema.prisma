@@ -258,9 +258,10 @@ model Clinic {
   nextVisitTemplateName     String            @default("proximo_control")
 
   /// Avisar por WhatsApp a quienes están en la lista de espera cuando se libera un lugar (`services/waitlist.ts`).
-  /// **Arranca apagado**: el aviso lo inicia la clínica, así que va por la plantilla `lugar_disponible`, que Meta tiene que
-  /// aprobar en cada WABA. La lista en sí (anotar, ver, quitar) funciona siempre; lo prende el super-admin.
-  waitlistOffersEnabled     Boolean           @default(false)
+  /// **Arranca encendido** (decidido el 2026-12-09): solo le escribe a quien pidió que le avisaran. Va por la plantilla
+  /// `lugar_disponible`, que Meta tiene que aprobar en cada WABA: mientras no lo esté, el envío falla y queda UN evento en
+  /// Monitoreo. La lista en sí (anotar, ver, quitar) funciona siempre; el super-admin puede apagar los avisos.
+  waitlistOffersEnabled     Boolean           @default(true)
   waitlistEntries           WaitlistEntry[]
   waitlistOffers            WaitlistOffer[]
 
@@ -2002,6 +2003,13 @@ model WaitlistEntry {
   updatedAt DateTime @updatedAt
   closedAt  DateTime?
   fulfilledAppointmentId String?
+
+  /// La cita que quiere ADELANTAR (la próxima confirmada del mismo servicio al anotarse), si tenía una. Mientras siga vigente, solo le sirve
+  /// un lugar más temprano; **cuando llega su fecha sin que se haya adelantado, la espera vence** (`closeReason: "llego_su_cita"`). Si esa
+  /// cita se cancela, la espera sigue como una espera cualquiera. Sin relación: es un rastro, no cuelga de la cita.
+  forAppointmentId String?
+  /// Por qué terminó una espera que no se cumplió: `quitada`, `vigencia` (pasó la fecha hasta la que le servía) o `llego_su_cita`.
+  closeReason String?
 
   offers WaitlistOffer[]
 

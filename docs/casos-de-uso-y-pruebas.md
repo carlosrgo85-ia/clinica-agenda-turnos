@@ -1196,6 +1196,12 @@ tiene test automático**: se prueban a mano, con el worker corriendo.
 | LE-12 | Probar con WhatsApp real: plantilla `lugar_disponible` aprobada en el WABA, mensaje recibido, responder «sí» | Llega el aviso con servicio, fecha, hora y clínica; responder «sí» reserva el lugar (y cambia su cita si la tenía). | Manual |
 | LE-13 | Cadena: quien toma el lugar deja libre el suyo | Ese lugar se ofrece a otra persona de la lista. | Manual |
 | LE-14 | El paciente del chat de pruebas está en la lista | Nunca recibe un aviso real. | Auto |
+| LE-15 | Una clínica nueva (o ya existente) | Los avisos de la lista de espera están encendidos; el super-admin puede apagarlos. | Auto |
+| LE-16 | Se borra un bloqueo manual de la agenda (una reunión, unas vacaciones) | Se le avisa a quien esperaba con el primer hueco que cabe en ese tiempo; no un aviso por cada hueco. Mover un bloqueo ofrece el tiempo que dejó libre. Uno importado del calendario no dispara nada. | Auto |
+| LE-17 | Editar una espera (servicio, profesional, vigencia, días, franja, nota) | Se guarda y sale en la auditoría como `waitlist.update`; una cerrada o de otra clínica no se edita. | Auto (servicio); pantalla Manual |
+| LE-18 | Llega la fecha de la cita original de quien esperaba adelantarla y no se adelantó | La espera queda `vencida` con el motivo «Llegó su cita original» y sale de las activas (se ve con «Incluir las que ya terminaron»). | Auto |
+| LE-19 | Esa cita original se cancela | La espera sigue activa como una cualquiera, sin cita de referencia. | Auto |
+| LE-20 | Pasa la fecha hasta la que le servía (por default 60 días, máximo 180) | La espera queda `vencida` con el motivo «Pasó la fecha». | Auto |
 
 ---
 

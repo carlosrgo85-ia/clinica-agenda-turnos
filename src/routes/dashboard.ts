@@ -142,7 +142,7 @@ import { isValidEventColorId } from "../services/block-attribution";
 import { authenticate } from "../middleware/authenticate";
 import { requirePermission } from "../middleware/authorize";
 
-import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, type WaitlistFailure } from "../services/waitlist";
+import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, updateWaitlistEntry, type WaitlistFailure } from "../services/waitlist";
 
 export const dashboardRouter = Router();
 
@@ -2785,6 +2785,33 @@ dashboardRouter.post(
     });
     if (!result.ok) return res.status(estadoDeEspera(result.reason)).json({ error: result.message, motivo: result.reason });
     res.status(result.value.actualizada ? 200 : 201).json(result.value.entry);
+  }
+);
+
+/** Edita una espera activa: servicio, profesional, vigencia, días, franja y nota. La persona no cambia. */
+dashboardRouter.put(
+  "/clinics/:clinicId/waitlist/:entryId",
+  requirePermission(PERMISSIONS.ESPERA_GESTIONAR),
+  async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const clinica = await prisma.clinic.findUnique({ where: { id: req.params.clinicId }, select: { id: true, timezone: true } });
+    if (!clinica) return res.status(404).json({ error: "Clínica no encontrada." });
+    const result = await updateWaitlistEntry({
+      clinic: clinica,
+      entryId: req.params.entryId,
+      input: {
+        serviceName: b.serviceName,
+        professionalId: b.professionalId,
+        validFrom: b.validFrom,
+        validUntil: b.validUntil,
+        weekdays: b.weekdays,
+        timeFrom: b.timeFrom,
+        timeTo: b.timeTo,
+        note: b.note,
+      },
+    });
+    if (!result.ok) return res.status(estadoDeEspera(result.reason)).json({ error: result.message, motivo: result.reason });
+    res.json(result.value);
   }
 );
 

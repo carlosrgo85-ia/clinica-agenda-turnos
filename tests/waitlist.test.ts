@@ -136,6 +136,7 @@ afterAll(async () => {
     await prisma.waitlistOffer.deleteMany({ where: { clinicId } });
     await prisma.waitlistEntry.deleteMany({ where: { clinicId } });
     await prisma.appointment.deleteMany({ where: { clinicId } });
+    await prisma.calendarBlock.deleteMany({ where: { clinicId } });
     await prisma.patient.deleteMany({ where: { clinicId } });
     await prisma.service.deleteMany({ where: { clinicId } });
     await prisma.professional.deleteMany({ where: { clinicId } });
@@ -648,5 +649,206 @@ describe("parseAgentResponse: campos de la lista de espera", () => {
       espera_hasta: null,
       espera_franja: null,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Edición, cita original, bloqueos y vencimiento (2026-12-09)
+// ---------------------------------------------------------------------------------------------------------------------
+import { createManualBlocks, deleteManualBlock, updateManualBlock } from "../src/services/appointment-admin";
+import { updateWaitlistEntry } from "../src/services/waitlist";
+
+async function citaDe(c: { id: string; professionals: Array<{ id: string }> }, patientId: string, inicio: Date, service = "Limpieza", status: "confirmado" | "cancelado" | "atendido" = "confirmado") {
+  const sala = (await prisma.room.findFirstOrThrow({ where: { clinicId: c.id } })).id;
+  return prisma.appointment.create({
+    data: { clinicId: c.id, patientId, professionalId: c.professionals[0].id, roomId: sala, service, startTime: inicio, endTime: new Date(inicio.getTime() + 1_800_000), status },
+  });
+}
+
+describe("editar una espera", () => {
+  it("cambia servicio, profesional, vigencia, días, franja y nota; la persona no cambia", async () => {
+    const c = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    const r = await esperarCon(c, p.id);
+    if (!r.ok) throw new Error("setup");
+    const e = await updateWaitlistEntry({
+      clinic: c,
+      entryId: r.value.entry.id,
+      now: NOW,
+      input: { serviceName: "Blanqueamiento", professionalId: c.professionals[1].id, validUntil: "2030-07-20", weekdays: [1, 2], timeFrom: "09:00", timeTo: "12:00", note: "solo mañanas" },
+    });
+    expect(e).toMatchObject({
+      ok: true,
+      value: { id: r.value.entry.id, patientId: p.id, serviceName: "Blanqueamiento", professionalId: c.professionals[1].id, weekdays: [1, 2], timeFromMinute: 540, timeToMinute: 720, note: "solo mañanas", status: "activa" },
+    });
+  });
+
+  it("rechaza lo inválido, no edita una cerrada ni una de otra clínica", async () => {
+    const c = await clinica();
+    const otra = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    const r = await esperarCon(c, p.id);
+    if (!r.ok) throw new Error("setup");
+    const id = r.value.entry.id;
+    expect(await updateWaitlistEntry({ clinic: c, entryId: id, now: NOW, input: { serviceName: "Limpieza", validUntil: "2030-02-31" } })).toMatchObject({ ok: false, reason: "datos_invalidos" });
+    expect(await updateWaitlistEntry({ clinic: c, entryId: id, now: NOW, input: { serviceName: "" } })).toMatchObject({ ok: false, reason: "datos_invalidos" });
+    expect(await updateWaitlistEntry({ clinic: otra, entryId: id, now: NOW, input: { serviceName: "Limpieza" } })).toMatchObject({ ok: false, reason: "no_encontrado" });
+    await cancelWaitlistEntry({ clinicId: c.id, entryId: id });
+    expect(await updateWaitlistEntry({ clinic: c, entryId: id, now: NOW, input: { serviceName: "Limpieza" } })).toMatchObject({ ok: false, reason: "no_encontrado" });
+  });
+
+  it("al cambiar el servicio vuelve a calcular la cita que quiere adelantar", async () => {
+    const c = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    const limpieza = await citaDe(c, p.id, new Date("2030-06-25T10:00:00.000Z"), "Limpieza");
+    const r = await esperarCon(c, p.id);
+    if (!r.ok) throw new Error("setup");
+    expect(r.value.entry.forAppointmentId).toBe(limpieza.id);
+    const e = await updateWaitlistEntry({ clinic: c, entryId: r.value.entry.id, now: NOW, input: { serviceName: "Extracción" } });
+    expect(e).toMatchObject({ ok: true, value: { forAppointmentId: null } });
+  });
+});
+
+describe("la cita original: si llega y no se adelantó, la espera vence", () => {
+  it("anota la cita que quiere adelantar al anotarse", async () => {
+    const c = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    const sin = await esperarCon(c, (await paciente(c.id, "Luis Mora")).id);
+    expect(sin.ok && sin.value.entry.forAppointmentId).toBeNull();
+    const cita = await citaDe(c, p.id, new Date("2030-06-25T10:00:00.000Z"));
+    const r = await esperarCon(c, p.id);
+    expect(r.ok && r.value.entry.forAppointmentId).toBe(cita.id);
+    const lista = await listWaitlist({ clinicId: c.id, q: "Ana" });
+    expect(lista[0].forAppointmentAt).toBe("2030-06-25T10:00:00.000Z");
+  });
+
+  it("cuando llega la fecha de su cita sin adelantarse, queda vencida con ese motivo", async () => {
+    const c = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    await citaDe(c, p.id, new Date("2030-06-25T10:00:00.000Z"));
+    const r = await esperarCon(c, p.id);
+    if (!r.ok) throw new Error("setup");
+    await expireWaitlist(new Date("2030-06-24T12:00:00.000Z"));
+    expect((await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: r.value.entry.id } })).status).toBe("activa");
+
+    const despues = await expireWaitlist(new Date("2030-06-25T10:30:00.000Z"));
+    expect(despues.llegoSuCita).toBeGreaterThanOrEqual(1);
+    expect(await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: r.value.entry.id } })).toMatchObject({ status: "vencida", closeReason: "llego_su_cita" });
+    // Ya no figura entre las activas, pero se ve en el historial con su motivo.
+    expect(await listWaitlist({ clinicId: c.id })).toHaveLength(0);
+    expect((await listWaitlist({ clinicId: c.id, status: "vencida" }))[0].closeReason).toBe("llego_su_cita");
+  });
+
+  it("si la cita original se canceló, la espera sigue como una cualquiera (sin cita que adelantar)", async () => {
+    const c = await clinica();
+    const p = await paciente(c.id, "Ana Paz");
+    const cita = await citaDe(c, p.id, new Date("2030-06-25T10:00:00.000Z"));
+    const r = await esperarCon(c, p.id);
+    if (!r.ok) throw new Error("setup");
+    await prisma.appointment.update({ where: { id: cita.id }, data: { status: "cancelado" } });
+    await expireWaitlist(new Date("2030-06-26T10:00:00.000Z"));
+    expect(await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: r.value.entry.id } })).toMatchObject({ status: "activa", forAppointmentId: null });
+  });
+
+  it("si la cita se atendió o la espera pasó su vigencia, también vence (con su motivo)", async () => {
+    const c = await clinica();
+    const a = await paciente(c.id, "Ana Paz");
+    const b = await paciente(c.id, "Luis Mora");
+    const cita = await citaDe(c, a.id, new Date("2030-06-25T10:00:00.000Z"));
+    const ra = await esperarCon(c, a.id);
+    const rb = await esperarCon(c, b.id, { validUntil: "2030-06-20" });
+    await prisma.appointment.update({ where: { id: cita.id }, data: { status: "atendido" } });
+    await expireWaitlist(new Date("2030-06-27T10:00:00.000Z"));
+    if (ra.ok) expect((await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: ra.value.entry.id } })).closeReason).toBe("llego_su_cita");
+    if (rb.ok) expect(await prisma.waitlistEntry.findUniqueOrThrow({ where: { id: rb.value.entry.id } })).toMatchObject({ status: "vencida", closeReason: "vigencia" });
+  });
+
+  it("no se le ofrece ningún lugar a quien ya llegó su cita original", async () => {
+    const c = await clinica();
+    const prof = c.professionals[0].id;
+    const p = await paciente(c.id, "Ana Paz");
+    await citaDe(c, p.id, new Date("2030-06-18T09:00:00.000Z")); // su cita es ANTES del lugar
+    await esperarCon(c, p.id);
+    const { d, enviados } = depsPara(prof);
+    await onSlotFreed({ clinicId: c.id, professionalId: prof, start: LUGAR_INICIO, end: LUGAR_FIN, now: NOW }, d);
+    expect(enviados).toHaveLength(0);
+  });
+});
+
+describe("el default: los avisos arrancan encendidos", () => {
+  it("una clínica nueva tiene los avisos de la lista de espera prendidos", async () => {
+    const c = await prisma.clinic.create({
+      data: { name: `Clínica default ${Date.now()}`, whatsappPhoneNumberId: `wd-${Date.now()}-${Math.random()}`, whatsappTokenEncrypted: encryptToken("test"), email: "t@example.com", timezone: "UTC", services: "x" },
+    });
+    clinicIds.push(c.id);
+    expect(c.waitlistOffersEnabled).toBe(true);
+  });
+});
+
+describe("un bloqueo manual que se borra libera tiempo", () => {
+  async function conBloqueo() {
+    const c = await clinica();
+    const prof = c.professionals[0].id;
+    const p = await paciente(c.id, "Ana Paz");
+    await esperarCon(c, p.id);
+    const bloqueos = await createManualBlocks({
+      clinicId: c.id,
+      timezone: "UTC",
+      userId: "u1",
+      professionalIds: [prof],
+      date: "2030-06-18",
+      startTime: "13:00",
+      endTime: "16:00",
+      title: "Reunión",
+    } as never);
+    if (!bloqueos.ok) throw new Error("no se creó el bloqueo");
+    return { c, prof, p, bloqueo: bloqueos.blocks[0] };
+  }
+
+  it("al borrarlo se le avisa a quien esperaba, con el primer hueco que cabe dentro del bloqueo", async () => {
+    const { c, prof, p, bloqueo } = await conBloqueo();
+    const { d, enviados } = depsPara(prof);
+    expect(await deleteManualBlock(c.id, bloqueo.id, d)).toEqual({ ok: true });
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0].to).toBe(p.phone);
+    expect(enviados[0].params.slice(2, 4)).toEqual(["18/06/2030", "14:00"]); // el hueco falso es martes 14:00, dentro de 13:00-16:00
+  });
+
+  it("al moverlo, el tiempo que dejó libre se ofrece", async () => {
+    const { c, prof, p, bloqueo } = await conBloqueo();
+    const { d, enviados } = depsPara(prof);
+    const r = await updateManualBlock({ clinicId: c.id, timezone: "UTC", blockId: bloqueo.id, changes: { date: "2030-06-19" }, waitlist: d });
+    expect(r.ok).toBe(true);
+    expect(enviados.map((e) => e.to)).toEqual([p.phone]);
+  });
+
+  it("borrar uno que no existe no avisa a nadie", async () => {
+    const c = await clinica();
+    const { d, enviados } = depsPara(c.professionals[0].id);
+    expect(await deleteManualBlock(c.id, "no-existe", d)).toEqual({ ok: false });
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("un bloqueo que ya había empezado ofrece solo lo que queda por delante", async () => {
+    const c = await clinica();
+    const prof = c.professionals[0].id;
+    const p = await paciente(c.id, "Ana Paz");
+    await esperarCon(c, p.id);
+    const { d, enviados } = depsPara(prof);
+    // El bloqueo empezó el día 17 y termina el 19: desde "ahora" (lunes 17 a las 08:00) hasta el fin.
+    const r = await onSlotFreed({ clinicId: c.id, professionalId: prof, start: new Date("2030-06-16T00:00:00.000Z"), end: new Date("2030-06-19T00:00:00.000Z"), now: NOW }, d);
+    expect(r.ofrecidos).toBe(1);
+    expect(enviados).toHaveLength(1);
+  });
+
+  it("un bloqueo largo no le manda a la misma persona un aviso por cada hueco", async () => {
+    const c = await clinica();
+    const prof = c.professionals[0].id;
+    const p = await paciente(c.id, "Ana Paz");
+    await esperarCon(c, p.id);
+    const { d, enviados } = depsPara(prof);
+    await onSlotFreed({ clinicId: c.id, professionalId: prof, start: new Date("2030-06-18T00:00:00.000Z"), end: new Date("2030-06-19T00:00:00.000Z"), now: NOW }, d);
+    await onSlotFreed({ clinicId: c.id, professionalId: prof, start: new Date("2030-06-18T00:00:00.000Z"), end: new Date("2030-06-19T00:00:00.000Z"), now: NOW }, d);
+    expect(enviados).toHaveLength(1);
   });
 });

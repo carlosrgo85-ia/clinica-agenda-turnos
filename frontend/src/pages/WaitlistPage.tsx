@@ -15,8 +15,8 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { PageSkeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatDateKey } from "../lib/format";
-import { DIAS_CORTOS, ESTADO_ESPERA, describirDias, describirFranja, type EsperaFila } from "../lib/waitlist";
+import { formatDateKey, formatDateTime } from "../lib/format";
+import { DIAS_CORTOS, ESTADO_ESPERA, MOTIVO_DE_CIERRE, describirDias, describirFranja, type EsperaFila } from "../lib/waitlist";
 
 interface PacienteHallado {
   id: string;
@@ -50,6 +50,7 @@ export function WaitlistPage() {
   const [profesional, setProfesional] = useState("");
   const [estado, setEstado] = useState<"activa" | "todas">("activa");
   const [anotando, setAnotando] = useState(false);
+  const [editando, setEditando] = useState<EsperaFila | null>(null);
 
   const cargar = useCallback(async () => {
     if (!clinicId) return;
@@ -105,20 +106,26 @@ export function WaitlistPage() {
 
       {!avisosAutomaticos && (
         <p className="muted" role="note" style={{ marginBottom: 16 }}>
-          <strong>Los avisos automáticos están apagados en esta clínica</strong> (los prende el administrador de la plataforma cuando la plantilla de
-          WhatsApp está aprobada). Mientras tanto la lista sirve para llevar el registro y avisar a mano.
+          <strong>Los avisos automáticos están apagados en esta clínica</strong> (el administrador de la plataforma los apagó). Mientras tanto la lista
+          sirve para llevar el registro y avisar a mano.
         </p>
       )}
 
       {puedeGestionar && (
         <div style={{ marginBottom: 16 }}>
-          {anotando ? (
-            <NuevaEspera
+          {anotando || editando ? (
+            <FormularioEspera
+              key={editando?.id ?? "nueva"}
               clinicId={clinicId}
               opciones={opciones}
-              onCerrar={() => setAnotando(false)}
-              onCreada={async () => {
+              editar={editando}
+              onCerrar={() => {
                 setAnotando(false);
+                setEditando(null);
+              }}
+              onGuardada={async () => {
+                setAnotando(false);
+                setEditando(null);
                 await cargar();
               }}
             />
@@ -196,20 +203,35 @@ export function WaitlistPage() {
                     <div className="muted">
                       {describirDias(f.weekdays)} · {describirFranja(f.timeFrom, f.timeTo)}
                     </div>
+                    {f.forAppointmentAt && <div className="muted">Quiere adelantar su cita del {formatDateTime(f.forAppointmentAt)}</div>}
                     {f.note && <div className="muted">{f.note}</div>}
                   </TableCell>
                   <TableCell>
                     <Badge variant={f.status === "activa" ? "default" : "secondary"}>{ESTADO_ESPERA[f.status]}</Badge>
                     <div className="muted">{f.source === "asistente" ? "Por WhatsApp" : "Cargada en el panel"}</div>
+                    {f.closeReason && f.status !== "cumplida" && <div className="muted">{MOTIVO_DE_CIERRE[f.closeReason]}</div>}
                   </TableCell>
                   <TableCell>
                     {f.totalOffers === 0 ? "—" : `${f.totalOffers}${f.pendingOffers > 0 ? ` (${f.pendingOffers} sin responder)` : ""}`}
                   </TableCell>
                   <TableCell>
                     {puedeGestionar && f.status === "activa" && (
-                      <Button variant="outline" size="sm" onClick={() => quitar(f)}>
-                        Quitar
-                      </Button>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setAnotando(false);
+                            setEditando(f);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          Editar
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => quitar(f)}>
+                          Quitar
+                        </Button>
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>
@@ -222,27 +244,32 @@ export function WaitlistPage() {
   );
 }
 
-function NuevaEspera({
+/** Anotar a alguien (sin `editar`) o editar una espera activa (con `editar`: la persona no cambia). */
+function FormularioEspera({
   clinicId,
   opciones,
+  editar,
   onCerrar,
-  onCreada,
+  onGuardada,
 }: {
   clinicId: string;
   opciones: Opciones;
+  editar: EsperaFila | null;
   onCerrar: () => void;
-  onCreada: () => Promise<void>;
+  onGuardada: () => Promise<void>;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [hallados, setHallados] = useState<PacienteHallado[]>([]);
-  const [paciente, setPaciente] = useState<PacienteHallado | null>(null);
-  const [servicio, setServicio] = useState("");
-  const [profesional, setProfesional] = useState("");
-  const [hasta, setHasta] = useState("");
-  const [dias, setDias] = useState<number[]>([]);
-  const [desdeHora, setDesdeHora] = useState("");
-  const [hastaHora, setHastaHora] = useState("");
-  const [nota, setNota] = useState("");
+  const [paciente, setPaciente] = useState<PacienteHallado | null>(
+    editar ? { id: editar.patientId, name: editar.patientName, phone: editar.patientPhone } : null
+  );
+  const [servicio, setServicio] = useState(editar?.serviceName ?? "");
+  const [profesional, setProfesional] = useState(editar?.professionalId ?? "");
+  const [hasta, setHasta] = useState(editar?.validUntil ?? "");
+  const [dias, setDias] = useState<number[]>(editar?.weekdays ?? []);
+  const [desdeHora, setDesdeHora] = useState(editar?.timeFrom ?? "");
+  const [hastaHora, setHastaHora] = useState(editar?.timeTo === "24:00" ? "23:59" : (editar?.timeTo ?? ""));
+  const [nota, setNota] = useState(editar?.note ?? "");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -272,18 +299,26 @@ function NuevaEspera({
     setGuardando(true);
     setError(null);
     try {
-      await api.post(`/dashboard/clinics/${clinicId}/waitlist`, {
-        patientId: paciente.id,
+      const cuerpo = {
         serviceName: servicio,
         professionalId: profesional || null,
+        // Al editar se conserva desde cuándo valía; al anotar rige desde hoy.
+        ...(editar ? { validFrom: editar.validFrom } : {}),
         validUntil: hasta || null,
         weekdays: dias,
         timeFrom: desdeHora || null,
-        timeTo: hastaHora || null,
+        // «24:00» (todo el resto del día) no se puede mostrar en un campo de hora: se ve como 23:59, y si no se toca se conserva el original.
+        timeTo: editar?.timeTo === "24:00" && hastaHora === "23:59" ? "24:00" : hastaHora || null,
         note: nota.trim() || null,
-      });
-      toast.success("Anotado en la lista de espera.");
-      await onCreada();
+      };
+      if (editar) {
+        await api.put(`/dashboard/clinics/${clinicId}/waitlist/${editar.id}`, cuerpo);
+        toast.success("Espera actualizada.");
+      } else {
+        await api.post(`/dashboard/clinics/${clinicId}/waitlist`, { patientId: paciente.id, ...cuerpo });
+        toast.success("Anotado en la lista de espera.");
+      }
+      await onGuardada();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo anotar");
     } finally {
@@ -293,7 +328,7 @@ function NuevaEspera({
 
   return (
     <form className="card" onSubmit={guardar}>
-      <h2 style={{ marginTop: 0 }}>Anotar a alguien en la lista de espera</h2>
+      <h2 style={{ marginTop: 0 }}>{editar ? "Editar la espera" : "Anotar a alguien en la lista de espera"}</h2>
 
       <div className="field">
         <Label htmlFor="espera-paciente">Paciente</Label>
@@ -303,9 +338,11 @@ function NuevaEspera({
               <strong>{paciente.name ?? "Sin nombre"}</strong>
               <span className="muted"> · {paciente.phone}</span>
             </span>
-            <Button type="button" variant="outline" size="sm" onClick={() => setPaciente(null)}>
-              Cambiar
-            </Button>
+            {!editar && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setPaciente(null)}>
+                Cambiar
+              </Button>
+            )}
           </div>
         ) : (
           <>
@@ -362,7 +399,7 @@ function NuevaEspera({
         <div className="field" style={{ flex: "0 1 180px" }}>
           <Label htmlFor="espera-hasta">Le sirve hasta</Label>
           <DateField id="espera-hasta" value={hasta} onChange={setHasta} />
-          <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>Vacío = 60 días.</p>
+          <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>Vacío = 60 días (máximo 180).</p>
         </div>
       </div>
 
@@ -404,7 +441,7 @@ function NuevaEspera({
       {error && <p className="error-text">{error}</p>}
       <div style={{ display: "flex", gap: 8 }}>
         <Button type="submit" disabled={guardando || !paciente || !servicio || franjaIncompleta}>
-          {guardando ? "Guardando…" : "Anotar"}
+          {guardando ? "Guardando…" : editar ? "Guardar cambios" : "Anotar"}
         </Button>
         <Button type="button" variant="outline" onClick={onCerrar}>
           Cancelar

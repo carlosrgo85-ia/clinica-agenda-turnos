@@ -15,6 +15,10 @@ export interface EsperaFila {
   timeFrom: string | null;
   timeTo: string | null;
   note: string | null;
+  /** Su cita actual, la que quiere adelantar (ISO), si tiene una vigente. */
+  forAppointmentAt: string | null;
+  /** Por qué terminó sin cumplirse, si terminó. */
+  closeReason: "quitada" | "vigencia" | "llego_su_cita" | null;
   status: "activa" | "cumplida" | "cancelada" | "vencida";
   source: "asistente" | "panel";
   createdAt: string;
@@ -39,4 +43,11 @@ export const ESTADO_ESPERA: Record<EsperaFila["status"], string> = {
   cumplida: "Tomó un lugar",
   cancelada: "Quitada",
   vencida: "Vencida",
+};
+
+/** Por qué una espera cerrada no se cumplió, en palabras de la asistente. */
+export const MOTIVO_DE_CIERRE: Record<NonNullable<EsperaFila["closeReason"]>, string> = {
+  quitada: "La quitó el personal o la persona",
+  vigencia: "Pasó la fecha hasta la que le servía",
+  llego_su_cita: "Llegó su cita original sin que se pudiera adelantar",
 };

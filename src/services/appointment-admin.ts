@@ -21,7 +21,7 @@ import {
 import { notifyPatientOfChange, type PatientNoticeResult } from "./patient-notifications";
 import { updatePatientStage } from "../repositories/patients.repository";
 import { notifyProfessionalOfAppointment, PROFESSIONAL_NOTIFY_SELECT } from "./professional-notifications";
-import { onSlotFreed, settleWaitlistAfterBooking } from "./waitlist";
+import { onSlotFreed, settleWaitlistAfterBooking, type WaitlistDeps } from "./waitlist";
 import {
   addMinutes,
   clinicDateKey,
@@ -1107,6 +1107,8 @@ export async function updateManualBlock(params: {
     professionalId?: string;
     title?: string;
   };
+  /** Cómo se le avisa a la lista de espera. Inyectable para probarlo sin salir a la red. */
+  waitlist?: WaitlistDeps;
 }): Promise<BlockResult> {
   const actual = await prisma.calendarBlock.findFirst({
     where: { id: params.blockId, clinicId: params.clinicId, source: "manual" },
@@ -1148,17 +1150,32 @@ export async function updateManualBlock(params: {
       ...(c.professionalId ? { professionalId: c.professionalId } : {}),
     },
   });
+  // El tiempo que el bloqueo ocupaba antes quedó libre (lo que sigue bloqueado no aparece como hueco): se le avisa a la lista de espera.
+  await onSlotFreed(
+    { clinicId: params.clinicId, professionalId: actual.professionalId, start: actual.startTime, end: actual.endTime },
+    params.waitlist
+  );
   return { ok: true, blocks: [block] };
 }
 
 export async function deleteManualBlock(
   clinicId: string,
-  blockId: string
+  blockId: string,
+  waitlist?: WaitlistDeps
 ): Promise<{ ok: boolean }> {
   // Solo los manuales: borrar uno importado no serviría de nada (el próximo
   // sync lo trae de vuelta) y confundiría.
+  const bloqueo = await prisma.calendarBlock.findFirst({
+    where: { id: blockId, clinicId, source: "manual" },
+    select: { professionalId: true, startTime: true, endTime: true },
+  });
   const { count } = await prisma.calendarBlock.deleteMany({
     where: { id: blockId, clinicId, source: "manual" },
   });
+  // Al borrar un bloqueo (una reunión que se canceló, unas vacaciones que se acortan) el profesional vuelve a tener ese tiempo libre: se le
+  // avisa a quien lo espera en la lista de espera. Nunca falla ni demora el borrado.
+  if (count > 0 && bloqueo) {
+    await onSlotFreed({ clinicId, professionalId: bloqueo.professionalId, start: bloqueo.startTime, end: bloqueo.endTime }, waitlist);
+  }
   return { ok: count > 0 };
 }

@@ -188,7 +188,7 @@ export function ClinicDetailPage() {
     minLeadMinutes: "60",
     serviceNoun: "servicio",
     nextVisitOutreachEnabled: false,
-    waitlistOffersEnabled: false,
+    waitlistOffersEnabled: true,
     campaignFollowUpEnabled: false,
     assistantDisclosedInProfile: false,
     nextVisitOutreachLeadDays: "14",
@@ -246,7 +246,7 @@ export function ClinicDetailPage() {
         minLeadMinutes: String(clinicData.minLeadMinutes ?? 0),
         serviceNoun: clinicData.serviceNoun ?? "servicio",
         nextVisitOutreachEnabled: clinicData.nextVisitOutreachEnabled ?? false,
-        waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? false,
+        waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? true,
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
         assistantDisclosedInProfile: clinicData.assistantDisclosedInProfile ?? false,
         nextVisitOutreachLeadDays: String(clinicData.nextVisitOutreachLeadDays ?? 14),
@@ -877,9 +877,10 @@ export function ClinicDetailPage() {
             <Label htmlFor="detail-waitlist">Avisar a la lista de espera cuando se libera un lugar</Label>
           </div>
           <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 8px" }}>
-            Apagado por defecto. Va por la plantilla <code>lugar_disponible</code>, que Meta tiene que aprobar en el WABA de esta clínica
-            (y puede reclasificarla como Marketing): revisa su estado en "Plantillas de WhatsApp" antes de prenderlo. Con esto apagado la lista
-            de espera igual funciona (anotar, ver y quitar); solo no se manda ningún aviso. Se avisa a varios a la vez y gana quien confirme primero.
+            Encendido por defecto: solo le escribe a quien pidió que le avisaran. Va por la plantilla <code>lugar_disponible</code>, que Meta tiene
+            que aprobar en el WABA de esta clínica (y puede reclasificarla como Marketing): <strong>mientras no esté aprobada el aviso falla</strong> y
+            queda un evento en Monitoreo; revisa su estado en "Plantillas de WhatsApp". Con esto apagado la lista de espera igual funciona (anotar, ver
+            y quitar); solo no se manda ningún aviso. Se avisa a varios a la vez y gana quien confirme primero.
           </p>
         </div>
 

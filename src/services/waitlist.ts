@@ -51,6 +51,8 @@ export const WAITLIST_MAX_DAYS = 180;
 /** A cuántas personas se les avisa a la vez de un mismo lugar. */
 export const WAITLIST_MAX_OFFERS_PER_SLOT = 5;
 const MAX_CANDIDATES_SCANNED = 40;
+/** Cuántos días de agenda se miran como máximo cuando se libera un lugar largo (un bloqueo de vacaciones). */
+const WAITLIST_MAX_SLOT_DAYS = 14;
 const MAX_NOTE = 200;
 const MAX_SERVICE_NAME = 100;
 /** Una oferta se considera vigente para el asistente hasta que pasa este tiempo desde que se mandó. */
@@ -204,22 +206,23 @@ export function entryAcceptsStart(entry: EntryWindow, start: Date, timezone: str
 
 export type WaitlistSource = "asistente" | "panel";
 
-export async function addWaitlistEntry(params: {
-  clinic: Pick<Clinic, "id" | "timezone">;
-  patientId: string;
-  input: WaitlistInput;
-  source: WaitlistSource;
-  userId?: string | null;
-  now?: Date;
-}): Promise<WaitlistResult<{ entry: WaitlistEntry; actualizada: boolean }>> {
-  const { clinic } = params;
-  const paciente = await prisma.patient.findFirst({ where: { id: params.patientId, clinicId: clinic.id }, select: { id: true } });
-  if (!paciente) return fail("paciente_no_encontrado");
+/** Lo que se guarda de una espera, ya validado y resuelto contra el catálogo y los profesionales de la clínica. */
+interface ResolvedEntry {
+  window: ValidatedWindow;
+  serviceName: string;
+  serviceId: string | null;
+  professionalId: string | null;
+}
 
-  const ventana = parseWaitlistWindow(params.input, clinic.timezone, params.now);
+async function resolveEntryData(
+  clinic: Pick<Clinic, "id" | "timezone">,
+  input: WaitlistInput,
+  now?: Date
+): Promise<WaitlistResult<ResolvedEntry>> {
+  const ventana = parseWaitlistWindow(input, clinic.timezone, now);
   if (!ventana.ok) return ventana;
 
-  const pedido = typeof params.input.serviceName === "string" ? params.input.serviceName.trim() : "";
+  const pedido = typeof input.serviceName === "string" ? input.serviceName.trim() : "";
   if (!pedido || pedido.length > MAX_SERVICE_NAME) return fail("datos_invalidos");
 
   // Con catálogo cargado, el servicio se elige de él (así coincide con lo que se agenda); sin catálogo es el texto de la persona.
@@ -234,21 +237,58 @@ export async function addWaitlistEntry(params: {
   }
 
   let professionalId: string | null = null;
-  if (!vacio(params.input.professionalId)) {
-    if (typeof params.input.professionalId !== "string") return fail("datos_invalidos");
+  if (!vacio(input.professionalId)) {
+    if (typeof input.professionalId !== "string") return fail("datos_invalidos");
     const prof = await prisma.professional.findFirst({
-      where: { id: params.input.professionalId, clinicId: clinic.id, active: true },
+      where: { id: input.professionalId, clinicId: clinic.id, active: true },
       select: { id: true },
     });
     if (!prof) return fail("profesional_no_encontrado");
     professionalId = prof.id;
   }
+  return { ok: true, value: { window: ventana.value, serviceName, serviceId, professionalId } };
+}
+
+/**
+ * La cita que la persona quiere adelantar: su próxima cita confirmada del mismo servicio, si tiene una. Mientras siga en pie, la espera solo
+ * le sirve un lugar más temprano, y **cuando llega esa fecha sin haberse adelantado, la espera vence** (`expireWaitlist`).
+ */
+async function findAnchorAppointment(clinicId: string, patientId: string, serviceName: string, now: Date): Promise<string | null> {
+  const cita = await prisma.appointment.findFirst({
+    where: { clinicId, patientId, status: "confirmado", startTime: { gt: now }, service: { equals: serviceName, mode: "insensitive" } },
+    orderBy: { startTime: "asc" },
+    select: { id: true },
+  });
+  return cita?.id ?? null;
+}
+
+const datosDeEntrada = (r: ResolvedEntry) => ({
+  ...r.window,
+  serviceName: r.serviceName,
+  serviceId: r.serviceId,
+  professionalId: r.professionalId,
+});
+
+export async function addWaitlistEntry(params: {
+  clinic: Pick<Clinic, "id" | "timezone">;
+  patientId: string;
+  input: WaitlistInput;
+  source: WaitlistSource;
+  userId?: string | null;
+  now?: Date;
+}): Promise<WaitlistResult<{ entry: WaitlistEntry; actualizada: boolean }>> {
+  const { clinic } = params;
+  const paciente = await prisma.patient.findFirst({ where: { id: params.patientId, clinicId: clinic.id }, select: { id: true } });
+  if (!paciente) return fail("paciente_no_encontrado");
+
+  const resuelta = await resolveEntryData(clinic, params.input, params.now);
+  if (!resuelta.ok) return resuelta;
+  const { serviceName, professionalId } = resuelta.value;
 
   const activas = await prisma.waitlistEntry.findMany({ where: { clinicId: clinic.id, patientId: paciente.id, status: "activa" } });
-  const misma = activas.find(
-    (e) => e.serviceName.toLowerCase() === serviceName.toLowerCase() && e.professionalId === professionalId
-  );
-  const datos = { ...ventana.value, serviceName, serviceId, professionalId };
+  const misma = activas.find((e) => e.serviceName.toLowerCase() === serviceName.toLowerCase() && e.professionalId === professionalId);
+  const forAppointmentId = await findAnchorAppointment(clinic.id, paciente.id, serviceName, params.now ?? new Date());
+  const datos = { ...datosDeEntrada(resuelta.value), forAppointmentId };
 
   let entry: WaitlistEntry;
   let actualizada = false;
@@ -277,6 +317,30 @@ export async function addWaitlistEntry(params: {
   return { ok: true, value: { entry, actualizada } };
 }
 
+/**
+ * Edita una espera activa (servicio, profesional, vigencia, días, franja y nota). La persona no cambia: para otra persona se anota una espera
+ * nueva. La cita que quiere adelantar se vuelve a calcular con el servicio nuevo. Las ya cerradas no se editan: son historia.
+ */
+export async function updateWaitlistEntry(params: {
+  clinic: Pick<Clinic, "id" | "timezone">;
+  entryId: string;
+  input: WaitlistInput;
+  now?: Date;
+}): Promise<WaitlistResult<WaitlistEntry>> {
+  const actual = await prisma.waitlistEntry.findFirst({ where: { id: params.entryId, clinicId: params.clinic.id, status: "activa" } });
+  if (!actual) return fail("no_encontrado");
+
+  const resuelta = await resolveEntryData(params.clinic, params.input, params.now);
+  if (!resuelta.ok) return resuelta;
+
+  const forAppointmentId = await findAnchorAppointment(params.clinic.id, actual.patientId, resuelta.value.serviceName, params.now ?? new Date());
+  const entry = await prisma.waitlistEntry.update({
+    where: { id: actual.id },
+    data: { ...datosDeEntrada(resuelta.value), forAppointmentId },
+  });
+  return { ok: true, value: entry };
+}
+
 /** Cierra una espera. Sus avisos pendientes ya no cuentan. */
 export async function cancelWaitlistEntry(params: {
   clinicId: string;
@@ -286,7 +350,7 @@ export async function cancelWaitlistEntry(params: {
 }): Promise<WaitlistResult<WaitlistEntry>> {
   const entry = await prisma.waitlistEntry.findFirst({ where: { id: params.entryId, clinicId: params.clinicId, status: "activa" } });
   if (!entry) return fail("no_encontrado");
-  const cerrada = await prisma.waitlistEntry.update({ where: { id: entry.id }, data: { status: "cancelada", closedAt: new Date() } });
+  const cerrada = await prisma.waitlistEntry.update({ where: { id: entry.id }, data: { status: "cancelada", closedAt: new Date(), closeReason: "quitada" } });
   await prisma.waitlistOffer.updateMany({
     where: { entryId: entry.id, outcome: "pendiente" },
     data: { outcome: "vencida", closedAt: new Date() },
@@ -335,6 +399,10 @@ export interface WaitlistRow {
   status: string;
   source: string;
   createdAt: string;
+  /** Su cita actual, la que quiere adelantar, si tiene una vigente (ISO). */
+  forAppointmentAt: string | null;
+  /** Por qué terminó sin cumplirse (`quitada`, `vigencia`, `llego_su_cita`), si terminó. */
+  closeReason: string | null;
   /** Cuántos avisos tiene sin contestar. */
   pendingOffers: number;
   /** Cuántos avisos recibió en total. */
@@ -385,8 +453,14 @@ export async function listWaitlist(params: {
   const profs = profIds.length
     ? await prisma.professional.findMany({ where: { id: { in: profIds } }, select: { id: true, name: true } })
     : [];
+  const anclas = rows.map((r) => r.forAppointmentId).filter((x): x is string => Boolean(x));
+  const citas = anclas.length
+    ? await prisma.appointment.findMany({ where: { id: { in: anclas }, status: "confirmado" }, select: { id: true, startTime: true } })
+    : [];
   return rows.map((r) => ({
     id: r.id,
+    forAppointmentAt: citas.find((c) => c.id === r.forAppointmentId)?.startTime.toISOString() ?? null,
+    closeReason: r.closeReason,
     patientId: r.patientId,
     patientName: r.patient.name ?? "Sin nombre",
     patientPhone: r.patient.phone,
@@ -451,7 +525,9 @@ export async function onSlotFreed(
 ): Promise<SlotFreedResult> {
   try {
     const now = params.now ?? new Date();
-    if (params.start.getTime() <= now.getTime()) return { ofrecidos: 0, motivo: "ya_paso" };
+    // Lo que ya pasó no se puede ofrecer: si el lugar liberado empezó antes de ahora (un bloqueo que ya había arrancado), solo cuenta lo que queda.
+    if (params.end.getTime() <= now.getTime()) return { ofrecidos: 0, motivo: "ya_paso" };
+    const desde = params.start.getTime() > now.getTime() ? params.start : now;
 
     const clinic = await prisma.clinic.findUnique({ where: { id: params.clinicId } });
     if (!clinic || !clinic.active || !clinic.waitlistOffersEnabled) return { ofrecidos: 0, motivo: "apagado" };
@@ -465,8 +541,11 @@ export async function onSlotFreed(
         patientId: { notIn: params.excludePatientIds ?? [] },
         patient: { outreachOptOut: false, NOT: SANDBOX_PATIENT_FILTER },
         OR: [{ professionalId: null }, { professionalId: params.professionalId }],
-        // Ya se le avisó de este mismo lugar.
-        offers: { none: { professionalId: params.professionalId, slotStart: params.start } },
+        // Ya se le avisó de este mismo lugar, o tiene un aviso pendiente que se pisa con él (no se le manda uno por cada hueco de un bloqueo largo).
+        AND: [
+          { offers: { none: { professionalId: params.professionalId, slotStart: { gte: desde, lt: params.end } } } },
+          { offers: { none: { professionalId: params.professionalId, outcome: "pendiente", slotStart: { lt: params.end }, slotEnd: { gt: desde } } } },
+        ],
       },
       orderBy: { createdAt: "asc" },
       take: MAX_CANDIDATES_SCANNED,
@@ -474,15 +553,33 @@ export async function onSlotFreed(
     });
     if (candidatos.length === 0) return { ofrecidos: 0 };
 
-    const dateKey = clinicDateKey(params.start, clinic.timezone);
+    // Un lugar puede abarcar varias horas o días (un bloqueo manual que se borra): se miran todos los días que toca, hasta un tope.
+    const dateKey = clinicDateKey(desde, clinic.timezone);
+    const ultimoDia = clinicDateKey(new Date(params.end.getTime() - 1), clinic.timezone);
+    const dias = Math.min(
+      WAITLIST_MAX_SLOT_DAYS,
+      Math.round((Date.parse(`${ultimoDia}T00:00:00Z`) - Date.parse(`${dateKey}T00:00:00Z`)) / 86_400_000) + 1
+    );
     let ofrecidos = 0;
 
     for (const entry of candidatos) {
       if (ofrecidos >= WAITLIST_MAX_OFFERS_PER_SLOT) break;
-      if (!entryAcceptsStart(entry, params.start, clinic.timezone)) continue;
 
-      // Si ya tiene una cita de ese servicio, solo le sirve un lugar más temprano (y su propia cita no cuenta como ocupada).
-      const actual = await prisma.appointment.findFirst({
+      // La cita que quiere adelantar: la que anotó al anotarse (si sigue en pie) o, si no la hay, su próxima del mismo servicio. Solo le sirve un
+      // lugar MÁS TEMPRANO que esa cita, y su propia cita no cuenta como ocupada. Si la cita original ya llegó (o se atendió) la espera está por
+      // vencer: no se le ofrece nada.
+      let actual: { id: string; startTime: Date } | null = null;
+      if (entry.forAppointmentId) {
+        const ancla = await prisma.appointment.findUnique({
+          where: { id: entry.forAppointmentId },
+          select: { id: true, startTime: true, status: true },
+        });
+        if (ancla && ancla.status !== "cancelado") {
+          if (ancla.status !== "confirmado" || ancla.startTime.getTime() <= now.getTime()) continue;
+          actual = { id: ancla.id, startTime: ancla.startTime };
+        }
+      }
+      actual ??= await prisma.appointment.findFirst({
         where: {
           clinicId: clinic.id,
           patientId: entry.patientId,
@@ -493,7 +590,7 @@ export async function onSlotFreed(
         orderBy: { startTime: "asc" },
         select: { id: true, startTime: true },
       });
-      if (actual && actual.startTime.getTime() <= params.start.getTime()) continue;
+      if (actual && actual.startTime.getTime() <= desde.getTime()) continue;
 
       // ¿Se podría agendar de verdad? La misma consulta que usa el asistente: horario, anticipación, espacio, equipo y quién hace el servicio.
       const huecos = await deps.findSlots({
@@ -503,14 +600,14 @@ export async function onSlotFreed(
         requestedProfessionalId: params.professionalId,
         excludeAppointmentId: actual?.id ?? null,
         fromDateKey: dateKey,
-        days: 1,
+        days: dias,
         now,
       });
       const hueco = huecos.days
         .flatMap((d) => d.slots)
         .find(
           (s) =>
-            s.start.getTime() >= params.start.getTime() &&
+            s.start.getTime() >= desde.getTime() &&
             s.start.getTime() < params.end.getTime() &&
             s.candidateProfessionalIds.includes(params.professionalId) &&
             entryAcceptsStart(entry, s.start, clinic.timezone) &&
@@ -668,20 +765,53 @@ export async function settleWaitlistAfterBooking(params: {
 
 // --- Mantenimiento ---
 
-/** Cierra lo vencido: esperas cuya vigencia pasó y avisos cuyo lugar ya pasó. Devuelve cuántas filas cerró. */
-export async function expireWaitlist(now: Date = new Date()): Promise<{ esperas: number; ofertas: number }> {
+/**
+ * Cierra lo vencido y devuelve cuántas filas cerró:
+ * - los avisos de lugares que ya pasaron sin que nadie los tomara (`vencida`);
+ * - las esperas cuya **vigencia** pasó (`vencida`, `closeReason: "vigencia"`);
+ * - las esperas de quien quería **adelantar una cita** cuando esa cita ya llegó sin adelantarse (`vencida`, `closeReason: "llego_su_cita"`): ya no
+ *   hay nada que adelantar. Si esa cita se canceló, la espera sigue como una espera cualquiera (se le quita la cita de referencia).
+ */
+export async function expireWaitlist(now: Date = new Date()): Promise<{ esperas: number; ofertas: number; llegoSuCita: number }> {
   const ofertas = await prisma.waitlistOffer.updateMany({
     where: { outcome: "pendiente", slotStart: { lt: now } },
     data: { outcome: "vencida", closedAt: now },
   });
+
   // Las vigencias son días de cada clínica: se compara con el día UTC de hoy menos uno, para no cerrar nunca una espera de más
   // (cerrar tarde por unas horas no daña nada; cerrar antes, sí).
   const ayer = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
   const esperas = await prisma.waitlistEntry.updateMany({
     where: { status: "activa", validUntil: { lt: ayer } },
-    data: { status: "vencida", closedAt: now },
+    data: { status: "vencida", closedAt: now, closeReason: "vigencia" },
   });
-  return { esperas: esperas.count, ofertas: ofertas.count };
+
+  let llegoSuCita = 0;
+  const conAncla = await prisma.waitlistEntry.findMany({
+    where: { status: "activa", forAppointmentId: { not: null } },
+    select: { id: true, forAppointmentId: true },
+  });
+  if (conAncla.length > 0) {
+    const citas = await prisma.appointment.findMany({
+      where: { id: { in: conAncla.map((e) => e.forAppointmentId!) } },
+      select: { id: true, startTime: true, status: true },
+    });
+    for (const e of conAncla) {
+      const cita = citas.find((c) => c.id === e.forAppointmentId);
+      if (!cita || cita.status === "cancelado") {
+        // La cita original ya no existe: la persona sigue esperando un lugar, pero sin cita que adelantar.
+        await prisma.waitlistEntry.updateMany({ where: { id: e.id, status: "activa" }, data: { forAppointmentId: null } });
+      } else if (cita.status === "atendido" || cita.startTime.getTime() <= now.getTime()) {
+        const { count } = await prisma.waitlistEntry.updateMany({
+          where: { id: e.id, status: "activa" },
+          data: { status: "vencida", closedAt: now, closeReason: "llego_su_cita" },
+        });
+        llegoSuCita += count;
+        await prisma.waitlistOffer.updateMany({ where: { entryId: e.id, outcome: "pendiente" }, data: { outcome: "vencida", closedAt: now } });
+      }
+    }
+  }
+  return { esperas: esperas.count + llegoSuCita, ofertas: ofertas.count, llegoSuCita };
 }
 
 // --- Lo que ve el asistente ---
