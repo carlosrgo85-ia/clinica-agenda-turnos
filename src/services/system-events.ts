@@ -34,6 +34,8 @@ export const SYSTEM_EVENT_KINDS = {
   WHATSAPP_ENTREGA: "whatsapp_entrega",
   /** No se pudo transcribir una nota de voz (descarga de Meta o Google Speech-to-Text). Sin el audio ni el texto. */
   TRANSCRIPCION_FALLO: "transcripcion_fallo",
+  /** Llegó una nota de voz y la transcripción no está activa en esa clínica (con el motivo). Un aviso, no un error: se repite como mucho cada 6 horas por clínica. */
+  TRANSCRIPCION_INACTIVA: "transcripcion_inactiva",
 } as const;
 
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[keyof typeof SYSTEM_EVENT_KINDS];
@@ -50,6 +52,7 @@ export const SYSTEM_EVENT_LABELS: Record<SystemEventKind, string> = {
   correo_envio: "No salió un correo de la plataforma",
   whatsapp_entrega: "WhatsApp no entregó un mensaje",
   transcripcion_fallo: "No se pudo transcribir una nota de voz",
+  transcripcion_inactiva: "Llegó una nota de voz y la transcripción no está activa",
 };
 
 const MAX_MESSAGE_LENGTH = 500;

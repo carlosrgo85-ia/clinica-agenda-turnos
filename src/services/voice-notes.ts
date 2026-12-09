@@ -3,7 +3,7 @@ import { PLAN_FEATURES, planIncludes } from "../config/plan-features";
 import { VOICE_TRANSCRIPT_MARKER } from "../prompts/voice-transcript";
 import { recordUsageEvent } from "./costs";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "./system-events";
-import { isSpeechConfigured, SpeechError, transcribeAudio, type Transcription } from "./speech";
+import { describeSpeechSetup, isSpeechConfigured, SpeechError, transcribeAudio, type Transcription } from "./speech";
 import { clinicWhatsAppCreds, downloadMedia, MediaTooLargeError } from "./whatsapp";
 
 /**
@@ -39,11 +39,18 @@ export interface VoiceNoteDeps {
   transcribe: (audio: Buffer) => Promise<Transcription>;
   recordUsage: (seconds: number) => Promise<void>;
   recordFailure: (message: string) => Promise<void>;
+  /** Avisa que llegó una nota de voz con la función inactiva. Opcional: los tests que no lo prueban no lo pasan. */
+  recordInactive?: () => Promise<void>;
 }
 
 export async function transcribeVoiceNote(params: { mediaId: string | undefined }, deps: VoiceNoteDeps): Promise<VoiceNoteResult> {
   try {
-    if (!params.mediaId || !(await deps.enabled())) return { ok: false, reply: null };
+    if (!params.mediaId) return { ok: false, reply: null };
+    if (!(await deps.enabled())) {
+      // Función apagada: no es un error, pero llega un audio y nadie lo ve. Queda un aviso (con el motivo) para que se note.
+      await deps.recordInactive?.().catch(() => undefined);
+      return { ok: false, reply: null };
+    }
 
     let audio: Buffer;
     try {
@@ -73,6 +80,45 @@ export async function transcribeVoiceNote(params: { mediaId: string | undefined 
   }
 }
 
+/** Cada cuánto como máximo se avisa en Monitoreo que llegan audios con la transcripción inactiva (por clínica). */
+export const INACTIVE_NOTICE_HOURS = 6;
+
+export interface VoiceTranscriptionStatus {
+  /** Las dos llaves: Google listo Y la función en el plan de la clínica. */
+  enabled: boolean;
+  speechConfigured: boolean;
+  /** Por qué Google no está listo (sin valores secretos), o null. */
+  speechProblem: string | null;
+  planIncludes: boolean;
+  planName: string | null;
+  /** Qué falta, en palabras de quien administra. Vacío si está activa. */
+  missing: string[];
+}
+
+/** Si la transcripción de notas de voz está activa para una clínica, y si no, qué falta. Es lo que decide `enabled()` y lo que muestra el panel. */
+export async function voiceTranscriptionStatus(clinicId: string): Promise<VoiceTranscriptionStatus> {
+  const setup = describeSpeechSetup();
+  const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { plan: { select: { name: true, features: true } } } });
+  const planIncluye = planIncludes(clinic ?? {}, PLAN_FEATURES.VOICE_TRANSCRIPTION);
+  const missing: string[] = [];
+  if (!setup.configured) missing.push(setup.problem ?? "Google Speech-to-Text no está configurado.");
+  if (!planIncluye) {
+    missing.push(
+      clinic?.plan
+        ? `El plan «${clinic.plan.name}» de la clínica no incluye «Entender las notas de voz» (Catálogos → Planes), o la clínica no está en ese plan.`
+        : "La clínica no tiene un plan asignado (membresía)."
+    );
+  }
+  return {
+    enabled: setup.configured && planIncluye,
+    speechConfigured: setup.configured,
+    speechProblem: setup.problem,
+    planIncludes: planIncluye,
+    planName: clinic?.plan?.name ?? null,
+    missing,
+  };
+}
+
 /** Las dependencias reales, atadas a una clínica. */
 export function voiceNoteDepsFor(clinic: Parameters<typeof clinicWhatsAppCreds>[0]): VoiceNoteDeps {
   return {
@@ -85,6 +131,22 @@ export function voiceNoteDepsFor(clinic: Parameters<typeof clinicWhatsAppCreds>[
     transcribe: (audio) => transcribeAudio(audio),
     recordUsage: (seconds) => recordUsageEvent({ clinicId: clinic.id, provider: "google_speech", kind: "transcripcion", quantity: seconds }),
     recordFailure: (message) => recordSystemEvent({ kind: SYSTEM_EVENT_KINDS.TRANSCRIPCION_FALLO, clinicId: clinic.id, message }),
+    recordInactive: async () => {
+      // Un aviso, no un error, y sin repetirse: con muchos audios llenaría Monitoreo de lo mismo.
+      const desde = new Date(Date.now() - INACTIVE_NOTICE_HOURS * 3_600_000);
+      const reciente = await prisma.systemEvent.findFirst({
+        where: { clinicId: clinic.id, kind: SYSTEM_EVENT_KINDS.TRANSCRIPCION_INACTIVA, createdAt: { gte: desde } },
+        select: { id: true },
+      });
+      if (reciente) return;
+      const estado = await voiceTranscriptionStatus(clinic.id);
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.TRANSCRIPCION_INACTIVA,
+        severity: "warning",
+        clinicId: clinic.id,
+        message: `Llegó una nota de voz y la transcripción no está activa. ${estado.missing.join(" ")}`.trim(),
+      });
+    },
   };
 }
 

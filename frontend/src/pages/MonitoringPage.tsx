@@ -400,4 +400,5 @@ const EVENT_KINDS = [
   { kind: "correo_envio", label: "No salió un correo de la plataforma" },
   { kind: "whatsapp_entrega", label: "WhatsApp no entregó un mensaje" },
   { kind: "transcripcion_fallo", label: "No se pudo transcribir una nota de voz" },
+  { kind: "transcripcion_inactiva", label: "Llegó una nota de voz y la transcripción no está activa" },
 ];

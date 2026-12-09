@@ -980,6 +980,8 @@ export function ClinicDetailPage() {
 
       <Membresia clinicId={id} country={clinic.country} plans={plans} canEdit={canEdit} onSaved={refreshPlan} />
 
+      <NotasDeVoz clinicId={id} />
+
       <TitulosHabilitados clinicId={id} canEdit={canEdit} />
 
       {/*
@@ -1551,6 +1553,68 @@ function TitulosHabilitados(props: { clinicId: string; canEdit: boolean }) {
           {guardando ? "Guardando…" : "Guardar títulos"}
         </Button>
       )}
+    </div>
+  );
+}
+
+
+interface VoiceStatus {
+  enabled: boolean;
+  speechConfigured: boolean;
+  speechProblem: string | null;
+  planIncludes: boolean;
+  planName: string | null;
+  missing: string[];
+}
+
+/**
+ * ¿Entiende las notas de voz esta clínica? Necesita DOS cosas —Google configurado en el servidor y la función en su plan— y si falta cualquiera el audio recibe
+ * el aviso de «no puedo escuchar» sin ningún error a la vista. Esta tarjeta dice cuál falta (no muestra ninguna credencial).
+ */
+function NotasDeVoz({ clinicId }: { clinicId: string }) {
+  const [estado, setEstado] = useState<VoiceStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const cargar = () => {
+    setError(null);
+    api
+      .get<VoiceStatus>(`/platform/clinics/${clinicId}/voice-status`)
+      .then(setEstado)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo consultar"));
+  };
+  useEffect(cargar, [clinicId]);
+
+  return (
+    <div className="card">
+      <h4 style={{ marginTop: 0 }}>Notas de voz de WhatsApp</h4>
+      {error ? (
+        <p className="error-text">{error}</p>
+      ) : !estado ? (
+        <p className="muted">Consultando…</p>
+      ) : estado.enabled ? (
+        <p>
+          <strong>Activa.</strong> Las notas de voz de los pacientes se transcriben a texto (plan «{estado.planName}»). Cada transcripción se factura por segundo de audio: carga la
+          tarifa en Costos.
+        </p>
+      ) : (
+        <>
+          <p>
+            <strong>Inactiva.</strong> Cuando un paciente manda una nota de voz, el asistente le pide que la escriba. Falta:
+          </p>
+          <ul>
+            {estado.missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <Button type="button" variant="outline" size="sm" onClick={cargar}>
+        Volver a comprobar
+      </Button>
+      <p className="muted" style={{ fontSize: "0.9em", marginBottom: 0 }}>
+        Después de crear o cambiar la variable en Render hay que esperar a que el servicio web se reinicie. Cuando llega un audio con la función inactiva queda un aviso en
+        Monitoreo («Llegó una nota de voz y la transcripción no está activa»).
+      </p>
     </div>
   );
 }

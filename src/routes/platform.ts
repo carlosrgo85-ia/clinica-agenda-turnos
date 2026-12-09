@@ -20,6 +20,7 @@ import { whatsAppTokenError } from "../services/whatsapp-token";
 import { normalizePostalCode, postalCodeError } from "../services/postal-code";
 import { prisma } from "../db/client";
 import { isValidAssistantName } from "../services/assistant-name";
+import { voiceTranscriptionStatus } from "../services/voice-notes";
 import { isValidServiceNoun } from "../services/service-noun";
 import { isValidPrivacyNoticeUrl } from "../services/privacy-notice";
 import { buildConversationCosts, buildCostSummary, buildInventory, parseCostRange, validateRateInput } from "../services/costs";
@@ -312,6 +313,19 @@ platformRouter.get("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_VER), 
     return;
   }
   res.json(clinic);
+});
+
+/**
+ * ¿Está activa la transcripción de notas de voz de esta clínica, y si no, qué falta? Tiene dos llaves (Google configurado en el servidor Y la función
+ * en el plan de la clínica) y una falla en silencio: sin esto había que adivinar cuál faltaba. No devuelve ningún valor de credencial.
+ */
+platformRouter.get("/clinics/:id/voice-status", requirePermission(PERMISSIONS.CLINICAS_VER), async (req, res) => {
+  const clinic = await prisma.clinic.findUnique({ where: { id: req.params.id }, select: { id: true } });
+  if (!clinic) {
+    res.status(404).json({ error: "Clínica no encontrada" });
+    return;
+  }
+  res.json(await voiceTranscriptionStatus(clinic.id));
 });
 
 /**

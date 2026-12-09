@@ -81,6 +81,26 @@ export function isSpeechConfigured(): boolean {
   return resolveSpeechConfig() !== null;
 }
 
+/**
+ * Por qué la voz a texto NO está lista, en palabras de quien administra la plataforma (o null si lo está). `isSpeechConfigured()` solo decía «no»,
+ * y una variable mal pegada en Render dejaba la función apagada sin que nadie se enterara (2026-12-09). Nunca incluye el valor de la credencial.
+ */
+export function describeSpeechSetup(source: typeof env.googleSpeech = env.googleSpeech, legacy: typeof env.google = env.google): { configured: boolean; problem: string | null } {
+  if (resolveSpeechConfig(source, legacy)) return { configured: true, problem: null };
+  if (source.credentials) {
+    return {
+      configured: false,
+      problem:
+        "La variable GOOGLE_SPEECH_CREDENTIALS existe pero no se puede leer como la clave JSON de una cuenta de servicio (tiene que traer client_email y private_key). " +
+        "Tiene que ser el archivo de clave completo, en base64 y sin saltos de línea: base64 -w0 clave.json. Si es el JSON de un cliente OAuth u otro archivo, no sirve.",
+    };
+  }
+  if (!legacy.clientEmail || !legacy.privateKey) {
+    return { configured: false, problem: "Falta la variable GOOGLE_SPEECH_CREDENTIALS en el servicio web de Render (o no se reinició después de crearla)." };
+  }
+  return { configured: false, problem: "Falta el proyecto de Google Cloud: la cuenta de Calendar sirve, pero hace falta GOOGLE_CLOUD_PROJECT." };
+}
+
 /** "6s" o "6.500s" → 7 (se factura por segundo, redondeando hacia arriba). null si no se puede leer. */
 export function parseBilledSeconds(duration: unknown): number | null {
   if (typeof duration !== "string") return null;
