@@ -9,6 +9,7 @@ import { listActiveClinics } from "../repositories/clinics.repository";
 import { SANDBOX_PATIENT_FILTER } from "../services/sandbox-phone";
 import { rememberTemplateSent } from "../services/template-history";
 import { clinicDateKey, formatWallTime } from "../services/time";
+import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
 
 const HORA_MS = 3_600_000;
 
@@ -155,6 +156,14 @@ export async function sendRemindersForWindow(
       // ventana) pueda mandarlo. Solo si falló: lo que Meta aceptó no se repite.
       await prisma.appointment.updateMany({ where: { id: appt.id }, data: { [marca]: null } }).catch(() => undefined);
       console.error(`Error enviando recordatorio de ${appt.id}:`, error);
+      // Antes solo quedaba en el log: con la plantilla sin crear o rechazada en el WABA de la clínica, ningún recordatorio salía y
+      // en Monitoreo no se veía nada (2026-12-09). El mensaje de Meta trae el teléfono del paciente: se tapa, porque un evento
+      // de monitoreo no lleva datos del paciente.
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.WHATSAPP_ENVIO,
+        clinicId,
+        message: `Recordatorio de ${hoursAhead} h (plantilla ${templateName}): ${describeError(error).replace(/\d{8,}/g, "[teléfono]")}`,
+      });
     }
   }
   return { sent, failed };

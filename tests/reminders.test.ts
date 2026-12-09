@@ -273,6 +273,25 @@ describe("cuando el envío falla", () => {
     }
     expect(enviadosA().sort()).toEqual([a.patient.phone, b.patient.phone, d.patient.phone].sort());
   });
+
+  it("la falla queda en Monitoreo con la plantilla y el motivo, pero sin el teléfono del paciente", async () => {
+    const c = await crearClinica();
+    const a = await cita(c, new Date(BASE + 23.5 * HORA));
+    sendTemplateMessage.mockRejectedValueOnce(
+      new Error(`WhatsApp devolvió 404 al enviar a ${a.patient.phone}: Template name does not exist in the translation`)
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA);
+    } finally {
+      log.mockRestore();
+    }
+    const eventos = await prisma.systemEvent.findMany({ where: { clinicId: c.id, kind: "whatsapp_envio" } });
+    expect(eventos).toHaveLength(1);
+    expect(eventos[0].message).toContain("recordatorio_turno");
+    expect(eventos[0].message).toContain("Template name does not exist");
+    expect(eventos[0].message).not.toContain(a.patient.phone as string);
+  });
 });
 
 describe("la pasada sobre las clínicas", () => {

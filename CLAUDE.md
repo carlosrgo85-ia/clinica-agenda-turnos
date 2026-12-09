@@ -3036,7 +3036,7 @@ esperándola. Si falla, el turno ya está creado y es válido — se devuelve
   (independientes entre sí). `sendRemindersForWindow()` **reclama la marca antes de mandar** (UPDATE condicionado a null: dos pasadas
   seguidas o dos instancias del worker no duplican el aviso, solo una gana) y **la libera si el envío falla** para que un reintento lo
   mande; lo que Meta aceptó no se repite. **Mover la cita de hora desde la Agenda borra las dos marcas** (otro horario = otro aviso;
-  `updateAppointment()`); reagendar por WhatsApp crea una cita nueva, que nace sin marcas. Lo que no cubre: las citas que ya existían
+  `updateAppointment()`); reagendar por WhatsApp crea una cita nueva, que nace sin marcas. **Un recordatorio que falla queda en Monitoreo** (`whatsapp_envio`, con la plantilla y el motivo, el teléfono tapado; 2026-12-09: con la plantilla sin crear en el WABA nuevo no salía ninguno y no se veía nada). **El de 24 h solo alcanza a las citas agendadas con más de 24 h de anticipación** (la ventana es de 23 a 24 h antes de la hora en punto): una cita tomada para dentro de menos de un día no lo recibe nunca, y el de 2 h es solo del plan que incluye `recordatorio_2h`. Lo que no cubre: las citas que ya existían
   al desplegar tienen las marcas en null, así que una cita de las próximas horas puede recibir un aviso que ya había salido (una sola vez).
 
 ### Funcionalidades futuras, después de salir al piloto (anotado el 2026-11-20, sin diseñar)
