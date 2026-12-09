@@ -42,6 +42,16 @@ describe("el trato de usted", () => {
     expect(prompt).toContain('no marques "confirmacion_explicita" hasta que');
   });
 
+  it("el system prompt pide el correo una sola vez, sin condicionar la cita, y no deja que el modelo lo repita", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
+    expect(prompt).toContain("Correo electrónico (opcional)");
+    expect(prompt).toContain("ofrécele UNA sola vez");
+    expect(prompt).toContain("NUNCA condiciones agendar");
+    expect(prompt).toContain("tú NO repitas el correo");
+    expect(prompt).toContain('"correo_paciente"');
+    expect(prompt).toContain('"quitar_correo"');
+  });
+
   it("el system prompt pide hablar de usted con ejemplos y prohíbe el tú y el vos; en México, 'cita' y no 'turno'", () => {
     const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
     expect(prompt).toContain("SIEMPRE de usted");

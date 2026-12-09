@@ -253,6 +253,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "patient.comment_delete": "Borró un comentario de un paciente",
   "patient.create_whatsapp": "Se cargó un paciente (por WhatsApp)",
   "patient.name_set": "Se registró el nombre de un paciente",
+  "patient.email_set": "Se registró o corrigió el correo de un paciente (por WhatsApp)",
+  "patient.email_removed": "Se quitó el correo de un paciente (a pedido suyo, por WhatsApp)",
   "patient.stage_change": "Cambió la etapa de un paciente",
   "patient.import": "Importó pacientes de la clínica (carga inicial)",
   "patient.assistant_intro_sent": "Se le avisó por WhatsApp que lo atiende un asistente virtual",

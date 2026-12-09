@@ -19,6 +19,7 @@ import { sendEscalationAlert } from "./email";
 import { formatAvailableSlots } from "../prompts/availability-context";
 import { describePeople, type PersonForPrompt } from "../prompts/appointments-context";
 import { buildLocationMessage } from "./location";
+import { mensajeDeCorreo } from "./email-confirmation";
 import { notifyProfessionalOfAppointment } from "./professional-notifications";
 import { buildAssistantIntroMessage, buildPrivacyNoticeMessage } from "./privacy-notice";
 import { recordSystemAudit } from "./audit";
@@ -32,6 +33,8 @@ import {
   resolvePatientForBooking,
   applyBookingPhones,
   setPatientName,
+  setPatientEmail,
+  type EmailChange,
   correctPatientName,
   updatePatientStage,
 } from "../repositories/patients.repository";
@@ -317,6 +320,7 @@ export async function runAgentTurn(
     esTitular: p.id === patient.id,
     appointments: turnosDelNumero.filter((t) => t.patientId === p.id),
     primeraVez: !conHistorial.has(p.id) && !p.priorHistory,
+    tieneCorreo: p.id === patient.id ? Boolean(p.email) : undefined,
   }));
   const turnosPaciente = describePeople(personas, clinic.timezone);
   // Qué se le hizo a cada persona, su próxima cita sugerida y las notas internas:
@@ -564,6 +568,24 @@ export async function runAgentTurn(
       );
     } catch (error) {
       console.error(`No se pudo corregir el nombre de la ficha (clínica ${clinic.id}):`, error);
+    }
+  }
+
+  /**
+   * El correo de quien escribe: lo da, lo corrige o pide quitarlo. El código lo valida y lo guarda en la ficha del titular, y es el
+   * código —no el modelo— quien le repite a la persona lo que quedó anotado (`mensajeDeCorreo`), para que lo confirme o lo corrija. Un
+   * correo inválido no se guarda. Nunca puede tumbar el turno.
+   */
+  let cambioDeCorreo: EmailChange | null = null;
+  if (primera.correo_paciente || primera.quitar_correo) {
+    try {
+      cambioDeCorreo = await setPatientEmail({
+        patient,
+        raw: primera.correo_paciente,
+        quitar: Boolean(primera.quitar_correo) && !primera.correo_paciente,
+      });
+    } catch (error) {
+      console.error(`No se pudo guardar el correo de la ficha (clínica ${clinic.id}):`, error);
     }
   }
 
@@ -1101,7 +1123,7 @@ export async function runAgentTurn(
   const avisoDePrivacidad = await reclamarAvisoDePrivacidad({ clinic, patient, from, deps });
   // La dirección también va en la misma respuesta (2026-11-26: salía como un segundo mensaje y molestaba igual): detrás de la
   // confirmación, que es lo que el paciente espera leer, y antes del aviso de privacidad.
-  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeUbicacion, avisoDePrivacidad]
+  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeUbicacion, avisoDePrivacidad]
     .filter((parte): parte is string => Boolean(parte))
     .join("\n\n");
 

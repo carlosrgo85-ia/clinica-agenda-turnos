@@ -1,6 +1,6 @@
 # Política de Privacidad
 
-**Pontic** · Versión 1.1 · Vigente desde: 8 de diciembre de 2026
+**Pontic** · Versión 1.1 · Vigente desde: 9 de diciembre de 2026
 
 Esta política explica qué datos personales trata **Carlos Rafael García Ortiz (persona física)** ("**nosotros**" o "la **Plataforma**") al prestar su servicio de asistente de WhatsApp para la gestión de citas, para qué los usa, con quién los comparte y qué derechos tiene usted.
 
@@ -21,7 +21,7 @@ Si usted es paciente y quiere ejercer sus derechos sobre sus datos de salud o de
 ## 2. Qué datos tratamos
 
 **De pacientes y clientes de la Clínica**
-- Nombre y apellido, y número de WhatsApp. Si la Clínica lo carga: fecha de su última visita y de su próxima cita sugerida.
+- Nombre y apellido, y número de WhatsApp. **Correo electrónico, si usted lo da** (el asistente se lo puede pedir al agendar, es opcional, y le repite lo que anotó para que lo confirme o lo corrija; usted puede pedir que lo corrijan o lo borren cuando quiera). Si la Clínica lo carga: fecha de su última visita y de su próxima cita sugerida.
 - **El contenido de los mensajes** que usted intercambia con el asistente, y los datos que usted comparta en ellos (por ejemplo, el motivo de una consulta o una molestia). **Pueden ser datos de salud**, que muchas leyes consideran sensibles. Le pedimos no compartir por WhatsApp más información de salud que la necesaria para agendar su cita.
 - **Notas de voz.** Si usted envía una nota de voz y la Clínica tiene activa esta función, el audio se **convierte en texto** y el texto se trata como cualquier otro mensaje (ver sección 4). **El audio no se guarda**: se descarta en cuanto se transcribe. Si la Clínica no tiene la función, la nota de voz no se descarga y se le pide que escriba. Una nota de voz puede contener datos de salud: le pedimos no compartir más de lo necesario.
 - Sus citas: fecha, hora, servicio, profesional, espacio, estado, y el motivo de una cancelación si usted lo da.
@@ -43,7 +43,7 @@ Si usted es paciente y quiere ejercer sus derechos sobre sus datos de salud o de
 
 ## 3. Para qué los usamos
 
-- **Prestar el servicio a la Clínica**: entender sus mensajes, ofrecerle horarios, agendar, cambiar o cancelar su cita, recordársela, y avisar a una persona de la Clínica cuando algo necesita atención humana.
+- **Prestar el servicio a la Clínica**: entender sus mensajes, ofrecerle horarios, agendar, cambiar o cancelar su cita, recordársela (por WhatsApp y, si usted dio su correo, también por correo), y avisar a una persona de la Clínica cuando algo necesita atención humana.
 - **Operar y mantener la Plataforma**: seguridad, prevención de abusos, auditoría, solución de errores y mejora del servicio.
 - **Facturación y relación comercial** con la Clínica.
 - **Cumplir obligaciones legales.**
@@ -76,7 +76,7 @@ Usamos proveedores que tratan datos **por nuestra cuenta**, solo para prestar el
 | **Google** (Calendar, Places, Cloud Speech-to-Text) | Reflejar citas en el calendario de la Clínica; completar datos del negocio desde su ficha pública; transcribir las notas de voz | Datos de la cita; rangos horarios de eventos; el audio de las notas de voz (solo se transcribe, no se conserva) |
 | **Microsoft** (Outlook / Graph) | Igual, para Clínicas que usan Outlook | Igual |
 | **Render (Render Services, Inc.)** | Alojamiento de la aplicación y de la base de datos | Todos los datos de la Plataforma |
-| **GoDaddy (Professional Email con tecnología de Titan)** | Envío de correos (reportes, avisos, invitaciones) | Destinatario y contenido del aviso |
+| **GoDaddy (Professional Email con tecnología de Titan)** | Envío de correos (reportes, avisos, invitaciones y recordatorios de cita a pacientes) | Destinatario y contenido del aviso (para un paciente: fecha, hora, servicio y lugar de su cita) |
 | **Pasarela de pago** (cuando se habilite el cobro en línea; hoy no hay ninguna) | Cobro de la membresía | Datos de facturación; **no guardamos datos de tarjeta** |
 
 Además, compartimos datos con **la Clínica** (es la responsable), con autoridades cuando una ley o una orden válida lo exija, y con asesores sujetos a confidencialidad. Si la Plataforma se fusiona o se transfiere, esta política seguirá aplicando a los datos.

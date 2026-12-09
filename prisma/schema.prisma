@@ -934,6 +934,12 @@ model Patient {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  /// Correo electrónico, opcional: lo da la persona al agendar (el asistente se lo pide y le repite lo que anotó) o lo carga el
+  /// personal. Sirve para mandarle también el recordatorio de su cita por correo. En minúsculas y ya validado
+  /// (`services/email-address.ts`). Es de la persona que escribe por WhatsApp (el titular): los recordatorios de las demás
+  /// personas de ese número, si no tienen el suyo, van al del titular. **No se le envía al modelo**, solo si hay o no.
+  email String?
+
   /// Lo que el personal quiere que quede dicho del paciente de forma
   /// permanente (preferencias, indicaciones). Una sola nota que se edita; los
   /// comentarios con fecha van en `PatientComment`.

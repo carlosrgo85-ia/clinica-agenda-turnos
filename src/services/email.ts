@@ -530,6 +530,51 @@ export async function sendProfessionalAppointmentEmail(params: {
   });
 }
 
+/**
+ * El recordatorio de la cita al PACIENTE, por correo. Se suma al de WhatsApp (no lo reemplaza) para quien dio su correo.
+ *
+ * Sale desde la cuenta de la plataforma, con el nombre de la clínica, y **las respuestas van a la clínica** (`replyTo`), no a
+ * la plataforma. Va de usted. No lleva el motivo de la visita ni datos de salud: solo qué, cuándo y dónde.
+ */
+export async function sendPatientReminderEmail(params: {
+  clinicName: string;
+  clinicEmail: string | null;
+  clinicAddress: string | null;
+  to: string;
+  patientName: string;
+  fecha: string;
+  hora: string;
+  service: string;
+  /** Con cuánta anticipación sale (24 o 2): para el asunto y el texto. */
+  hoursAhead: number;
+}): Promise<void> {
+  const cuando = params.hoursAhead <= 2 ? `en ${params.hoursAhead} horas` : "mañana";
+  const html = `
+    <h2>Recordatorio de su cita — ${escapeHtml(params.clinicName)}</h2>
+
+    <p>Hola ${escapeHtml(params.patientName)}, le recordamos su cita ${cuando}:</p>
+
+    <table>
+      <tr><td><strong>Fecha</strong></td><td>${escapeHtml(params.fecha)}</td></tr>
+      <tr><td><strong>Hora</strong></td><td>${escapeHtml(params.hora)}</td></tr>
+      <tr><td><strong>Servicio</strong></td><td>${escapeHtml(params.service)}</td></tr>
+      ${params.clinicAddress ? `<tr><td><strong>Dirección</strong></td><td>${escapeHtml(params.clinicAddress)}</td></tr>` : ""}
+    </table>
+
+    <p>Si necesita cambiarla o cancelarla, escríbanos por WhatsApp al número de ${escapeHtml(params.clinicName)}.</p>
+
+    <p style="color:#666;font-size:12px">Recibe este correo porque dio su dirección al agendar su cita. Si no desea recibir
+    más recordatorios por correo, escríbanos por WhatsApp y lo quitamos.</p>
+  `;
+  await transporter.sendMail({
+    from: env.smtp.user,
+    to: params.to,
+    ...(params.clinicEmail ? { replyTo: params.clinicEmail } : {}),
+    subject: `Recordatorio de su cita: ${params.fecha} ${params.hora} — ${params.clinicName}`,
+    html,
+  });
+}
+
 export interface PackageReminderRow {
   /** Ya formateado en la zona de la clínica: "10:30" (hoy) o "16/11 10:30" (atrasada). */
   cuando: string;

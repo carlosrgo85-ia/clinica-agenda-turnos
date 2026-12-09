@@ -31,6 +31,13 @@ export interface ClaudeAgentResponse {
    */
   corrige_nombre?: boolean;
   /**
+   * El correo electrónico que QUIEN ESCRIBE acaba de dar o de corregir, tal como lo dictó, o null. El código lo valida, lo guarda en su
+   * ficha y le repite lo que anotó (el modelo NO lo repite: lo que ve la persona sale de lo guardado). Opcional.
+   */
+  correo_paciente?: string | null;
+  /** `true` solo si quien escribe pide que se le borre el correo registrado. Opcional: que falte significa `false`. */
+  quitar_correo?: boolean;
+  /**
    * A nombre de QUIÉN es el turno, si no es para quien escribe. Un mismo
    * WhatsApp suele ser de una familia; sin esto, el turno de la hija queda
    * a nombre del padre (pasó el 2026-09-14).

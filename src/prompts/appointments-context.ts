@@ -45,6 +45,11 @@ export interface PersonForPrompt {
    * regla del servicio de primera vez se le aplica a ella.
    */
   primeraVez?: boolean;
+  /**
+   * Si quien escribe (el titular) ya tiene un correo registrado. Solo si hay o no: **el correo no se le envía al modelo**. Lo que
+   * permite es que el asistente lo pida UNA vez cuando falta, sin que lea ni repita ninguno.
+   */
+  tieneCorreo?: boolean;
 }
 
 /**
@@ -89,7 +94,11 @@ export function describePeople(personas: PersonForPrompt[], timezone: string): s
       const base = persona.name
         ? `${persona.name}${persona.esTitular ? " (quien escribe)" : ""}`
         : "(quien escribe, nombre no registrado)";
-      const rotulo = persona.primeraVez ? `${base} [PRIMERA VEZ: nunca tuvo una cita]` : base;
+      const conPrimeraVez = persona.primeraVez ? `${base} [PRIMERA VEZ: nunca tuvo una cita]` : base;
+      const rotulo =
+        persona.esTitular && persona.tieneCorreo !== undefined
+          ? `${conPrimeraVez} [CORREO: ${persona.tieneCorreo ? "registrado" : "sin registrar"}]`
+          : conPrimeraVez;
       const turnos =
         persona.appointments.length === 0
           ? "    sin citas"

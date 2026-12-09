@@ -898,6 +898,33 @@ Cubiertas por `speech.test.ts`, `voice-notes.test.ts` y `non-text-reply.test.ts`
 | VZ-08 | Una imagen, un video o un documento | Siguen con el aviso «solo puedo leer mensajes de texto». | Auto |
 | VZ-09 | Que el audio no quede guardado | En la base solo queda el texto (`ConversationMessage`); ninguna tabla guarda el audio. | Manual (revisar la base) |
 
+## CE — Correo electrónico del paciente
+
+Cubierto por `email-address.test.ts`, `patient-email.test.ts`, `reminders.test.ts` y `agent-turn.test.ts`; **lo que hace el modelo (pedirlo una vez, sin presionar) y la llegada real del correo no**.
+
+### CE-01 — ⚠ IMPORTANTE: dar, confirmar y corregir el correo, de punta a punta
+
+**Cobertura:** **Manual** (clínica con el SMTP real y una cita para dentro de más de 24 h).
+
+1. Agendar una cita por WhatsApp con nombre y apellido. Al final, el asistente ofrece **una sola vez** anotar el correo para el recordatorio.
+2. Dictar un correo con un error («juan@gmial.com»): el asistente **no lo anota** y pregunta «¿Quiso decir juan@gmail.com?». Contestar que sí: queda anotado y se repite **exacto**.
+3. Escribir «mi correo es otro: …»: dice «actualicé su correo: …». En la ficha del paciente aparece el nuevo.
+4. Decir «borre mi correo»: lo confirma y la ficha queda vacía.
+5. Con un correo cargado, esperar el recordatorio (o forzar la hora): llega el WhatsApp **y** el correo, con fecha, hora, servicio y dirección, sin datos de salud, y al responderlo la respuesta va a la clínica.
+6. Rechazar el ofrecimiento («no, gracias»): no se vuelve a pedir y la cita no se afecta.
+
+### Otros casos de CE
+
+| ID | Caso | Esperado | Cobertura |
+|---|---|---|---|
+| CE-02 | Correo inválido («juan@gmail», sin arroba) | No se guarda; pide escribirlo de nuevo. | Auto |
+| CE-03 | Auditoría | Queda `patient.email_set` / `patient.email_removed` sin el correo. | Auto |
+| CE-04 | El modelo no ve el correo | Solo `[CORREO: registrado / sin registrar]` en «Personas de este WhatsApp». | Auto |
+| CE-05 | La hija del número sin correo propio | Su recordatorio va al correo del titular. | Auto |
+| CE-06 | Falla el correo | El WhatsApp sale igual; evento `correo_envio` en Monitoreo sin la dirección. | Auto |
+| CE-07 | Falla WhatsApp pero sale el correo | La marca de «ya se avisó» no se libera (no se duplica). | Auto |
+| CE-08 | Editar en la ficha | Valida la forma; vacío lo borra; sale en la auditoría como campo modificado. | Auto |
+
 ## CH — Chat de pruebas
 
 La pantalla "Chat de pruebas" (`/test-chat`, `chat_pruebas.usar`). Las reglas están cubiertas por `sandbox.test.ts` y

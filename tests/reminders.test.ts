@@ -10,6 +10,13 @@ vi.mock("../src/services/whatsapp", async (importOriginal) => ({
   sendTemplateMessage: (...args: unknown[]) => sendTemplateMessage(...args),
 }));
 
+// Ningún correo sale de verdad: se registra cada recordatorio por correo que se habría mandado.
+const sendPatientReminderEmail = vi.fn();
+vi.mock("../src/services/email", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/email")>()),
+  sendPatientReminderEmail: (...args: unknown[]) => sendPatientReminderEmail(...args),
+}));
+
 // Las pasadas recorren las clínicas activas: que sean solo las de este test, no las de la base de desarrollo.
 const control = vi.hoisted(() => ({ ids: [] as string[], fallar: false }));
 vi.mock("../src/repositories/clinics.repository", async (importOriginal) => {
@@ -69,9 +76,9 @@ async function crearClinica(options?: { timezone?: string; features?: string[]; 
 type Clinica = Awaited<ReturnType<typeof crearClinica>>;
 
 let telefono = 5491100000000;
-async function cita(clinic: Clinica, startTime: Date, o?: { status?: "confirmado" | "cancelado" | "atendido"; nombre?: string | null; servicio?: string }) {
+async function cita(clinic: Clinica, startTime: Date, o?: { status?: "confirmado" | "cancelado" | "atendido"; nombre?: string | null; servicio?: string; email?: string | null }) {
   const patient = await prisma.patient.create({
-    data: { clinicId: clinic.id, phone: String(telefono++), name: o?.nombre === undefined ? "María López" : o.nombre },
+    data: { clinicId: clinic.id, phone: String(telefono++), name: o?.nombre === undefined ? "María López" : o.nombre, email: o?.email ?? null },
   });
   return prisma.appointment.create({
     data: {
@@ -85,6 +92,8 @@ const creds = { token: "t", phoneNumberId: "p" };
 const enviadosA = () => sendTemplateMessage.mock.calls.map((c) => c[1] as string);
 
 beforeEach(() => {
+  sendPatientReminderEmail.mockReset();
+  sendPatientReminderEmail.mockResolvedValue(undefined);
   sendTemplateMessage.mockReset();
   sendTemplateMessage.mockResolvedValue(undefined);
   control.fallar = false;
@@ -360,5 +369,95 @@ describe("la pasada sobre las clínicas", () => {
       log.mockRestore();
     }
     expect(sendTemplateMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("el recordatorio por correo: además del WhatsApp, a quien dio su correo", () => {
+  const info = { clinicName: "Clínica Demo", clinicEmail: "clinica@x.test", clinicAddress: "Durango 33" };
+  const ventana = new Date(BASE + 23.5 * HORA);
+
+  it("a quien tiene correo le llega también por correo, con fecha, hora, servicio y los datos de la clínica", async () => {
+    const c = await crearClinica();
+    const a = await cita(c, ventana, { email: "maria@example.com", servicio: "Limpieza" });
+    const r = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    expect(r).toEqual({ sent: 1, failed: 0 });
+    expect(sendPatientReminderEmail).toHaveBeenCalledTimes(1);
+    expect(sendPatientReminderEmail.mock.calls[0][0]).toMatchObject({
+      to: "maria@example.com", patientName: "María López", service: "Limpieza", hoursAhead: 24, ...info,
+      fecha: reminderDate(a.startTime, "UTC"),
+    });
+  });
+
+  it("quien no dio correo recibe solo el WhatsApp, y sin datos de la clínica no sale ningún correo", async () => {
+    const c = await crearClinica();
+    await cita(c, ventana);
+    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    expect(sendPatientReminderEmail).not.toHaveBeenCalled();
+
+    const c2 = await crearClinica();
+    await cita(c2, ventana, { email: "x@example.com" });
+    await sendRemindersForWindow(c2.id, creds, "recordatorio_turno", 24, "UTC", AHORA);
+    expect(sendPatientReminderEmail).not.toHaveBeenCalled();
+  });
+
+  it("quien no tiene correo propio usa el del titular de su WhatsApp (la ficha más vieja de ese número)", async () => {
+    const c = await crearClinica();
+    const titular = await cita(c, new Date(BASE + 50 * HORA), { email: "titular@example.com" });
+    const hija = await prisma.patient.create({ data: { clinicId: c.id, phone: titular.patient.phone, name: "Hija" } });
+    await prisma.appointment.create({
+      data: {
+        clinicId: c.id, patientId: hija.id, professionalId: c.professionals[0].id, roomId: c.rooms[0].id,
+        service: "Limpieza", startTime: ventana, endTime: new Date(ventana.getTime() + 30 * 60_000),
+      },
+    });
+    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    expect(sendPatientReminderEmail.mock.calls.map((x) => x[0].to)).toEqual(["titular@example.com"]);
+  });
+
+  it("si falla el correo, el WhatsApp sale igual y la falla queda en Monitoreo sin la dirección", async () => {
+    const c = await crearClinica();
+    await cita(c, ventana, { email: "maria@example.com" });
+    sendPatientReminderEmail.mockRejectedValueOnce(new Error("550 No such user maria@example.com"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let r;
+    try {
+      r = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    } finally {
+      log.mockRestore();
+    }
+    expect(r).toEqual({ sent: 1, failed: 0 });
+    const ev = await prisma.systemEvent.findMany({ where: { clinicId: c.id, kind: "correo_envio" } });
+    expect(ev).toHaveLength(1);
+    expect(ev[0].message).toContain("[correo]");
+    expect(ev[0].message).not.toContain("maria@example.com");
+  });
+
+  it("si falla el WhatsApp pero sale el correo, la marca NO se libera (el aviso ya llegó por un canal)", async () => {
+    const c = await crearClinica();
+    const a = await cita(c, ventana, { email: "maria@example.com" });
+    sendTemplateMessage.mockRejectedValueOnce(new Error("Meta caído"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    } finally {
+      log.mockRestore();
+    }
+    const fila = await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } });
+    expect(fila.reminder24SentAt).not.toBeNull();
+  });
+
+  it("si fallan los dos canales, la marca se libera para reintentar", async () => {
+    const c = await crearClinica();
+    const a = await cita(c, ventana, { email: "maria@example.com" });
+    sendTemplateMessage.mockRejectedValueOnce(new Error("Meta caído"));
+    sendPatientReminderEmail.mockRejectedValueOnce(new Error("SMTP caído"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, info);
+    } finally {
+      log.mockRestore();
+    }
+    const fila = await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } });
+    expect(fila.reminder24SentAt).toBeNull();
   });
 });

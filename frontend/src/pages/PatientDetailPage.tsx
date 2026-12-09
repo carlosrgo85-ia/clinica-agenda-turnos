@@ -55,6 +55,7 @@ export function PatientDetailPage() {
   const [nota, setNota] = useState("");
   const [noContactar, setNoContactar] = useState(false);
   const [autorizados, setAutorizados] = useState("");
+  const [correo, setCorreo] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
 
@@ -71,6 +72,7 @@ export function PatientDetailPage() {
       setNota(d.paciente.suggestedNextVisitNote ?? "");
       setNoContactar(d.paciente.outreachOptOut);
       setAutorizados(d.paciente.authorizedPhones.join(", "));
+      setCorreo(d.paciente.email ?? "");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el paciente");
     }
@@ -101,6 +103,7 @@ export function PatientDetailPage() {
     fecha !== (paciente.suggestedNextVisitDate ?? "") ||
     nota !== (paciente.suggestedNextVisitNote ?? "") ||
     noContactar !== paciente.outreachOptOut ||
+    correo.trim() !== (paciente.email ?? "") ||
     autorizados.trim() !== paciente.authorizedPhones.join(", ");
 
   async function guardar(e: FormEvent) {
@@ -117,6 +120,8 @@ export function PatientDetailPage() {
         suggestedNextVisitDate: fecha || null,
         suggestedNextVisitNote: nota.trim() || null,
         outreachOptOut: noContactar,
+        // Vacío = se borra el correo.
+        email: correo.trim() || null,
         authorizedPhones: autorizados
           .split(/[,;\n]/)
           .map((n) => n.trim())
@@ -152,6 +157,22 @@ export function PatientDetailPage() {
             <Label htmlFor="ficha-apellido">Apellido</Label>
             <Input id="ficha-apellido" disabled={!puedeEditar} value={apellido} onChange={(e) => setApellido(e.target.value)} />
           </div>
+        </div>
+        <div className="field" style={{ maxWidth: 420 }}>
+          <Label htmlFor="ficha-correo">Correo electrónico</Label>
+          <Input
+            id="ficha-correo"
+            type="email"
+            disabled={!puedeEditar}
+            placeholder="nombre@correo.com"
+            value={correo}
+            onChange={(e) => setCorreo(e.target.value)}
+          />
+          <p className="muted" style={{ margin: "4px 0 0" }}>
+            Opcional. Si lo tiene, además del WhatsApp se le manda el recordatorio de su cita por correo. Lo puede dar la propia persona al
+            agendar por WhatsApp (el asistente se lo pide y le repite lo que anotó). Vacío = sin correo. Los recordatorios de otras personas
+            de este mismo WhatsApp que no tengan el suyo van a este.
+          </p>
         </div>
         {paciente.nameInferred && (
           <p className="muted" role="note" style={{ margin: "4px 0 12px" }}>

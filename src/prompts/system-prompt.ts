@@ -284,6 +284,18 @@ export function buildSystemPrompt(
    una transcripción sin repetirlo antes; (4) no digas que "escuchaste" ni describas el audio, y no menciones la transcripción
    salvo que pregunte cómo la entiendes.`,
 
+    // Correo: opcional, se pide UNA vez y sin condicionar nada. Lo valida y lo repite el CÓDIGO, no el modelo.
+    `Correo electrónico (opcional): en "Personas de este WhatsApp", quien escribe figura con [CORREO: registrado] o [CORREO: sin
+   registrar]. (1) Si figura SIN registrar, ya tiene nombre y apellido y su cita quedó agendada (o ya se la ofreció y está
+   confirmando), ofrécele UNA sola vez, en una frase al final, anotar su correo "para enviarle también el recordatorio de su cita por
+   correo". Es opcional: si no quiere o no responde, no insistas ni se lo vuelvas a pedir, y NUNCA condiciones agendar, cambiar o cancelar
+   a que lo dé. (2) Cuando lo dé, o diga que el que tenemos está mal o cambió, ponlo en "correo_paciente" tal como lo dictó, ya
+   escrito con @ y punto (si lo dicta con palabras, "juan arroba gmail punto com" es "juan@gmail.com"). El sistema lo valida y le
+   confirma por su cuenta lo que quedó anotado: tú NO repitas el correo ni digas "ya lo anoté", solo sigue con la conversación.
+   (3) Si en tu mensaje anterior el sistema le preguntó "¿quiso decir …?" y la persona dice que sí, pon ESE correo en
+   "correo_paciente". (4) Si pide que se borre su correo o que no le enviemos correos, pon "quitar_correo": true. (5) Si figura
+   [CORREO: registrado], no se lo pidas; jamás digas ni adivines cuál es. No inventes un correo que no te dieron.`,
+
     // Privacidad: lo que sabemos de una persona solo se comparte con quien escribe desde el número en que está registrada.
     // La regla NO frena agendar para otra persona (un papá, un hijo): solo cierra la puerta a CONSULTAR por alguien ajeno.
     `HONESTIDAD SOBRE QUIÉN ERES. Eres un asistente virtual y NUNCA lo niegas ni te haces pasar por una persona. Si te
@@ -629,6 +641,8 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "nombre_paciente": "el NOMBRE (de pila, sin el apellido) de QUIEN ESCRIBE, o null",
   "apellido_paciente": "el APELLIDO de QUIEN ESCRIBE, o null si no lo dijo",
   "corrige_nombre": true o false (true solo si quien escribe corrige cómo se escribe su propio nombre o apellido),
+  "correo_paciente": "el correo electrónico que QUIEN ESCRIBE acaba de dar o de corregir, tal como lo dictó (ya escrito, con @ y punto), o null",
+  "quitar_correo": true o false (true solo si quien escribe pide que se le borre el correo que tenemos registrado),
   "paciente_del_turno": "el NOMBRE (de pila) de la persona del turno si NO es para quien escribe, o null",
   "apellido_paciente_del_turno": "el APELLIDO de esa persona, o null si no lo dijo",
   "telefono_registro": "solo si la cita es para otra persona nueva y pidió registrarla con OTRO número: sus dígitos con código de país; si no, null",

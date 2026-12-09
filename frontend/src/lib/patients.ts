@@ -16,6 +16,8 @@ export interface PacienteFila {
   outreachOptOut: boolean;
   /** Otros WhatsApp autorizados a consultar sus citas. */
   authorizedPhones: string[];
+  /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
+  email: string | null;
   /** Cuándo se le escribió por esta sugerencia. */
   outreachSentAt: string | null;
   nextAppointmentAt: string | null;

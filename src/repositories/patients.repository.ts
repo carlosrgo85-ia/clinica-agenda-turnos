@@ -1,6 +1,7 @@
 import { prisma } from "../db/client";
 import type { Patient, PatientStage } from "@prisma/client";
 import { recordSystemAudit, type AuditOrigin } from "../services/audit";
+import { parseEmail } from "../services/email-address";
 
 /**
  * Un WhatsApp puede tener VARIAS fichas de paciente.
@@ -113,6 +114,63 @@ export async function applyBookingPhones(params: {
     details: { camposModificados: Object.keys(cambios) },
   });
   return actualizado;
+}
+
+/** Qué pasó con el correo que dio (o quitó) la persona: lo que el asistente le tiene que decir. */
+export type EmailChange =
+  | { estado: "guardado"; email: string; reemplazo: boolean }
+  | { estado: "quitado" }
+  /** No parece un correo (o un error de tipeo común): no se guarda nada. `texto` es lo que escribió, para repetírselo. */
+  | { estado: "invalido"; texto: string; sugerencia?: string }
+  /** Ya figuraba ese mismo correo: no hay nada que cambiar ni que confirmar de nuevo. */
+  | { estado: "sin_cambios" };
+
+/**
+ * El correo de quien escribe por WhatsApp (la ficha del titular de ese número), cuando lo da, lo corrige o pide quitarlo.
+ *
+ * - **Se valida la forma** (`parseEmail`) y un error de tipeo muy común ("gmial.com") se rechaza con una sugerencia: nada inválido
+ *   llega a la base. Quien confirma que es SU correo es la persona, porque el código le repite lo que anotó.
+ * - **Reemplaza** el anterior (corregir un correo mal anotado) y **quitarlo** lo borra (derecho de cancelación).
+ * - Acotado a la clínica de la ficha. Audita solo que cambió el campo (`patient.email_set` / `patient.email_removed`), **nunca el
+ *   correo**. Lanza si falla la base: el llamador lo captura y no tumba el turno.
+ */
+export async function setPatientEmail(params: {
+  patient: Pick<Patient, "id" | "clinicId" | "email">;
+  raw?: string | null;
+  quitar?: boolean;
+}): Promise<EmailChange | null> {
+  const { patient } = params;
+
+  if (params.quitar) {
+    if (!patient.email) return { estado: "sin_cambios" };
+    await prisma.patient.updateMany({ where: { id: patient.id, clinicId: patient.clinicId }, data: { email: null } });
+    await recordSystemAudit({
+      origin: "whatsapp",
+      clinicId: patient.clinicId,
+      action: "patient.email_removed",
+      resourceType: "patients",
+      resourceId: patient.id,
+      details: { camposModificados: ["email"] },
+    });
+    return { estado: "quitado" };
+  }
+
+  if (typeof params.raw !== "string" || !params.raw.trim()) return null;
+  const revisado = parseEmail(params.raw);
+  if (!revisado.ok) return { estado: "invalido", texto: params.raw.trim().slice(0, 120), sugerencia: revisado.sugerencia };
+  if (patient.email === revisado.email) return { estado: "sin_cambios" };
+
+  await prisma.patient.updateMany({ where: { id: patient.id, clinicId: patient.clinicId }, data: { email: revisado.email } });
+  await recordSystemAudit({
+    origin: "whatsapp",
+    clinicId: patient.clinicId,
+    action: "patient.email_set",
+    resourceType: "patients",
+    resourceId: patient.id,
+    // Nunca el correo: solo qué campo cambió.
+    details: { camposModificados: ["email"], reemplazo: Boolean(patient.email) },
+  });
+  return { estado: "guardado", email: revisado.email, reemplazo: Boolean(patient.email) };
 }
 
 /**

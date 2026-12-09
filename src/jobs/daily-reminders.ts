@@ -8,6 +8,7 @@ import {
 import { listActiveClinics } from "../repositories/clinics.repository";
 import { SANDBOX_PATIENT_FILTER } from "../services/sandbox-phone";
 import { rememberTemplateSent } from "../services/template-history";
+import { sendPatientReminderEmail } from "../services/email";
 import { clinicDateKey, formatWallTime } from "../services/time";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
 
@@ -56,7 +57,8 @@ export async function runReminderRound(params: {
           clinic.reminderTemplateName,
           params.hoursAhead,
           clinic.timezone,
-          params.now
+          params.now,
+          { clinicName: clinic.name, clinicEmail: clinic.email, clinicAddress: clinic.address }
         );
       } catch (error) {
         await reportJobError(
@@ -103,7 +105,9 @@ export async function sendRemindersForWindow(
   templateName: string,
   hoursAhead: number,
   timezone: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  /** Datos de la clínica para el recordatorio por correo. Sin esto no se manda ninguno (los tests y quien llame sin clínica). */
+  clinicInfo?: { clinicName: string; clinicEmail: string | null; clinicAddress: string | null }
 ): Promise<{ sent: number; failed: number }> {
   const horaEnPunto = Math.floor(now.getTime() / HORA_MS) * HORA_MS;
   const from = new Date(horaEnPunto + (hoursAhead - 1) * HORA_MS);
@@ -140,21 +144,21 @@ export async function sendRemindersForWindow(
     });
     if (reclamo.count === 0) continue;
 
+    // ¿Salió por algún canal? Solo si ninguno salió se libera la marca para reintentar.
+    let salioPorAlgunCanal = false;
+    const parametros = [
+      appt.patient.name ?? "paciente",
+      reminderDate(appt.startTime, timezone),
+      formatWallTime(appt.startTime, timezone),
+      appt.service,
+    ];
     try {
-      const parametros = [
-        appt.patient.name ?? "paciente",
-        reminderDate(appt.startTime, timezone),
-        formatWallTime(appt.startTime, timezone),
-        appt.service,
-      ];
       await sendTemplateMessage(creds, appt.patient.phone, templateName, "es", parametros);
       await rememberTemplateSent({ clinicId: clinicId, patientPhone: appt.patient.phone, templateName, parameters: parametros });
       sent += 1;
+      salioPorAlgunCanal = true;
     } catch (error) {
       failed += 1;
-      // El aviso no salió: se libera la marca para que un reintento (o la próxima corrida de esa misma
-      // ventana) pueda mandarlo. Solo si falló: lo que Meta aceptó no se repite.
-      await prisma.appointment.updateMany({ where: { id: appt.id }, data: { [marca]: null } }).catch(() => undefined);
       console.error(`Error enviando recordatorio de ${appt.id}:`, error);
       // Antes solo quedaba en el log: con la plantilla sin crear o rechazada en el WABA de la clínica, ningún recordatorio salía y
       // en Monitoreo no se veía nada (2026-12-09). El mensaje de Meta trae el teléfono del paciente: se tapa, porque un evento
@@ -165,6 +169,53 @@ export async function sendRemindersForWindow(
         message: `Recordatorio de ${hoursAhead} h (plantilla ${templateName}): ${describeError(error).replace(/\d{8,}/g, "[teléfono]")}`,
       });
     }
+
+    // Por correo, además, a quien dio el suyo. Es un canal aparte: que uno falle no impide el otro.
+    if (clinicInfo) {
+      try {
+        const destino = await emailForReminder(clinicId, appt.patient);
+        if (destino) {
+          await sendPatientReminderEmail({
+            ...clinicInfo,
+            to: destino,
+            patientName: appt.patient.name ?? "paciente",
+            fecha: parametros[1],
+            hora: parametros[2],
+            service: appt.service,
+            hoursAhead,
+          });
+          salioPorAlgunCanal = true;
+        }
+      } catch (error) {
+        console.error(`Error enviando el recordatorio por correo de ${appt.id}:`, error);
+        // El mensaje del servidor de correo puede traer la dirección del paciente: se tapa.
+        await recordSystemEvent({
+          kind: SYSTEM_EVENT_KINDS.CORREO_ENVIO,
+          clinicId,
+          message: `Recordatorio de ${hoursAhead} h por correo: ${describeError(error).replace(/[^\s<>"']+@[^\s<>"']+/g, "[correo]")}`,
+        });
+      }
+    }
+
+    // El aviso no salió por ningún canal: se libera la marca para que un reintento (o la próxima corrida de esa misma ventana)
+    // pueda mandarlo. Solo si falló todo: lo que ya salió no se repite.
+    if (!salioPorAlgunCanal) {
+      await prisma.appointment.updateMany({ where: { id: appt.id }, data: { [marca]: null } }).catch(() => undefined);
+    }
   }
   return { sent, failed };
+}
+
+/**
+ * A qué correo va el recordatorio de una cita: el de la persona y, si no dio uno, el del titular de ese WhatsApp (la ficha más
+ * vieja de ese número), igual que los avisos de toda la familia salen al mismo teléfono. null si ninguno dio un correo.
+ */
+export async function emailForReminder(clinicId: string, patient: { phone: string; email: string | null }): Promise<string | null> {
+  if (patient.email) return patient.email;
+  const titular = await prisma.patient.findFirst({
+    where: { clinicId, phone: patient.phone },
+    orderBy: { createdAt: "asc" },
+    select: { email: true },
+  });
+  return titular?.email ?? null;
 }

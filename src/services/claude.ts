@@ -108,6 +108,12 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
   // `corrige_nombre` es opcional: que falte significa que no corrigió nada. Solo `true` cuenta.
   candidate.corrige_nombre = candidate.corrige_nombre === true;
 
+  // El correo y su baja son opcionales: que falten significa "no dio ni quitó ningún correo". El valor se valida DESPUÉS, en el código
+  // (`parseEmail`): acá solo se descarta lo que no es texto.
+  candidate.correo_paciente =
+    typeof candidate.correo_paciente === "string" && candidate.correo_paciente.trim() ? candidate.correo_paciente.trim() : null;
+  candidate.quitar_correo = candidate.quitar_correo === true;
+
   // Los teléfonos son opcionales: que falten significa "el mismo número, ninguno adicional". Se normalizan acá y un valor
   // que no parece un número se descarta (nunca se confía en lo que escribe el modelo).
   for (const campo of ["telefono_registro", "telefono_autorizado"] as const) {

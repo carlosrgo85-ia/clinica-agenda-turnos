@@ -2,6 +2,7 @@ import type { Patient, Prisma } from "@prisma/client";
 import { prisma } from "../db/client";
 import { MAX_AUTHORIZED_PHONES, normalizarNombre } from "../repositories/patients.repository";
 import { normalizeWhatsAppNumber } from "./phone";
+import { parseEmail } from "./email-address";
 import { listPackages, type PackageView } from "./packages";
 import { dateKeyToUtcMidnight } from "./time";
 
@@ -149,6 +150,8 @@ export interface PatientRow {
   outreachOptOut: boolean;
   /** Otros WhatsApp autorizados a consultar sus citas. */
   authorizedPhones: string[];
+  /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
+  email: string | null;
   /** Cuándo se le escribió por esta sugerencia, si ya se hizo. */
   outreachSentAt: string | null;
   /** La próxima cita confirmada, si tiene. */
@@ -182,6 +185,7 @@ function toRow(
     suggestedNextVisitNote: p.suggestedNextVisitNote,
     outreachOptOut: p.outreachOptOut,
     authorizedPhones: p.authorizedPhones,
+    email: p.email,
     outreachSentAt: p.nextVisitOutreachSentAt?.toISOString() ?? null,
     nextAppointmentAt: futuras[0]?.startTime.toISOString() ?? null,
     lastVisitAt: cumplidas[0]?.startTime.toISOString() ?? null,
@@ -383,6 +387,8 @@ export interface PatientChanges {
   outreachOptOut?: unknown;
   /** Lista de números (dígitos con código de país). Se reemplaza entera. */
   authorizedPhones?: unknown;
+  /** Un correo válido, o null / "" para quitarlo. */
+  email?: unknown;
 }
 
 const textoOpcional = (v: unknown, max: number): string | null | undefined => {
@@ -462,6 +468,16 @@ export async function updatePatient(params: {
       data.outreachOptOut = changes.outreachOptOut;
     }
 
+    if (changes.email !== undefined) {
+      if (changes.email === null || changes.email === "") {
+        data.email = null;
+      } else {
+        const revisado = parseEmail(changes.email);
+        if (!revisado.ok) return fail("datos_invalidos");
+        data.email = revisado.email;
+      }
+    }
+
     if (changes.authorizedPhones !== undefined) {
       if (!Array.isArray(changes.authorizedPhones) || changes.authorizedPhones.length > MAX_AUTHORIZED_PHONES) {
         return fail("datos_invalidos");
@@ -490,6 +506,7 @@ export async function updatePatient(params: {
     "suggestedNextVisitDate",
     "suggestedNextVisitNote",
     "outreachOptOut",
+    "email",
   ] as const) {
     if (campo in data && !igual((data as Record<string, unknown>)[campo], (actual as Record<string, unknown>)[campo])) {
       changedFields.push(campo);

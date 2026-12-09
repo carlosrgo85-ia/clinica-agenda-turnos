@@ -3,7 +3,15 @@ import { purgeAuditForClinics } from "./helpers/audit";
 import type { Patient, Weekday } from "@prisma/client";
 // Para probar que un fallo al leer o registrar la campaña no tumba el turno. No se espía a Prisma: los delegados de Prisma no se
 // restauran bien y dejan rotas las queries de los tests siguientes.
-const falla = vi.hoisted(() => ({ contexto: false, mencion: false }));
+const falla = vi.hoisted(() => ({ contexto: false, mencion: false, correo: false }));
+vi.mock("../src/repositories/patients.repository", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/repositories/patients.repository")>();
+  return {
+    ...original,
+    setPatientEmail: (...a: Parameters<typeof original.setPatientEmail>) =>
+      falla.correo ? Promise.reject(new Error("base caída")) : original.setPatientEmail(...a),
+  };
+});
 vi.mock("../src/services/campaigns", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/services/campaigns")>();
   return {
@@ -1966,5 +1974,84 @@ describe("corregir el nombre de quien escribe", () => {
     expect(fila?.origin).toBe("whatsapp");
     expect(JSON.stringify(fila?.details)).toContain("correccion");
     expect(JSON.stringify(fila)).not.toMatch(/María|Bolivar/);
+  });
+});
+
+describe("correo electrónico del paciente: lo da, lo corrige o lo quita por WhatsApp", () => {
+  const correoDe = async (id: string) => (await prisma.patient.findUniqueOrThrow({ where: { id } })).email;
+
+  it("lo guarda validado y la respuesta le repite exactamente lo que quedó anotado", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ correo_paciente: "  Juan.Perez@Gmail.com ", respuesta_al_paciente: "Gracias." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "mi correo es Juan.Perez@Gmail.com" }, deps);
+
+    expect(await correoDe(patient.id)).toBe("juan.perez@gmail.com");
+    expect(llamadas.enviados[0]).toContain("Gracias.");
+    expect(llamadas.enviados[0]).toContain("Registré su correo: juan.perez@gmail.com");
+  });
+
+  it("un correo inválido no se guarda y se le pide de nuevo; un error de tipeo común sugiere el correcto", async () => {
+    const { clinic, patient } = await crearClinica();
+    const mal = fakeDeps({ respuestas: [respuesta({ correo_paciente: "juan@gmail" })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "juan@gmail" }, mal.deps);
+    expect(await correoDe(patient.id)).toBeNull();
+    expect(mal.llamadas.enviados[0]).toContain("¿Me lo podría escribir de nuevo?");
+
+    const tipeo = fakeDeps({ respuestas: [respuesta({ correo_paciente: "juan@gmial.com" })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "juan@gmial.com" }, tipeo.deps);
+    expect(await correoDe(patient.id)).toBeNull();
+    expect(tipeo.llamadas.enviados[0]).toContain("¿Quiso decir juan@gmail.com?");
+  });
+
+  it("si lo corrige, reemplaza el anterior y se lo dice; si repite el mismo no vuelve a confirmar", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.patient.update({ where: { id: patient.id }, data: { email: "viejo@gmail.com" } });
+    const corrige = fakeDeps({ respuestas: [respuesta({ correo_paciente: "nuevo@gmail.com" })] });
+    await runAgentTurn({ clinic, patient: { ...patient, email: "viejo@gmail.com" }, from: patient.phone, text: "el correo es otro" }, corrige.deps);
+    expect(await correoDe(patient.id)).toBe("nuevo@gmail.com");
+    expect(corrige.llamadas.enviados[0]).toContain("actualicé su correo: nuevo@gmail.com");
+
+    const igual = fakeDeps({ respuestas: [respuesta({ correo_paciente: "nuevo@gmail.com", respuesta_al_paciente: "Listo." })] });
+    await runAgentTurn({ clinic, patient: { ...patient, email: "nuevo@gmail.com" }, from: patient.phone, text: "nuevo@gmail.com" }, igual.deps);
+    expect(igual.llamadas.enviados[0]).toBe("Listo.");
+  });
+
+  it("si pide que se lo borren, se borra y se confirma", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.patient.update({ where: { id: patient.id }, data: { email: "juan@gmail.com" } });
+    const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ quitar_correo: true })] });
+    await runAgentTurn({ clinic, patient: { ...patient, email: "juan@gmail.com" }, from: patient.phone, text: "borre mi correo" }, deps);
+    expect(await correoDe(patient.id)).toBeNull();
+    expect(llamadas.enviados[0]).toContain("borré su correo");
+  });
+
+  it("deja rastro en la auditoría sin guardar el correo, y el modelo solo sabe si hay o no, nunca cuál", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ correo_paciente: "secreto@gmail.com" })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "secreto@gmail.com" }, deps);
+
+    const filas = await prisma.auditLog.findMany({ where: { clinicId: clinic.id, action: "patient.email_set" } });
+    expect(filas).toHaveLength(1);
+    expect(filas[0].origin).toBe("whatsapp");
+    expect(JSON.stringify(filas[0])).not.toContain("secreto@gmail.com");
+    // Lo que se le mandó al modelo en este turno: ve que no hay correo, y nunca la dirección.
+    expect(llamadas.interpret[0].turnosPaciente).toContain("[CORREO: sin registrar]");
+    expect(JSON.stringify(llamadas.interpret)).not.toContain("secreto@gmail.com");
+  });
+
+  it("si falla la base al guardar, el turno sigue y le contesta igual", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ correo_paciente: "juan@gmail.com", respuesta_al_paciente: "Gracias." })] });
+    falla.correo = true;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await runAgentTurn({ clinic, patient, from: patient.phone, text: "juan@gmail.com" }, deps);
+    } finally {
+      log.mockRestore();
+      falla.correo = false;
+    }
+    expect(llamadas.enviados).toHaveLength(1);
+    expect(llamadas.enviados[0]).toContain("Gracias.");
+    expect(await correoDe(patient.id)).toBeNull();
   });
 });
