@@ -3325,6 +3325,13 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   usar la Consola/Workbench con datos reales. Texto y pasos en `docs/legal/solicitud-retencion-cero-anthropic.md`. Hoy la plataforma usa solo Mensajes +
   caché de prompt con `claude-sonnet-5` (elegibles); **cambiar de modelo o usar lotes, Files API, herramientas, etc. puede dejarla fuera de ZDR** y obliga
   a revisar la política de privacidad. Al recibir la respuesta, actualizar `docs/legal/` (regla transversal 3).
+- **PENDIENTE (anotado el 2026-12-09): revisar la opción «El perfil de WhatsApp Business ya dice que se atiende con un asistente virtual»** (`Clinic.assistantDisclosedInProfile`, detalle de la clínica). Carlos reportó que **el asistente sigue diciendo que es un
+  asistente virtual**, o sea que la opción «no está funcionando». **No se pudo reproducir en desarrollo** (2026-12-09, Chat de pruebas con el modelo real, clínica «RL dental Ejemplo»): con la opción PRENDIDA la presentación por código no sale y el
+  modelo no se presenta solo en «Hola» ni en «¿Qué servicios tienen?»; apagada, la presentación sale una vez por código (sin duplicarse); y el guardado de punta a punta existe (casilla → `PUT /platform/clinics/:id` → `agent-turn.ts`). **Qué revisar:**
+  (1) que en producción la casilla de RL **esté realmente prendida y guardada** (la captura del 2026-12-09 la muestra apagada; si está apagada, la presentación sale por diseño); (2) qué mensaje exacto vio con la opción prendida (¿la presentación por código, o una frase del
+  propio modelo?); (3) **por diseño el asistente sigue diciendo que es virtual si le preguntan** («¿eres una persona?») y no puede negarlo: ahí la opción no cambia nada, y es lo que exige la política de uso de Anthropic; (4) **que el perfil cuente como «interfaz del
+  producto» para esa política sigue sin confirmarse con Anthropic** (`docs/legal/solicitud-retencion-cero-anthropic.md`, punto 8): si no se confirma, conviene retirar la opción y dejar la presentación siempre por código; (5) con la opción prendida el prompt no le dice nada al modelo sobre
+  presentarse (solo `presentacionPorCodigo` cuando sí sale por código): si el modelo se presenta solo, hay que decirle que no lo haga mientras no se lo pregunten. Es una regla de prompt (probabilística).
 - **Decisión (2026-11-20): se sigue como persona física por ahora** para no atrasar el piloto; revisar la sociedad antes de vender a varias clínicas.
 - **Figura legal del proveedor (anotado el 2026-11-20).** Detrás de la plataforma hay **una persona que ofrece servicios de desarrollo, no una empresa**:
   responde con su patrimonio personal (sin límite), y las cuentas de Meta, Google, Anthropic, hosting y dominio quedan a su nombre. Decidir con un contador y un
