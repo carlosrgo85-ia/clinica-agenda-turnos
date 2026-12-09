@@ -3101,6 +3101,24 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   decidir qué se protege; (6) **los términos de servicio publicados dicen lo contrario** (ver `docs/legal/pendientes-antes-de-publicar.md`, 3 quater): hay que cambiarlos antes de
   incorporar una clínica bajo este modelo. Mientras no estén los topes, **sumar clínicas de a una y vigilar Costos** cada semana.
 
+- **Lista de espera (PRIORIDAD ALTA: hace falta para pasar a producción; pedido el 2026-12-09, sin construir).** Quien quiere una cita antes y no hay lugar
+  queda en una lista de espera; cuando alguien cancela, se busca ahí y se avisa a los interesados para que puedan ocupar ese lugar. Puntos de diseño a resolver al empezar:
+  - **Modelo:** `WaitlistEntry` (clínica, paciente, servicio, profesional preferido opcional, qué días y franjas le sirven, hasta cuándo, estado: activa / ofrecida / cumplida / vencida /
+    cancelada). Si la persona ya tiene una cita, solo le sirve un lugar **más temprano** que esa. Con tope de tiempo y de cantidad por persona.
+  - **Entrar a la lista:** por el asistente (una intención nueva en el JSON, con regla de prompt y el guard por código) y a mano desde el panel (pantalla propia, con permiso propio).
+  - **Cuándo se busca:** cada vez que un lugar se libera: cancelar desde la Agenda, cancelación del paciente por WhatsApp, **reprogramar o mover una cita** (el lugar viejo se libera), un bloqueo que se
+    borra. Se hace **después de cerrar la transacción** (como el espejo del calendario). Quien decide si el lugar sirve sigue siendo `booking.ts` (`checkAvailability()` dentro de la transacción
+    serializable); el buscador de candidatos, igual que el enumerador de huecos, solo propone y nunca es el portero, y respeta la anticipación mínima, el horario, el espacio y el equipo.
+  - **Cadena (pedido del 2026-12-09):** cuando quien estaba en la lista toma el lugar y **deja libre el suyo anterior**, ese lugar libre se vuelve a buscar en la lista y se ofrece a otra persona, y así
+    hasta que nadie más lo pueda tomar. Hay que cuidar que no entre en bucle ni se pase de largo.
+  - **El aviso:** lo inicia la clínica, así que va por **plantilla aprobada en cada WABA** (Meta puede reclasificarla como Marketing), a quien tiene WhatsApp; el texto no lleva datos de salud. Decidir
+    **si se ofrece de a uno con un plazo** (más justo, más lento; en el horario de la clínica) **o a varios a la vez y gana quien confirme primero** (rápido; la reserva serializable evita el doble
+    agendado, pero hay que avisar «ya se ocupó» a quien llegó tarde).
+  - **Aceptar:** la respuesta del paciente entra al asistente con el contexto de la oferta (como el bloque de «citas canceladas recientemente») y se reserva por el camino de reprogramar
+    (`replaceAppointmentId`), con su `AppointmentEvent`.
+  - **Registro y legal (reglas transversales 1 a 3):** eventos de cada oferta, aceptación y vencimiento (sin teléfono ni texto), auditoría de lo que haga el asistente o un job, el paciente puede darse de baja
+    de la lista (y `outreachOptOut` se respeta), costo de las plantillas en Costos, jobs que excluyan los teléfonos `prueba:`, y revisar la política (qué se le promete y a quién se le escribe).
+  - **Con Instagram o Facebook** solo se puede ofrecer si la persona dio su WhatsApp (fuera de las 24 h Meta no deja escribir).
 - **Instagram y Facebook (Messenger) como canales para el asistente (decidido el 2026-12-09, sin construir).** Un solo diseño para los dos, con una
   abstracción de «canal» y no dos caminos paralelos; como feature de plan (`PLAN_FEATURES`: `canal_instagram`, `canal_facebook`), no un booleano en `Clinic`.
   Los campos `Patient.instagramHandle` / `facebookProfile` ya existen pero son **solo una referencia que carga el personal**: la conversación se identificará por
@@ -3125,7 +3143,16 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   - **Pendiente de decidir: respuesta humana desde el panel.** Hoy una derivación («Por atender») solo avisa por correo y quien la atiende contesta por fuera. Meta solo deja
     escribir pasadas las 24 h con la etiqueta `HUMAN_AGENT` (hasta 7 días) **y solo si la respuesta la escribe una persona**; usarla desde el asistente viola su política. Para
     aprovecharla haría falta que el personal conteste desde Pontic (una caja de respuesta en la derivación o en Conversaciones). Sin eso, pasadas 24 h solo queda pedir el WhatsApp para seguir por ahí.
-  - **Pendiente de decidir:** si salen Facebook e Instagram juntos o Instagram primero.
+  - **Decidido (2026-12-09): se desarrollan Facebook e Instagram JUNTOS** (una sola abstracción de canal) **y en producción se activan por separado**, por clínica y por canal, con
+    `canal_instagram` y `canal_facebook`.
+  - **Cerrar la ventana de 24 h llevando a la persona a WhatsApp.** Mientras no tengamos su WhatsApp, el asistente se lo pide para seguir por ahí. Si se acerca el vencimiento
+    (por ejemplo a las ~20 h del último mensaje de la persona, con un job horario) y todavía no lo dio, **dentro de esa ventana** se le manda un último mensaje con el **número de
+    WhatsApp de la clínica para citas** (un link `wa.me`) y se la invita a escribir ahí. Hace falta cargar ese número por clínica (el que está enlazado al WABA; hoy no hay un campo con el
+    número visible, solo `whatsappPhoneNumberId`). Se manda una sola vez por conversación.
+  - **LÍMITE DE META sobre el «seguimiento a la semana»:** pasadas las 24 h el asistente **no puede** escribir por Instagram ni Facebook, y la etiqueta `HUMAN_AGENT` (hasta 7 días) es
+    solo para una persona, no para automatización. Por eso **un seguimiento automático a los 7 días por Instagram o Facebook no es posible** (a verificar en la documentación de Meta antes de descartarlo).
+    Lo que sí se puede: (a) el mensaje de cierre de arriba, antes de que venza la ventana; (b) **si ya tenemos su WhatsApp**, el seguimiento a la semana por plantilla (como el seguimiento
+    de campañas: con tope de intentos, opt-out y plantilla aprobada); (c) si tenemos su correo, por correo; (d) que una persona escriba dentro de los 7 días (respuesta humana desde el panel).
 - **Módulo de ayuda (pendiente; hoy hay solo una página marcador, 2026-11-27).** `/help` («Ayuda», sección propia al final del menú, `HelpPage.tsx`) dice que la ayuda está en
   preparación y da el correo de contacto; la ve cualquier usuario con sesión, sin permiso. **Requisito del dueño: la ayuda es PRIVADA, solo para usuarios logueados** (no una página pública
   ni indexable). Al construirla: que el contenido **no viaje en el bundle público** de la SPA (el JavaScript se descarga sin login, así que la ayuda real no puede ir escrita en los
@@ -3537,6 +3564,12 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   por `servicio_no_ofrecido` deja un evento `servicio_sin_match` en Monitoreo con
   el texto que devolvió el modelo. Falta mirar esos eventos con uso real para
   ver cuántos son falsos y ajustar el prompt.
+- **Pedido (2026-12-09): que las derivaciones no lleguen solo por correo sino también por WhatsApp a un número de la clínica.** Es el mismo pendiente de
+  `Clinic.urgencyNotifyPhone` (ver abajo y «Escalamiento a una persona»): `registrarEscalamiento()` ya guarda la fila y manda el mail; falta mandar **también**
+  un WhatsApp por una **plantilla aprobada en cada WABA** (quien está de guardia no le escribió al bot, la ventana de 24 h está cerrada), sin datos de salud en el texto (solo
+  «tiene una derivación pendiente, revísala en Pontic»), y que cada canal falle por su cuenta (si el mail rebota, el WhatsApp sale igual; el mail sigue siendo el que marca `notifiedByEmail`). Hace
+  falta una marca propia (`notifiedByWhatsapp`), la plantilla en `CLINIC_TEMPLATES` (cuidando que Meta no la rechace por las variables ni la pase a Marketing), el costo en Costos, la nota en la pantalla y
+  `config-health`. Es independiente de Instagram y Facebook y de la lista de espera.
 - **Falta la plantilla de WhatsApp para avisar urgencias.** Hoy la derivación
   se registra y se avisa por mail; el aviso por WhatsApp a
   `Clinic.urgencyNotifyPhone` necesita una plantilla aprobada en Meta que
