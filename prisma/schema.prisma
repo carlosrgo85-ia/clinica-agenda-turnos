@@ -2008,6 +2008,9 @@ model WaitlistEntry {
   /// un lugar más temprano; **cuando llega su fecha sin que se haya adelantado, la espera vence** (`closeReason: "llego_su_cita"`). Si esa
   /// cita se cancela, la espera sigue como una espera cualquiera. Sin relación: es un rastro, no cuelga de la cita.
   forAppointmentId String?
+  /// Cuándo era esa cita AL ANOTARSE. No se pierde aunque la cita se mueva (desde la Agenda se edita la misma fila): es lo que permite medir
+  /// cuánto se adelantó y saber que la persona pidió un adelanto (`services/reports.ts`, informe «Lista de espera»).
+  forAppointmentStart DateTime?
   /// Por qué terminó una espera que no se cumplió: `quitada`, `vigencia` (pasó la fecha hasta la que le servía) o `llego_su_cita`.
   closeReason String?
 

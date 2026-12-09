@@ -1163,7 +1163,7 @@ queja y el id de la cita).
 
 La pantalla "Reportes" (`/reports`, permiso `reportes.ver`) y `GET /dashboard/clinics/:id/reports/:report`
 (`options` da los filtros; `?formato=csv` descarga). Todo vive en `services/reports.ts`; la ruta solo
-valida y traduce. Doce informes con la misma forma (`ReportResult`: indicadores, tablas de
+valida y traduce. Trece informes con la misma forma (`ReportResult`: indicadores, tablas de
 resumen, detalle, notas), así que la pantalla solo dibuja lo que llega:
 
 - **resumen** — por fecha de la cita: atendidas, confirmadas, automáticas, canceladas, sin confirmar,
@@ -1200,6 +1200,11 @@ resumen, detalle, notas), así que la pantalla solo dibuja lo que llega:
   reagendado): con `createdByUserId` es del panel, sin usuario es del asistente de WhatsApp (las anteriores
   a la Agenda editable, 2026-11-07, se leen como del asistente). Mide también cuántas el asistente tomó con
   la clínica cerrada (lo que sin él se perdería) y la cancelación por origen.
+- **espera** (2026-12-09) — la lista de espera, desde `WaitlistEntry` / `WaitlistOffer`, por la fecha en que se anotaron: **quién las anotó** (el asistente de WhatsApp o la clínica desde el panel),
+  **cuántas pidieron adelantar una cita** (ya tenían una del servicio al anotarse: `forAppointmentStart`, que guarda cuándo era aunque la cita se mueva después), **cuántas lo lograron** («citas adelantadas») y cuántas no
+  (siguen esperando o terminaron sin lugar: llegó su cita original, pasó la vigencia o la quitaron), cuántas consiguieron lugar sin tener cita, días adelantados y días hasta conseguir lugar (promedios), y los **avisos** de
+  «se liberó un lugar» (mandados, aprovechados, llegaron tarde, sin respuesta). Tabla principal «Quién las anotó» con una fila por origen y total. Con filtro de profesional o servicio solo entran las esperas que pidieron ese profesional o servicio. El
+  detalle trae nombre y teléfono (para contactar a quien sigue esperando): ver y exportar queda auditado. Pruebas: `tests/waitlist-report.test.ts`.
 - **derivaciones** — desde `Escalation`: volumen, por motivo, cuánto se tardó en atenderlas y las
   pendientes que no llegaron a nadie. **No incluye el mensaje ni el resumen** (pueden tener datos de salud:
   están en "Por atender").

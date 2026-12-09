@@ -253,13 +253,18 @@ async function resolveEntryData(
  * La cita que la persona quiere adelantar: su próxima cita confirmada del mismo servicio, si tiene una. Mientras siga en pie, la espera solo
  * le sirve un lugar más temprano, y **cuando llega esa fecha sin haberse adelantado, la espera vence** (`expireWaitlist`).
  */
-async function findAnchorAppointment(clinicId: string, patientId: string, serviceName: string, now: Date): Promise<string | null> {
+async function findAnchorAppointment(
+  clinicId: string,
+  patientId: string,
+  serviceName: string,
+  now: Date
+): Promise<{ forAppointmentId: string | null; forAppointmentStart: Date | null }> {
   const cita = await prisma.appointment.findFirst({
     where: { clinicId, patientId, status: "confirmado", startTime: { gt: now }, service: { equals: serviceName, mode: "insensitive" } },
     orderBy: { startTime: "asc" },
-    select: { id: true },
+    select: { id: true, startTime: true },
   });
-  return cita?.id ?? null;
+  return { forAppointmentId: cita?.id ?? null, forAppointmentStart: cita?.startTime ?? null };
 }
 
 const datosDeEntrada = (r: ResolvedEntry) => ({
@@ -287,8 +292,8 @@ export async function addWaitlistEntry(params: {
 
   const activas = await prisma.waitlistEntry.findMany({ where: { clinicId: clinic.id, patientId: paciente.id, status: "activa" } });
   const misma = activas.find((e) => e.serviceName.toLowerCase() === serviceName.toLowerCase() && e.professionalId === professionalId);
-  const forAppointmentId = await findAnchorAppointment(clinic.id, paciente.id, serviceName, params.now ?? new Date());
-  const datos = { ...datosDeEntrada(resuelta.value), forAppointmentId };
+  const ancla = await findAnchorAppointment(clinic.id, paciente.id, serviceName, params.now ?? new Date());
+  const datos = { ...datosDeEntrada(resuelta.value), ...ancla };
 
   let entry: WaitlistEntry;
   let actualizada = false;
@@ -333,10 +338,10 @@ export async function updateWaitlistEntry(params: {
   const resuelta = await resolveEntryData(params.clinic, params.input, params.now);
   if (!resuelta.ok) return resuelta;
 
-  const forAppointmentId = await findAnchorAppointment(params.clinic.id, actual.patientId, resuelta.value.serviceName, params.now ?? new Date());
+  const ancla = await findAnchorAppointment(params.clinic.id, actual.patientId, resuelta.value.serviceName, params.now ?? new Date());
   const entry = await prisma.waitlistEntry.update({
     where: { id: actual.id },
-    data: { ...datosDeEntrada(resuelta.value), forAppointmentId },
+    data: { ...datosDeEntrada(resuelta.value), ...ancla },
   });
   return { ok: true, value: entry };
 }

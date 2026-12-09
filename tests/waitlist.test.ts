@@ -718,6 +718,8 @@ describe("la cita original: si llega y no se adelantó, la espera vence", () => 
     const cita = await citaDe(c, p.id, new Date("2030-06-25T10:00:00.000Z"));
     const r = await esperarCon(c, p.id);
     expect(r.ok && r.value.entry.forAppointmentId).toBe(cita.id);
+    // También guarda cuándo era, para medir cuánto se adelantó aunque la cita se mueva después.
+    expect(r.ok && r.value.entry.forAppointmentStart?.toISOString()).toBe("2030-06-25T10:00:00.000Z");
     const lista = await listWaitlist({ clinicId: c.id, q: "Ana" });
     expect(lista[0].forAppointmentAt).toBe("2030-06-25T10:00:00.000Z");
   });

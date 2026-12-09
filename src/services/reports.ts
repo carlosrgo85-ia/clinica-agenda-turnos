@@ -42,8 +42,8 @@ import {
  * servidor: "el lunes 17" son las 24 horas del 17 en hora local.
  */
 
-export type ReportKind = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar";
-export const REPORT_KINDS: ReportKind[] = ["resumen", "ocupacion", "pacientes", "servicios", "origen", "campanas", "derivaciones", "motivos", "cancelaciones", "reagendadas", "atendidos", "sin-confirmar"];
+export type ReportKind = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "espera" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar";
+export const REPORT_KINDS: ReportKind[] = ["resumen", "ocupacion", "pacientes", "servicios", "origen", "campanas", "derivaciones", "espera", "motivos", "cancelaciones", "reagendadas", "atendidos", "sin-confirmar"];
 
 /** `evento`: cuándo pasó (se canceló, se reagendó). `cita`: de qué día era la cita. */
 export type ReportBase = "evento" | "cita";
@@ -1372,6 +1372,175 @@ async function derivaciones(ctx: Contexto): Promise<ReportResult> {
   };
 }
 
+// --- Lista de espera ---
+
+const ESTADO_ESPERA_ES: Record<string, string> = { activa: "Esperando", cumplida: "Tomó un lugar", cancelada: "Quitada", vencida: "Vencida" };
+const MOTIVO_CIERRE_ES: Record<string, string> = {
+  quitada: "La quitó el personal o la persona",
+  vigencia: "Pasó la fecha hasta la que le servía",
+  llego_su_cita: "Llegó su cita original sin adelantarse",
+};
+
+/**
+ * La lista de espera: cuántas personas pidieron un lugar antes, quién las anotó (el asistente de WhatsApp o la clínica desde el panel), cuántas
+ * lo consiguieron, cuántas citas se adelantaron de verdad y cuántos avisos de «se liberó un lugar» se mandaron y se aprovecharon.
+ *
+ * **Se cuentan por la fecha en que se anotaron.** «Pidió adelantar una cita» es quien ya tenía una cita del servicio al anotarse (se guarda
+ * cuándo era: `forAppointmentStart`); «adelantada» es esa misma persona con la espera cumplida, y los días adelantados son la diferencia entre
+ * su cita original y el lugar que tomó. Quien no tenía cita y consiguió lugar cuenta como cumplida pero no como adelantada. Con el filtro de
+ * profesional o servicio solo se cuentan las esperas que pidieron ese profesional o servicio.
+ */
+async function listaDeEspera(ctx: Contexto): Promise<ReportResult> {
+  const { clinic, filters: f } = ctx;
+  const entradas = await prisma.waitlistEntry.findMany({
+    where: {
+      clinicId: clinic.id,
+      createdAt: { gte: f.from, lt: f.toExclusive },
+      ...(f.professionalId ? { professionalId: f.professionalId } : {}),
+      ...(f.serviceId ? { serviceId: f.serviceId } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    include: { patient: { select: { name: true, phone: true } }, offers: { select: { outcome: true } } },
+  });
+  type E = (typeof entradas)[number];
+
+  const ids = entradas.map((e) => e.fulfilledAppointmentId).filter((x): x is string => Boolean(x));
+  const citas = ids.length ? await prisma.appointment.findMany({ where: { id: { in: ids } }, select: { id: true, startTime: true } }) : [];
+  const ofertas = await prisma.waitlistOffer.findMany({
+    where: {
+      clinicId: clinic.id,
+      sentAt: { gte: f.from, lt: f.toExclusive },
+      ...(f.professionalId ? { professionalId: f.professionalId } : {}),
+      ...(f.serviceId ? { entry: { serviceId: f.serviceId } } : {}),
+    },
+    select: { outcome: true },
+  });
+
+  const cumplida = (e: E) => e.status === "cumplida";
+  const pidioAdelanto = (e: E) => e.forAppointmentStart !== null;
+  const adelantada = (e: E) => cumplida(e) && pidioAdelanto(e);
+  const cerradaSinLugar = (e: E) => e.status === "vencida" || e.status === "cancelada";
+  const diasGanados = (e: E): number | null => {
+    if (!adelantada(e)) return null;
+    const cita = citas.find((c) => c.id === e.fulfilledAppointmentId);
+    if (!cita || !e.forAppointmentStart) return null;
+    const dias = (e.forAppointmentStart.getTime() - cita.startTime.getTime()) / MS_DIA;
+    return dias > 0 ? redondear1(dias) : null;
+  };
+  const diasHastaCumplir = (e: E): number | null => (cumplida(e) && e.closedAt ? (e.closedAt.getTime() - e.createdAt.getTime()) / MS_DIA : null);
+  const media = (xs: number[]): number | null => (xs.length ? redondear1(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
+
+  const delAsistente = entradas.filter((e) => e.source === "asistente");
+  const delPanel = entradas.filter((e) => e.source === "panel");
+  const fila = (etiqueta: string, xs: E[]): Cell[] => [
+    etiqueta,
+    xs.length,
+    xs.filter(pidioAdelanto).length,
+    xs.filter(cumplida).length,
+    xs.filter(adelantada).length,
+    xs.filter(cerradaSinLugar).length,
+    xs.filter((e) => e.status === "activa").length,
+    porcentaje(xs.filter(cumplida).length, xs.length),
+  ];
+
+  const ganados = entradas.map(diasGanados).filter((d): d is number => d !== null);
+  const tiempos = entradas.map(diasHastaCumplir).filter((d): d is number => d !== null);
+  const aceptadas = ofertas.filter((o) => o.outcome === "aceptada").length;
+  const porServicio = new Map<string, { anotadas: number; cumplidas: number }>();
+  for (const e of entradas) {
+    const v = porServicio.get(e.serviceName) ?? { anotadas: 0, cumplidas: 0 };
+    v.anotadas += 1;
+    if (cumplida(e)) v.cumplidas += 1;
+    porServicio.set(e.serviceName, v);
+  }
+
+  return {
+    informe: "espera",
+    titulo: "Lista de espera",
+    periodo: { desde: f.fromKey, hasta: f.toKey, base: "evento" },
+    desdeDatos: null,
+    kpis: [
+      { clave: "anotadas", etiqueta: "Anotadas en la lista", valor: entradas.length, formato: "numero", ayuda: "Personas que pidieron un lugar antes en el período, por la fecha en que se anotaron." },
+      { clave: "por_asistente", etiqueta: "Gestionadas por el asistente", valor: delAsistente.length, formato: "numero", ayuda: "Las que anotó el asistente de WhatsApp porque la persona se lo pidió." },
+      { clave: "por_clinica", etiqueta: "Registradas por la clínica", valor: delPanel.length, formato: "numero", ayuda: "Las que cargó una persona de la clínica desde el panel." },
+      { clave: "pidieron_adelanto", etiqueta: "Pidieron adelantar una cita", valor: entradas.filter(pidioAdelanto).length, formato: "numero", ayuda: "Ya tenían una cita de ese servicio cuando se anotaron y querían una más temprana." },
+      { clave: "cumplidas", etiqueta: "Consiguieron un lugar", valor: entradas.filter(cumplida).length, formato: "numero", ayuda: "Tomaron un lugar (por un aviso o agendando por su cuenta)." },
+      { clave: "adelantadas", etiqueta: "Citas adelantadas", valor: entradas.filter(adelantada).length, formato: "numero", ayuda: "De quienes pidieron adelantar una cita, las que lo lograron." },
+      { clave: "no_adelantadas", etiqueta: "Pidieron adelanto y no se logró", valor: entradas.filter((e) => pidioAdelanto(e) && !cumplida(e)).length, formato: "numero", ayuda: "Pidieron adelantar una cita y todavía no se logró (siguen esperando) o la espera terminó sin lugar." },
+      { clave: "tasa", etiqueta: "Consiguieron lugar", valor: porcentaje(entradas.filter(cumplida).length, entradas.length), formato: "porcentaje", ayuda: "Sobre todas las anotadas, incluidas las que siguen esperando." },
+      { clave: "dias_ganados", etiqueta: "Días que se adelantó cada cita (promedio)", valor: media(ganados), formato: "numero", ayuda: "Entre su cita original y el lugar que tomó, solo en las citas adelantadas." },
+      { clave: "dias_hasta_cumplir", etiqueta: "Días hasta conseguir lugar (promedio)", valor: media(tiempos), formato: "numero", ayuda: "Desde que se anotaron hasta que tomaron un lugar." },
+      { clave: "avisos", etiqueta: "Avisos de «se liberó un lugar»", valor: ofertas.length, formato: "numero", ayuda: "Mensajes que se mandaron en el período a quienes esperaban." },
+      { clave: "avisos_aceptados", etiqueta: "Avisos que terminaron en un lugar tomado", valor: aceptadas, formato: "numero", ayuda: "El aviso lo aprovechó quien lo recibió." },
+      { clave: "tasa_avisos", etiqueta: "Aprovechamiento de los avisos", valor: porcentaje(aceptadas, ofertas.length), formato: "porcentaje", ayuda: "Avisos aprovechados sobre avisos mandados. Los que llegaron tarde o no se contestaron no cuentan." },
+    ],
+    tablas: [
+      {
+        clave: "por_origen",
+        titulo: "Quién las anotó: asistente o clínica",
+        columnas: ["Quién la anotó", "Anotadas", "Pidieron adelantar una cita", "Consiguieron lugar", "Citas adelantadas", "Terminaron sin lugar", "Siguen esperando", "% con lugar"],
+        filas: [fila("Asistente (WhatsApp)", delAsistente), fila("Clínica (panel)", delPanel), fila("Total", entradas)],
+      },
+      {
+        clave: "resultado",
+        titulo: "Cómo terminaron",
+        columnas: ["Resultado", "Personas"],
+        filas: [
+          ["Adelantaron su cita", entradas.filter(adelantada).length],
+          ["Consiguieron lugar sin tener cita", entradas.filter((e) => cumplida(e) && !pidioAdelanto(e)).length],
+          ["Siguen esperando", entradas.filter((e) => e.status === "activa").length],
+          ["Llegó su cita original sin adelantarse", entradas.filter((e) => e.closeReason === "llego_su_cita").length],
+          ["Pasó la fecha hasta la que les servía", entradas.filter((e) => e.closeReason === "vigencia").length],
+          ["La quitó el personal o la persona", entradas.filter((e) => e.closeReason === "quitada").length],
+        ] as Cell[][],
+        visual: "barras",
+      },
+      {
+        clave: "avisos_resultado",
+        titulo: "Qué pasó con los avisos",
+        columnas: ["Resultado", "Avisos"],
+        filas: [
+          ["Tomó el lugar", aceptadas],
+          ["Llegó tarde: ya se había ocupado", ofertas.filter((o) => o.outcome === "ocupada").length],
+          ["No contestó y el lugar pasó", ofertas.filter((o) => o.outcome === "vencida").length],
+          ["Sin respuesta todavía", ofertas.filter((o) => o.outcome === "pendiente").length],
+        ] as Cell[][],
+        visual: "barras",
+      },
+      {
+        clave: "por_servicio",
+        titulo: "Por servicio",
+        columnas: ["Servicio", "Anotadas", "Consiguieron lugar"],
+        filas: [...porServicio.entries()].sort((a, b) => b[1].anotadas - a[1].anotadas || a[0].localeCompare(b[0])).map(([k, v]) => [k, v.anotadas, v.cumplidas] as Cell[]),
+      },
+    ],
+    detalle: armarDetalle(
+      "Detalle de la lista de espera",
+      ["Cuándo se anotó", "Paciente", "Teléfono", "Servicio", "Quién la anotó", "Pidió adelantar una cita", "Su cita original", "Estado", "Cómo terminó", "Días adelantados", "Avisos recibidos"],
+      entradas.map((e) => [
+        cuando(e.createdAt, clinic.timezone),
+        e.patient.name ?? "Sin nombre",
+        e.patient.phone,
+        e.serviceName,
+        e.source === "asistente" ? "Asistente (WhatsApp)" : "Clínica (panel)",
+        pidioAdelanto(e) ? "Sí" : "No",
+        cuando(e.forAppointmentStart, clinic.timezone),
+        ESTADO_ESPERA_ES[e.status] ?? e.status,
+        e.closeReason ? (MOTIVO_CIERRE_ES[e.closeReason] ?? e.closeReason) : null,
+        diasGanados(e),
+        e.offers.length,
+      ] as Cell[])
+    ),
+    notas: [
+      "Las esperas se cuentan por la fecha en que se anotaron; los avisos, por la fecha en que se mandaron. Antes del 09/12/2026 no hay lista de espera.",
+      "«Pidió adelantar una cita» es quien ya tenía una cita de ese servicio al anotarse. «Adelantada» es esa misma persona con la espera cumplida; quien no tenía cita y consiguió lugar cuenta como «consiguió lugar» pero no como adelantada.",
+      "Una espera «cumplida» incluye a quien tomó el lugar por un aviso y a quien agendó por su cuenta mientras esperaba.",
+      "Con el filtro de profesional o servicio solo se cuentan las esperas que pidieron ese profesional o servicio (una espera «con cualquiera» no entra al filtrar por profesional).",
+      "El detalle incluye nombre y teléfono para poder contactar a quien sigue esperando: ver y exportar el informe queda en la auditoría.",
+    ],
+  };
+}
+
 // --- Motivos de cancelación ---
 
 /**
@@ -1485,6 +1654,7 @@ const GENERADORES: Record<ReportKind, (ctx: Contexto) => Promise<ReportResult>> 
   origen,
   campanas,
   derivaciones,
+  espera: listaDeEspera,
   motivos,
   cancelaciones,
   reagendadas,

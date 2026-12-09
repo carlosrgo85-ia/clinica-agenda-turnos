@@ -1201,6 +1201,8 @@ tiene test automático**: se prueban a mano, con el worker corriendo.
 | LE-17 | Editar una espera (servicio, profesional, vigencia, días, franja, nota) | Se guarda y sale en la auditoría como `waitlist.update`; una cerrada o de otra clínica no se edita. | Auto (servicio); pantalla Manual |
 | LE-18 | Llega la fecha de la cita original de quien esperaba adelantarla y no se adelantó | La espera queda `vencida` con el motivo «Llegó su cita original» y sale de las activas (se ve con «Incluir las que ya terminaron»). | Auto |
 | LE-19 | Esa cita original se cancela | La espera sigue activa como una cualquiera, sin cita de referencia. | Auto |
+| LE-21 | Reportes → «Lista de espera» | Anotadas, cuántas por el asistente y cuántas por la clínica, cuántas pidieron adelantar una cita, cuántas se adelantaron y cuántas no, con la tabla «Quién las anotó» y el detalle exportable. | Auto (servicio); pantalla Manual |
+| LE-22 | El mismo informe con filtro de profesional o servicio, y con un período sin esperas | El filtro acota a las que pidieron ese profesional o servicio; sin datos los porcentajes dicen «—», no 0 %. | Auto |
 | LE-20 | Pasa la fecha hasta la que le servía (por default 60 días, máximo 180) | La espera queda `vencida` con el motivo «Pasó la fecha». | Auto |
 
 ---

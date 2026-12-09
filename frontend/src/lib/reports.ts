@@ -1,5 +1,5 @@
 /** Lo que devuelve `GET .../reports/:report`: todos los reportes tienen esta misma forma. */
-export type InformeClave = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar";
+export type InformeClave = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "espera" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar";
 
 export interface Indicador {
   clave: string;
@@ -49,6 +49,7 @@ export const INFORMES: Array<{ clave: InformeClave; etiqueta: string; descripcio
   { clave: "reagendadas", etiqueta: "Reagendadas", descripcion: "Citas que cambiaron de hora o de profesional, de dónde a dónde.", conBase: true },
   { clave: "atendidos", etiqueta: "Atendidos por profesional", descripcion: "Citas y pacientes atendidos, separando lo confirmado por una persona de lo automático.", conBase: false },
   { clave: "sin-confirmar", etiqueta: "Sin confirmar", descripcion: "Citas ya pasadas que nadie marcó como atendidas ni canceló.", conBase: false },
+  { clave: "espera", etiqueta: "Lista de espera", descripcion: "Quién pidió un lugar antes, quién lo anotó (asistente o clínica), cuántas citas se adelantaron y cuántos avisos se aprovecharon.", conBase: false },
   { clave: "derivaciones", etiqueta: "Derivaciones", descripcion: "Cuántas veces el asistente pasó la conversación a una persona, por qué y cuánto se tardó en atenderlas.", conBase: false },
 ];
 
