@@ -1178,6 +1178,27 @@ tiene test automático**: se prueban a mano, con el worker corriendo.
 
 ---
 
+## LE — Lista de espera
+
+| ID | Caso | Esperado | Cobertura |
+|---|---|---|---|
+| LE-01 | La asistente anota a un paciente desde el panel («Lista de espera» → «Anotar a alguien») | Queda activa, aparece en la lista con su servicio, vigencia, días y franja; sale `waitlist.add` en la auditoría. | Auto (servicio); pantalla Manual |
+| LE-02 | Por WhatsApp: «avíseme si se libera algo antes» | El asistente marca `lista_espera: anotar`, el código la anota y la respuesta trae la frase fija con lo que quedó guardado (servicio, hasta cuándo). | Auto (`waitlist-agent.test.ts`) |
+| LE-03 | Anotar sin nombre y apellido, con un servicio que no existe o una fecha ya pasada | No se anota y se explica por qué. | Auto |
+| LE-04 | Anotarse dos veces para lo mismo; más de 5 esperas | La misma espera se actualiza; la sexta se rechaza. | Auto |
+| LE-05 | Pedir salir de la lista por WhatsApp o desde el panel | La espera queda `cancelada` y sus avisos sin responder se cierran. | Auto |
+| LE-06 | La asistente filtra por servicio, profesional o nombre/teléfono; ver también las que terminaron | Solo lo que corresponde; por default solo las activas. | Auto |
+| LE-07 | Se cancela una cita desde la Agenda, o por WhatsApp, o se mueve de hora o de profesional | Se avisa por la plantilla `lugar_disponible` a quienes esperan ese lugar, hasta 5, en orden de llegada, sin avisar a quien lo liberó. | Auto |
+| LE-08 | El lugar no le sirve a alguien (otro profesional, otro día, fuera de su franja, ya tiene una cita más temprana, el cálculo de huecos dice que no se puede agendar) | No se le avisa. | Auto |
+| LE-09 | Con los avisos apagados en la clínica | La lista funciona, la cancelación sale igual y no se manda nada; la pantalla lo dice. | Auto |
+| LE-10 | Falla el envío (plantilla sin aprobar) | La oferta se borra, se corta la tanda con UN evento en Monitoreo y la cancelación no se ve afectada. | Auto |
+| LE-11 | Dos personas contestan «sí»; la primera toma el lugar | La primera agenda; su espera pasa a `cumplida`; la segunda, cuando escribe, ve que YA SE OCUPÓ y el asistente se lo explica sin mandar otra plantilla. | Auto (estado); respuesta del modelo Manual |
+| LE-12 | Probar con WhatsApp real: plantilla `lugar_disponible` aprobada en el WABA, mensaje recibido, responder «sí» | Llega el aviso con servicio, fecha, hora y clínica; responder «sí» reserva el lugar (y cambia su cita si la tenía). | Manual |
+| LE-13 | Cadena: quien toma el lugar deja libre el suyo | Ese lugar se ofrece a otra persona de la lista. | Manual |
+| LE-14 | El paciente del chat de pruebas está en la lista | Nunca recibe un aviso real. | Auto |
+
+---
+
 ## Cómo registrar una corrida
 
 Para cada caso manual, anota fecha, quién lo probó, **resultado** (OK / falla /

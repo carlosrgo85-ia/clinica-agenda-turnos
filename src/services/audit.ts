@@ -141,6 +141,8 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SENSITIVE_READS: RegExp[] = [
   /^GET \/dashboard\/clinics\/:clinicId\/patients\/:patientId$/,
   /^GET \/dashboard\/clinics\/:clinicId\/conversations/,
+  // La lista de espera trae nombre y teléfono de pacientes.
+  /^GET \/dashboard\/clinics\/:clinicId\/waitlist/,
   // Los contactos de las campañas traen nombre y teléfono.
   /^GET \/dashboard\/clinics\/:clinicId\/campaigns\/leads/,
   // Los reportes muestran nombres de pacientes en el detalle y se pueden exportar.
@@ -194,6 +196,8 @@ export const ROUTE_ACTIONS: Record<string, string> = {
   "GET /platform/audit": "audit.view",
   "POST /dashboard/clinics/:clinicId/patients": "patient.create",
   "PUT /dashboard/clinics/:clinicId/patients/:patientId": "patient.update",
+  "POST /dashboard/clinics/:clinicId/waitlist": "waitlist.add",
+  "DELETE /dashboard/clinics/:clinicId/waitlist/:entryId": "waitlist.cancel",
   "POST /dashboard/clinics/:clinicId/patients/:patientId/comments": "patient.comment_add",
   "DELETE /dashboard/clinics/:clinicId/patients/:patientId/comments/:commentId": "patient.comment_delete",
 
@@ -261,6 +265,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "patient.privacy_notice_sent": "Se le mandó por WhatsApp el link al aviso de privacidad de la clínica",
   "patient.import_rollback": "Deshizo una importación de pacientes",
   "patient.outreach_sent": "Se le escribió a un paciente por su próxima cita",
+  "waitlist.add": "Anotó a una persona en la lista de espera",
+  "waitlist.cancel": "Quitó a una persona de la lista de espera",
+  "waitlist.entry_add": "El asistente anotó a una persona en la lista de espera",
+  "waitlist.entry_cancel": "El asistente quitó a una persona de la lista de espera",
+  "waitlist.entry_fulfilled": "Una persona de la lista de espera tomó un lugar",
+  "waitlist.offer_sent": "Se le avisó a una persona de la lista de espera que se liberó un lugar",
+  "waitlist.offers_taken": "Un lugar ofrecido a la lista de espera lo tomó otra persona",
   "package.assign": "Asignó un paquete a un paciente",
   "package.update": "Modificó el paquete de un paciente",
   "sandbox.message": "Habló con el asistente en el chat de pruebas",

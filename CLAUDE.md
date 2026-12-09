@@ -1416,6 +1416,44 @@ Todo vive en `services/voice-notes.ts` (flujo), `services/speech.ts` (Google) y 
 - **Instagram y Facebook son solo una referencia que carga el personal** (`Patient.instagramHandle` / `facebookProfile`, migración `patient_social_accounts`): **todavía no se responde por esos canales y no se le mandan al modelo**. Cuando se haga, la conversación la identificará el id que entrega Meta (IGSID / PSID, distinto por página), no el usuario; estos campos servirán para que el personal vincule a la persona con su ficha. Se editan también en la ficha. Privacidad: política sección 2 y `docs/legal/pendientes-antes-de-publicar.md`, 3 septies bis.
 - Corregido de paso: la ruta `PUT .../patients/:id` no le pasaba `email` al servicio, así que el correo editado en la ficha no se guardaba.
 
+## Lista de espera (2026-12-09)
+
+Quien quiere una cita antes de la que hay, o todavía no encontró lugar, queda anotado; cuando se libera un lugar se le avisa por WhatsApp. Todo vive en `services/waitlist.ts`.
+
+- **Anotarse no reserva nada ni bloquea ningún horario**: `WaitlistEntry` es una intención (como `Patient.suggestedNextVisitDate`). Guarda paciente, servicio, profesional opcional, vigencia
+  (`validFrom`/`validUntil`, **obligatoria**: por default 60 días, máximo 180 contados desde hoy), días de la semana y franja horaria opcionales, y una nota corta del personal (**no se le manda
+  al modelo**). Tope de 5 esperas activas por persona; la misma espera dos veces se actualiza. Con catálogo, el servicio se elige de él. Se borra con el paciente o la clínica (`ON DELETE CASCADE`).
+- **Quién anota:** (1) **el asistente de WhatsApp**: el modelo solo marca `lista_espera: "anotar" | "quitar"` (+ `espera_hasta`, `espera_franja`, `servicio`, `profesional_solicitado`, `paciente_del_turno`)
+  y **el código** valida, anota y agrega a la respuesta una **frase fija** con lo que de verdad quedó guardado (`aplicarListaDeEspera()` en `agent-turn.ts`: pide nombre y apellido como para agendar, y
+  con los avisos apagados no promete «le avisamos por WhatsApp» sino que «nuestro equipo se lo avisará»); (2) **el personal**, desde la pantalla «Lista de espera» (`/waitlist`, menú «Día a día»,
+  permisos `espera.ver` / `espera.gestionar`; `GET/POST/DELETE /dashboard/clinics/:id/waitlist`): ve a todos, filtra por servicio, profesional o texto, anota a alguien y lo quita.
+- **Cuándo se busca:** cada vez que **se libera un lugar** —cancelar una cita desde la Agenda (`cancelAppointment`), moverla de hora o de profesional (`updateAppointment`), la cancelación por
+  WhatsApp, o reprogramar por WhatsApp— con `onSlotFreed()`, **después de cerrar la transacción** y de contestarle al paciente, y que **nunca lanza**. Quien liberó el lugar no lo recibe.
+- **Se avisa a varios a la vez y gana quien confirme primero** (decidido el 2026-12-09), hasta `WAITLIST_MAX_OFFERS_PER_SLOT` (5) personas, en orden de llegada. Un candidato solo recibe el aviso si
+  **de verdad se podría agendar**: el lugar tiene que entrar en su vigencia, día y franja, y pasar `findSlotsForPatient()` (la misma consulta del asistente: horario, anticipación mínima, espacio, equipo,
+  quién realiza el servicio). **El buscador solo propone y nunca es el portero**: la reserva la decide `booking.ts` en su transacción serializable, como siempre. Si la persona ya tiene una cita
+  del mismo servicio, **solo le sirve un lugar más temprano**. No se avisa a quien tiene `outreachOptOut` ni a los teléfonos `prueba:`.
+- **El aviso** (`WaitlistOffer`, uno por espera + profesional + hora, así que no se repite) va por la plantilla **`lugar_disponible`** (`CLINIC_TEMPLATES`, 5 variables, catalogada como Utilidad: Meta puede
+  reclasificarla a Marketing y entonces hay que actualizar `categoria`). Se **reclama antes de mandar** (la fila es el testigo, dos corridas no duplican), se borra si el envío falla y **se corta la
+  tanda con UN solo evento** en Monitoreo. Queda en el historial de la conversación (`appendConversationMessage`) y en la auditoría (`waitlist.offer_sent`, sin teléfono ni nombre).
+- **Apagado por defecto: `Clinic.waitlistOffersEnabled`** (lo prende el super-admin en el detalle de la clínica, después de ver la plantilla aprobada en su WABA; no es una función de plan). Con esto
+  apagado la lista funciona igual (anotar, ver, quitar) y la pantalla lo avisa; solo no se manda ningún aviso.
+- **Aceptar: el camino de siempre.** El bloque «Lista de espera» (`prompts/waitlist-context.ts`, parámetro **obligatorio** `listaDeEspera` de `interpretPatientMessage()`) le muestra al modelo, **solo de las
+  personas de ESE número**, sus esperas activas y los lugares que se les avisó en las últimas 48 h con su estado (DISPONIBLE / YA SE OCUPÓ / YA NO ESTÁ VIGENTE). Si responde que sí, el asistente devuelve
+  `confirmar` con ese lugar (y `turno_a_modificar` con su cita actual si la tiene: es un cambio) y se agenda por `booking.ts`. **A quien llega tarde NO se le manda otra plantilla**: cuando escribe, el asistente ve
+  `YA SE OCUPÓ` y se lo explica (por eso el aviso de «ya se ocupó» es gratis y no necesita aprobación de Meta). Es una regla de prompt (probabilística): los tests prueban que llega, no que el modelo obedezca.
+- **La cadena:** quien toma un lugar **deja libre el suyo anterior** (reprogramar libera el viejo), y eso vuelve a pasar por `onSlotFreed()`: el lugar liberado se ofrece a otra persona de la lista, y así hasta que
+  nadie más lo pueda tomar. No hay bucle: cada aviso es único por espera + profesional + hora, y solo se avisa a quien tiene un lugar más temprano que su cita.
+- **Cerrar lo que corresponde** (`settleWaitlistAfterBooking()`, también cuando agenda la asistente desde la Agenda): la espera de quien tomó un lugar de su servicio pasa a `cumplida`, su aviso a `aceptada`, y los
+  avisos pendientes de OTRAS personas para ese lugar quedan `ocupada`. `jobs/waitlist-expiry.ts` (`waitlist-expiry`, cada hora) cierra las esperas vencidas y los avisos de lugares que ya pasaron.
+- **Registro (reglas transversales):** lo que hace el asistente o un job se audita con `recordSystemAudit()` (`waitlist.entry_add`, `entry_cancel`, `entry_fulfilled`, `offer_sent`, `offers_taken`), sin datos de la persona; las
+  rutas del panel quedan auditadas por el middleware (`waitlist.add` / `waitlist.cancel`; ver la lista es una lectura sensible, `SENSITIVE_READS`). Un job nuevo que le escriba a un paciente tiene que excluir los
+  teléfonos `prueba:`: este ya lo hace. Dos crons más que antes (`waitlist-expiry`): ahora son dieciséis.
+- **Privacidad y México (regla 3):** nada nuevo se envía al modelo salvo, de las personas de ese número, el servicio, la vigencia y la franja de su espera; la nota del personal no. Se le promete a la persona
+  que se le avisará si se libera un lugar y que se asigna a quien confirme primero: revisar el texto con un abogado (`docs/legal/pendientes-antes-de-publicar.md`, 3 septies quater).
+- **Pruebas:** `tests/waitlist.test.ts` (validación, coincidencia por zona horaria, anotar, avisos a varios a la vez, quien llega tarde, mantenimiento) y `tests/waitlist-agent.test.ts` (el asistente anota, quita,
+  ve la lista y una cancelación avisa); casos LE-01 a LE-14 en `docs/casos-de-uso-y-pruebas.md`. La pantalla no tiene tests.
+
 ## Seguros: con cuáles trabaja la clínica
 
 Los pacientes preguntan seguido si la clínica trabaja con su obra social. El
@@ -2692,6 +2730,7 @@ src/
 │   ├── patient-admin.ts        # módulo de pacientes: ficha, comentarios, nombre y apellido
 │   ├── patient-history.ts      # qué se le hizo a cada persona, para el prompt del asistente
 │   ├── next-visit.ts           # a quién hay que contactar por su próxima cita sugerida
+│   ├── waitlist.ts             # lista de espera: anotar, avisar a varios cuando se libera un lugar, cerrar al tomarlo
 │   ├── payments.ts             # stub del cobro de seña
 │   └── email.ts
 ├── prompts/
@@ -2710,6 +2749,7 @@ src/
 │   ├── google-oauth-health.ts      # verifica contra Google que la app de OAuth siga valiendo
 │   ├── package-reminders.ts        # mail diario: citas por paquete sin marcar como atendidas
 │   ├── next-visit-outreach.ts      # WhatsApp a pacientes cuya próxima cita sugerida se acerca
+│   ├── waitlist-expiry.ts          # cierra las esperas vencidas y los avisos de lugares que ya pasaron
 │   ├── sandbox-cleanup.ts          # borra las conversaciones del chat de pruebas que quedaron sin actividad
 │   ├── campaign-followup.ts        # seguimiento (con tope) de quienes llegaron por una campaña y no agendaron
 │   ├── daily-report.ts             # lee Appointment de Postgres, NO Calendar
@@ -3101,24 +3141,11 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   decidir qué se protege; (6) **los términos de servicio publicados dicen lo contrario** (ver `docs/legal/pendientes-antes-de-publicar.md`, 3 quater): hay que cambiarlos antes de
   incorporar una clínica bajo este modelo. Mientras no estén los topes, **sumar clínicas de a una y vigilar Costos** cada semana.
 
-- **Lista de espera (PRIORIDAD ALTA: hace falta para pasar a producción; pedido el 2026-12-09, sin construir).** Quien quiere una cita antes y no hay lugar
-  queda en una lista de espera; cuando alguien cancela, se busca ahí y se avisa a los interesados para que puedan ocupar ese lugar. Puntos de diseño a resolver al empezar:
-  - **Modelo:** `WaitlistEntry` (clínica, paciente, servicio, profesional preferido opcional, qué días y franjas le sirven, hasta cuándo, estado: activa / ofrecida / cumplida / vencida /
-    cancelada). Si la persona ya tiene una cita, solo le sirve un lugar **más temprano** que esa. Con tope de tiempo y de cantidad por persona.
-  - **Entrar a la lista:** por el asistente (una intención nueva en el JSON, con regla de prompt y el guard por código) y a mano desde el panel (pantalla propia, con permiso propio).
-  - **Cuándo se busca:** cada vez que un lugar se libera: cancelar desde la Agenda, cancelación del paciente por WhatsApp, **reprogramar o mover una cita** (el lugar viejo se libera), un bloqueo que se
-    borra. Se hace **después de cerrar la transacción** (como el espejo del calendario). Quien decide si el lugar sirve sigue siendo `booking.ts` (`checkAvailability()` dentro de la transacción
-    serializable); el buscador de candidatos, igual que el enumerador de huecos, solo propone y nunca es el portero, y respeta la anticipación mínima, el horario, el espacio y el equipo.
-  - **Cadena (pedido del 2026-12-09):** cuando quien estaba en la lista toma el lugar y **deja libre el suyo anterior**, ese lugar libre se vuelve a buscar en la lista y se ofrece a otra persona, y así
-    hasta que nadie más lo pueda tomar. Hay que cuidar que no entre en bucle ni se pase de largo.
-  - **El aviso:** lo inicia la clínica, así que va por **plantilla aprobada en cada WABA** (Meta puede reclasificarla como Marketing), a quien tiene WhatsApp; el texto no lleva datos de salud. Decidir
-    **si se ofrece de a uno con un plazo** (más justo, más lento; en el horario de la clínica) **o a varios a la vez y gana quien confirme primero** (rápido; la reserva serializable evita el doble
-    agendado, pero hay que avisar «ya se ocupó» a quien llegó tarde).
-  - **Aceptar:** la respuesta del paciente entra al asistente con el contexto de la oferta (como el bloque de «citas canceladas recientemente») y se reserva por el camino de reprogramar
-    (`replaceAppointmentId`), con su `AppointmentEvent`.
-  - **Registro y legal (reglas transversales 1 a 3):** eventos de cada oferta, aceptación y vencimiento (sin teléfono ni texto), auditoría de lo que haga el asistente o un job, el paciente puede darse de baja
-    de la lista (y `outreachOptOut` se respeta), costo de las plantillas en Costos, jobs que excluyan los teléfonos `prueba:`, y revisar la política (qué se le promete y a quién se le escribe).
-  - **Con Instagram o Facebook** solo se puede ofrecer si la persona dio su WhatsApp (fuera de las 24 h Meta no deja escribir).
+- **Lista de espera: CONSTRUIDA el 2026-12-09** (ver la sección «Lista de espera»). **Falta, antes de prenderla en una clínica:** que Meta apruebe `lugar_disponible` en
+  su WABA (correr «Crear las que falten» en el detalle) y probar el recorrido real con WhatsApp (casos LE-12 a LE-14); revisar la categoría que le dé Meta (Utilidad o Marketing)
+  y cargar la tarifa en Costos; y revisar con un abogado lo que se le promete a la persona (política 1.1, sección 3; `docs/legal/pendientes-antes-de-publicar.md`, 3 septies quater). **No cubre
+  todavía:** ofrecer el lugar cuando se borra un bloqueo manual de la agenda (solo cuando se libera una cita), editar una espera desde el panel (hoy se quita y se vuelve a anotar),
+  la lista por Instagram o Facebook, y que el asistente de WhatsApp ofrezca por su cuenta anotarse sin que lo pida (el prompt se lo permite cuando no hay lugar, es probabilístico).
 - **Instagram y Facebook (Messenger) como canales para el asistente (decidido el 2026-12-09, sin construir).** Un solo diseño para los dos, con una
   abstracción de «canal» y no dos caminos paralelos; como feature de plan (`PLAN_FEATURES`: `canal_instagram`, `canal_facebook`), no un booleano en `Clinic`.
   Los campos `Patient.instagramHandle` / `facebookProfile` ya existen pero son **solo una referencia que carga el personal**: la conversación se identificará por

@@ -21,6 +21,7 @@ import {
 import { notifyPatientOfChange, type PatientNoticeResult } from "./patient-notifications";
 import { updatePatientStage } from "../repositories/patients.repository";
 import { notifyProfessionalOfAppointment, PROFESSIONAL_NOTIFY_SELECT } from "./professional-notifications";
+import { onSlotFreed, settleWaitlistAfterBooking } from "./waitlist";
 import {
   addMinutes,
   clinicDateKey,
@@ -608,6 +609,9 @@ export async function createManualAppointment(params: {
     });
   }
 
+  // Si esa persona esperaba un lugar de ese servicio, su espera se cumple (y los avisos de otras personas para ese lugar quedan cerrados).
+  await settleWaitlistAfterBooking({ clinicId: clinic.id, timezone: clinic.timezone, appointment });
+
   return { ok: true, appointment, forcedRules: forced };
 }
 
@@ -884,6 +888,19 @@ export async function updateAppointment(params: {
     });
   }
 
+  // Se movió de hora o de profesional: el lugar que ocupaba quedó libre y se le avisa a quien lo espera. Y si la persona estaba esperando
+  // este nuevo lugar, su espera se cumple.
+  if (cambioElInstante || cambioElProfesional) {
+    await onSlotFreed({
+      clinicId: clinic.id,
+      professionalId: actual.professionalId,
+      start: actual.startTime,
+      end: actual.endTime,
+      excludePatientIds: [actual.patientId],
+    });
+    await settleWaitlistAfterBooking({ clinicId: clinic.id, timezone: clinic.timezone, appointment: updated });
+  }
+
   return { ok: true, appointment: updated, forcedRules: forced, patientNotice };
 }
 
@@ -988,6 +1005,15 @@ export async function cancelAppointment(params: {
       professionalName: actual.professional.name,
     });
   }
+  // El lugar quedó libre: se le avisa a quien lo espera en la lista de espera (nunca falla ni demora la cancelación).
+  await onSlotFreed({
+    clinicId: clinic.id,
+    professionalId: actual.professionalId,
+    start: actual.startTime,
+    end: actual.endTime,
+    excludePatientIds: [actual.patientId],
+  });
+
   return { ok: true, patientNotice };
 }
 

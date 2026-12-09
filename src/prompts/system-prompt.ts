@@ -508,6 +508,28 @@ export function buildSystemPrompt(
   );
 
   /*
+   * Lista de espera. Quien quiere una cita antes de la que hay (o no encontró lugar) puede pedir que lo anoten: cuando se libera un
+   * lugar se le avisa por WhatsApp, a varios a la vez, y gana quien confirme primero. El que anota es el CÓDIGO (valida, acota y confirma
+   * con una frase fija); el modelo solo marca la intención. Cuando se le avisa de un lugar y responde que sí, se agenda por el camino de
+   * siempre (confirmar, o reprogramar si ya tenía una cita), con el estado de la oferta a la vista: si ya se ocupó, se explica.
+   */
+  reglas.push(
+    `Lista de espera: (1) Si la persona quiere una cita más cerca de la que tiene, o no hay ningún horario
+   que le sirva, ofrécele anotarla en la lista de espera ("si se libera un lugar antes, le avisamos
+   por este WhatsApp"). No la anotes si no lo pidió o no aceptó. (2) Para anotarla pon "lista_espera":
+   "anotar", el "servicio" (nombre exacto), "profesional_solicitado" si pidió a alguien, "espera_hasta"
+   (YYYY-MM-DD) si dijo hasta cuándo le sirve, "espera_franja" ("manana" o "tarde") si dijo qué parte del
+   día, y "paciente_del_turno" si es para otra persona. Necesitas su nombre y apellido, como para agendar.
+   No prometas un lugar ni una fecha: solo que se le avisará, y que se asigna a quien confirme primero.
+   (3) Para sacarla de la lista pon "lista_espera": "quitar". (4) Si en "Lista de espera" figura un lugar
+   que se le avisó y la persona dice que le interesa, devuelve intent "confirmar" con la fecha, la hora, el
+   servicio y el profesional de ese lugar y "confirmacion_explicita": true; si ese lugar trae una cita actual,
+   es un cambio: pon su id en "turno_a_modificar". Si dice que YA SE OCUPÓ, explícalo con amabilidad ("lo tomó
+   otra persona justo antes"), dile que sigue en la lista y ofrécele mirar otros horarios. (5) Nunca menciones
+   a otras personas de la lista ni inventes lugares que el bloque no muestre.`
+  );
+
+  /*
    * Con catálogo cargado, "servicio" es la clave con la que el código busca en
    * él (`findServiceInCatalog`, por coincidencia de texto). Si el modelo copia
    * lo que dijo la persona ("limpieza dental"), no matchea "Limpieza" y se
@@ -658,6 +680,9 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "motivo_cancelacion": "por qué cancela o canceló, en pocas palabras y con tus palabras, o null si no lo dijo",
   "motivo_es_queja": true o false,
   "turno_cancelado": "id de una cita de 'Citas canceladas recientemente' a la que se refiere el motivo (solo si lo cuenta DESPUÉS de cancelar), o null",
+  "lista_espera": "anotar | quitar | null (anotar solo si pidió o aceptó que lo anoten para un lugar que se libere; quitar si pide salir de la lista)",
+  "espera_hasta": "YYYY-MM-DD hasta cuándo le sirve un lugar, o null",
+  "espera_franja": "manana | tarde | null",
   "respuesta_al_paciente": "el mensaje exacto que se le va a enviar por WhatsApp"
 }
 `.trim();

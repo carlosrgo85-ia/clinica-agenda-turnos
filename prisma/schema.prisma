@@ -257,6 +257,13 @@ model Clinic {
   nextVisitOutreachLeadDays Int               @default(14)
   nextVisitTemplateName     String            @default("proximo_control")
 
+  /// Avisar por WhatsApp a quienes están en la lista de espera cuando se libera un lugar (`services/waitlist.ts`).
+  /// **Arranca apagado**: el aviso lo inicia la clínica, así que va por la plantilla `lugar_disponible`, que Meta tiene que
+  /// aprobar en cada WABA. La lista en sí (anotar, ver, quitar) funciona siempre; lo prende el super-admin.
+  waitlistOffersEnabled     Boolean           @default(false)
+  waitlistEntries           WaitlistEntry[]
+  waitlistOffers            WaitlistOffer[]
+
   /// Escribirle por iniciativa de la clínica a quienes llegaron por una campaña, preguntaron y no
   /// agendaron (`jobs/campaign-followup.ts`). **Arranca apagado** por el mismo motivo que
   /// `nextVisitOutreachEnabled`: va por una plantilla que Meta tiene que aprobar en cada WABA.
@@ -995,6 +1002,7 @@ model Patient {
   packages     Package[]
   escalations  Escalation[]
   comments     PatientComment[]
+  waitlistEntries WaitlistEntry[]
 
   // A propósito NO es único: un mismo WhatsApp puede tener varias fichas
   // (el titular, su papá, su hija). El paciente de un turno se resuelve por
@@ -1932,4 +1940,96 @@ model FxRate {
   createdAt     DateTime @default(now())
 
   @@unique([currency, effectiveFrom])
+}
+
+
+enum WaitlistStatus {
+  /// Esperando un lugar.
+  activa
+  /// Tomó un lugar (por un aviso o porque agendó por su cuenta).
+  cumplida
+  /// La quitó el personal o la persona.
+  cancelada
+  /// Pasó la fecha hasta la que le servía.
+  vencida
+}
+
+enum WaitlistOfferOutcome {
+  /// Se le avisó y no respondió todavía.
+  pendiente
+  /// Tomó ese lugar.
+  aceptada
+  /// Otra persona lo tomó antes (o ya no está libre).
+  ocupada
+  /// Pasó la hora del lugar sin que nadie contestara.
+  vencida
+}
+
+/// Una persona que quiere una cita antes de la que hay (o que todavía no encontró lugar) y espera que se libere uno.
+/// **No reserva nada ni bloquea ningún horario**: es una intención, igual que `Patient.suggestedNextVisitDate`. Cuando se libera un
+/// lugar, `services/waitlist.ts` busca aquí a quienes les sirve y les avisa (`WaitlistOffer`); gana quien confirme primero y la
+/// reserva la decide `booking.ts` como siempre. No guarda el motivo de la espera ni datos de salud: la nota es del personal.
+model WaitlistEntry {
+  id        String @id @default(cuid())
+  clinicId  String
+  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  /// Qué espera, con el nombre del servicio al momento de anotarse (como `Appointment.service`).
+  serviceName String
+  serviceId   String?
+  /// Un profesional en particular; null = cualquiera que realice el servicio.
+  professionalId String?
+
+  /// Desde y hasta cuándo le sirve un lugar (días de la clínica). `validUntil` es obligatoria: una espera sin fin queda para siempre.
+  validFrom  DateTime @db.Date
+  validUntil DateTime @db.Date
+  /// Días de la semana que le sirven (0 = domingo … 6 = sábado). Vacío = cualquiera.
+  weekdays   Int[]    @default([])
+  /// Franja horaria que le sirve, en minutos desde la medianoche de la clínica. Null = cualquiera.
+  timeFromMinute Int?
+  timeToMinute   Int?
+
+  /// Nota corta del personal ("prefiere por la tarde"). Lo único libre: no se le manda al modelo.
+  note String?
+
+  status    WaitlistStatus @default(activa)
+  /// `asistente` (por WhatsApp) o `panel` (la cargó una persona).
+  source    String
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  closedAt  DateTime?
+  fulfilledAppointmentId String?
+
+  offers WaitlistOffer[]
+
+  @@index([clinicId, status, createdAt])
+  @@index([patientId])
+}
+
+/// Un aviso de "se liberó un lugar" mandado a alguien de la lista. Se avisa a varios a la vez: gana quien confirme primero, y a quien
+/// llegue tarde el asistente le dice que ya se ocupó (cuando él escribe, sin otra plantilla).
+model WaitlistOffer {
+  id        String @id @default(cuid())
+  clinicId  String
+  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  entryId   String
+  entry     WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  patientId String
+
+  /// El lugar ofrecido.
+  professionalId String
+  slotStart      DateTime
+  slotEnd        DateTime
+
+  outcome  WaitlistOfferOutcome @default(pendiente)
+  sentAt   DateTime @default(now())
+  closedAt DateTime?
+
+  /// A una misma persona no se le ofrece dos veces el mismo lugar.
+  @@unique([entryId, professionalId, slotStart])
+  @@index([clinicId, slotStart, professionalId])
+  @@index([patientId, outcome])
 }

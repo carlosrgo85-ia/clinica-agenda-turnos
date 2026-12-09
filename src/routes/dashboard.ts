@@ -142,6 +142,8 @@ import { isValidEventColorId } from "../services/block-attribution";
 import { authenticate } from "../middleware/authenticate";
 import { requirePermission } from "../middleware/authorize";
 
+import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, type WaitlistFailure } from "../services/waitlist";
+
 export const dashboardRouter = Router();
 
 /**
@@ -2723,6 +2725,78 @@ dashboardRouter.delete(
 );
 
 // --- Pacientes ---
+
+// --- Lista de espera ---
+
+function estadoDeEspera(reason: WaitlistFailure): number {
+  if (reason === "no_encontrado" || reason === "paciente_no_encontrado") return 404;
+  return 400;
+}
+
+/**
+ * La lista de espera: quién espera un lugar, para qué servicio y cuándo. Por default solo las activas (es una cola de trabajo).
+ * `?status=todas|activa|cumplida|cancelada|vencida`, `?service=`, `?professionalId=`, `?q=` (nombre o teléfono).
+ */
+dashboardRouter.get(
+  "/clinics/:clinicId/waitlist",
+  requirePermission(PERMISSIONS.ESPERA_VER),
+  async (req, res) => {
+    const q = req.query;
+    const estados = ["activa", "cumplida", "cancelada", "vencida", "todas"] as const;
+    const status = typeof q.status === "string" && (estados as readonly string[]).includes(q.status) ? (q.status as (typeof estados)[number]) : undefined;
+    const filas = await listWaitlist({
+      clinicId: req.params.clinicId,
+      status,
+      service: typeof q.service === "string" ? q.service : undefined,
+      professionalId: typeof q.professionalId === "string" ? q.professionalId : undefined,
+      q: typeof q.q === "string" ? q.q : undefined,
+    });
+    const clinica = await prisma.clinic.findUnique({
+      where: { id: req.params.clinicId },
+      select: { waitlistOffersEnabled: true },
+    });
+    res.json({ esperas: filas, avisosAutomaticos: clinica?.waitlistOffersEnabled ?? false });
+  }
+);
+
+dashboardRouter.post(
+  "/clinics/:clinicId/waitlist",
+  requirePermission(PERMISSIONS.ESPERA_GESTIONAR),
+  async (req, res) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof b.patientId !== "string") return res.status(400).json({ error: "Falta elegir el paciente." });
+    const clinica = await prisma.clinic.findUnique({ where: { id: req.params.clinicId }, select: { id: true, timezone: true } });
+    if (!clinica) return res.status(404).json({ error: "Clínica no encontrada." });
+    const result = await addWaitlistEntry({
+      clinic: clinica,
+      patientId: b.patientId,
+      source: "panel",
+      userId: req.user!.id,
+      input: {
+        serviceName: b.serviceName,
+        professionalId: b.professionalId,
+        validFrom: b.validFrom,
+        validUntil: b.validUntil,
+        weekdays: b.weekdays,
+        timeFrom: b.timeFrom,
+        timeTo: b.timeTo,
+        note: b.note,
+      },
+    });
+    if (!result.ok) return res.status(estadoDeEspera(result.reason)).json({ error: result.message, motivo: result.reason });
+    res.status(result.value.actualizada ? 200 : 201).json(result.value.entry);
+  }
+);
+
+dashboardRouter.delete(
+  "/clinics/:clinicId/waitlist/:entryId",
+  requirePermission(PERMISSIONS.ESPERA_GESTIONAR),
+  async (req, res) => {
+    const result = await cancelWaitlistEntry({ clinicId: req.params.clinicId, entryId: req.params.entryId });
+    if (!result.ok) return res.status(estadoDeEspera(result.reason)).json({ error: result.message, motivo: result.reason });
+    res.json({ ok: true });
+  }
+);
 
 function estadoDePaciente(reason: PatientFailure): number {
   if (reason === "no_encontrado") return 404;

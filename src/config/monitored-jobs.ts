@@ -34,6 +34,7 @@ export const MONITORED_JOBS: MonitoredJob[] = [
   { name: "daily-reminders", label: "Recordatorios de 24 horas", schedule: "cada hora", maxGapMs: HOUR },
   { name: "package-reminders", label: "Recordatorio de citas por paquete sin marcar", schedule: "cada hora (1 mail por día)", maxGapMs: HOUR },
   { name: "sandbox-cleanup", label: "Limpieza de conversaciones del chat de pruebas", schedule: "cada hora", maxGapMs: HOUR },
+  { name: "waitlist-expiry", label: "Cierre de lo vencido en la lista de espera", schedule: "cada hora", maxGapMs: HOUR },
   { name: "campaign-followup", label: "Seguimiento de contactos de campañas", schedule: "cada hora (solo clínicas que lo prendieron)", maxGapMs: HOUR },
   { name: "next-visit-outreach", label: "Contacto por próxima cita sugerida", schedule: "cada hora (solo clínicas que lo prendieron)", maxGapMs: HOUR },
   { name: "system-events-cleanup", label: "Limpieza de eventos del sistema", schedule: "04:00", maxGapMs: 24 * HOUR },

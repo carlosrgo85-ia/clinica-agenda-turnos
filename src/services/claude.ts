@@ -124,6 +124,12 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
   candidate.campana_mencionada =
     typeof candidate.campana_mencionada === "string" && candidate.campana_mencionada.trim() ? candidate.campana_mencionada.trim() : null;
 
+  // La lista de espera es opcional: que falte significa que no pasó nada con ella. Solo valores conocidos; el resto se descarta.
+  candidate.lista_espera = candidate.lista_espera === "anotar" || candidate.lista_espera === "quitar" ? candidate.lista_espera : null;
+  candidate.espera_hasta =
+    typeof candidate.espera_hasta === "string" && /^\d{4}-\d{2}-\d{2}$/.test(candidate.espera_hasta.trim()) ? candidate.espera_hasta.trim() : null;
+  candidate.espera_franja = candidate.espera_franja === "manana" || candidate.espera_franja === "tarde" ? candidate.espera_franja : null;
+
   // Tampoco `profesional_solicitado`: que falte significa "no pidió ninguno".
   if (typeof candidate.profesional_solicitado !== "string" || !candidate.profesional_solicitado.trim()) {
     candidate.profesional_solicitado = null;
@@ -172,6 +178,12 @@ interface InterpretParams {
    * `turnosPaciente`.
    */
   canceladasSinMotivo: string;
+  /**
+   * La lista de espera de las personas de este WhatsApp y los lugares que se les avisó que se liberaron
+   * (`prompts/waitlist-context.ts`), o `SIN_LISTA_DE_ESPERA`. **Obligatorio** por lo mismo que `turnosPaciente`: opcional, nadie lo
+   * pasaba y el asistente no sabía a qué contestaba quien respondía «sí» a un aviso de lugar liberado.
+   */
+  listaDeEspera: string;
   /**
    * La campaña o promoción por la que llegó esta persona (`prompts/campaign-context.ts`), o `SIN_CAMPANA`.
    * **Obligatorio** por lo mismo que `turnosPaciente`: opcional, nadie lo pasaba y el asistente atendía
@@ -269,6 +281,9 @@ ${params.historialPersonas}
 
 Citas canceladas recientemente por este WhatsApp (sin motivo registrado):
 ${params.canceladasSinMotivo}
+
+Lista de espera de las personas de este WhatsApp y lugares que se les avisó que se liberaron:
+${params.listaDeEspera}
 
 Campaña o promoción por la que llegó esta persona:
 ${params.campana}

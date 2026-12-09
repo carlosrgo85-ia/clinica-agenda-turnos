@@ -100,7 +100,7 @@ describe("el trato de usted", () => {
     } as unknown as Parameters<typeof interpretWithClient>[0];
     await interpretWithClient(cliente, {
       clinic: c, patientMessage: "Quiero una cita", conversationHistory: "(sin historial)", turnosPaciente: "sin citas", historialPersonas: "ninguna",
-      canceladasSinMotivo: "ninguna", campana: "Ninguna", promociones: "Ninguna", esPrimeraVez: true, workingHours: [], seguros: [],
+      canceladasSinMotivo: "ninguna", listaDeEspera: "Ninguna", campana: "Ninguna", promociones: "Ninguna", esPrimeraVez: true, workingHours: [], seguros: [],
       trace: { turnId: "t1", kind: "interpretacion", attempt: 1, patientId: null },
     });
     expect(enviado!.messages[0].content).toContain('Forma de tratamiento: USTED.');
@@ -276,5 +276,19 @@ describe("que no suene a robot: sin repetir frases ni despedidas", () => {
 
   it("el recordatorio de cada turno lo repite en una línea", () => {
     expect(recordatorioDeTratamiento("MX")).toContain("no repita frases ni cierres de sus mensajes anteriores");
+  });
+});
+
+describe("la lista de espera en el prompt", () => {
+  it("el system prompt trae la regla de lista de espera y los campos nuevos del JSON", async () => {
+    const { buildSystemPrompt } = await import("../src/prompts/system-prompt");
+    const clinic = { name: "Clínica", country: "MX", serviceNoun: "servicio" } as never;
+    const prompt = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: [] } as never);
+    expect(prompt).toContain("Lista de espera:");
+    expect(prompt).toContain('"lista_espera"');
+    expect(prompt).toContain('"espera_hasta"');
+    expect(prompt).toContain('"espera_franja"');
+    // Quien llega tarde: se le explica que ya se ocupó, sin prometer nada más.
+    expect(prompt).toContain("YA SE OCUPÓ");
   });
 });

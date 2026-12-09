@@ -27,6 +27,7 @@ import {
   FlaskConical,
   Coins,
   Plus,
+  Hourglass,
   CircleHelp,
   type LucideIcon,
 } from "lucide-react";
@@ -98,6 +99,7 @@ export const NAV_ITEMS: NavItem[] = [
   { title: "Agenda", href: "/calendar", icon: CalendarDays, permission: "turnos.ver", group: "dia", description: "Las citas del día o de la semana, por profesional.", keywords: ["calendario", "turnos", "agendar", "crear cita", "mover cita", "bloquear horario"] },
   { title: "Citas", href: "/appointments", icon: CalendarSearch, permission: "turnos.ver", group: "dia", description: "Buscar y revisar citas.", keywords: ["turnos", "buscar cita", "cancelar", "listado", "historial de citas"] },
   { title: "Pacientes", href: "/patients", icon: UserRound, permission: "pacientes.ver", group: "dia", description: "Fichas, observaciones e historial.", keywords: ["clientes", "ficha", "historial", "observaciones", "teléfono", "próxima cita"] },
+  { title: "Lista de espera", href: "/waitlist", icon: Hourglass, permission: "espera.ver", group: "dia", description: "Quién espera un lugar antes y para qué servicio.", keywords: ["espera", "turno antes", "cancelaciones", "avisar si se libera", "sobreturno", "lugar libre"] },
   { title: "Por atender", href: "/escalations", icon: LifeBuoy, permission: "derivaciones.ver", group: "dia", description: "Casos que el asistente pasó a una persona.", keywords: ["derivaciones", "urgencias", "pendientes", "escalamientos", "quejas"] },
   { title: "Conversaciones", href: "/conversations", icon: MessageSquare, permission: "conversaciones.ver", group: "dia", description: "Lo que se habló con cada paciente por WhatsApp.", keywords: ["whatsapp", "chats", "mensajes", "asistente"] },
 

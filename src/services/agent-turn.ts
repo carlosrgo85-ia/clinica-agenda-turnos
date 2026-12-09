@@ -43,6 +43,14 @@ import { findSlotsForPatient, type AvailableSlotsResult } from "./availability-s
 import { matchRequestedProfessional } from "./professional-match";
 import { avisarPorWhatsApp } from "../jobs/config-alerts";
 import { describeProfessionalLabel } from "../prompts/professional-label";
+import {
+  addWaitlistEntry,
+  cancelWaitlistForPatients,
+  loadWaitlistContext,
+  onSlotFreed,
+  settleWaitlistAfterBooking,
+  type WaitlistDeps,
+} from "./waitlist";
 import { createAppointmentFromRequest, describeBookingFailure } from "./booking";
 import {
   campaignExtraProfessionalIds,
@@ -111,6 +119,8 @@ export interface AgentTurnDeps {
    * registran eventos de monitoreo del catálogo. La reserva se aísla aparte, con `skipExternalEffects`.
    */
   sandbox?: SandboxCollector;
+  /** Cómo se le avisa a la lista de espera cuando este turno libera un lugar. Inyectable para probarlo sin salir a la red. */
+  waitlist?: WaitlistDeps;
 }
 
 /** Lo que el turno le cuenta al chat de pruebas en lugar de hacerlo de verdad. */
@@ -335,6 +345,8 @@ export async function runAgentTurn(
     }),
     clinic.timezone
   );
+  // La lista de espera de las personas de este número y los lugares que se les avisó (para contestar «sí, lo tomo» o «ya se ocupó»).
+  const listaDeEspera = await loadWaitlistContext({ clinic, patients: personasDelNumero });
   const historialPersonas = describePatientHistories(
     await loadPatientHistories({
       clinicId: clinic.id,
@@ -431,6 +443,7 @@ export async function runAgentTurn(
       turnosPaciente,
       historialPersonas,
       canceladasSinMotivo,
+      listaDeEspera,
       campana,
       promociones,
       trace: { turnId, kind: "interpretacion", attempt, patientId: patient.id },
@@ -657,6 +670,7 @@ export async function runAgentTurn(
         turnosPaciente,
         historialPersonas,
         canceladasSinMotivo,
+        listaDeEspera,
         campana,
         promociones,
         trace: { turnId, kind: "reinterpretacion", attempt: 1, patientId: patient.id },
@@ -723,6 +737,12 @@ export async function runAgentTurn(
   let mensajeDeUbicacion: string | null = agentResponse.pidio_ubicacion
     ? buildLocationMessage(clinic)
     : null;
+
+  /**
+   * Los lugares que este turno dejó libres (se canceló una cita, o se movió a otro horario o profesional): al terminar se le avisa a
+   * quien los espera en la lista de espera (`services/waitlist.ts`). Se avisa DESPUÉS de contestarle al paciente.
+   */
+  const lugaresLiberados: Array<{ patientId: string; professionalId: string; start: Date; end: Date }> = [];
 
   if (agentResponse.confirmacion_explicita && intentDeReserva) {
     // Reprogramar: se vuelve a buscar la cita con el id FINAL del modelo (el de
@@ -829,6 +849,27 @@ export async function runAgentTurn(
           });
 
     if (booking.ok) {
+      // La cita que se movió dejó su lugar libre; y quien agendó cierra su espera y los avisos de ese lugar a otras personas.
+      if (turnoAMover) {
+        lugaresLiberados.push({
+          patientId: turnoAMover.patientId,
+          professionalId: turnoAMover.professionalId,
+          start: turnoAMover.startTime,
+          end: turnoAMover.endTime,
+        });
+      }
+      await settleWaitlistAfterBooking({
+        clinicId: clinic.id,
+        timezone: clinic.timezone,
+        appointment: {
+          id: booking.appointment.id,
+          patientId: booking.appointment.patientId,
+          professionalId: booking.appointment.professionalId,
+          startTime: booking.appointment.startTime,
+          endTime: booking.appointment.endTime,
+          service: booking.appointment.service,
+        },
+      });
       // Vino por una campaña y agendó: el contacto pasa a "convertido" (y deja el seguimiento).
       if (campaignCtx) {
         await markLeadConverted(campaignCtx.lead, booking.appointment.id).catch((error) =>
@@ -967,6 +1008,7 @@ export async function runAgentTurn(
           turnosPaciente,
           historialPersonas,
           canceladasSinMotivo,
+          listaDeEspera,
           campana,
           promociones,
           trace: { turnId, kind: "explicacion_fallo", attempt: 1, patientId: patient.id },
@@ -1064,6 +1106,12 @@ export async function runAgentTurn(
         }
       }
       await updatePatientStage(appointment.patientId, "cancelado", { origin: "whatsapp", motivo: "cancelacion" });
+      lugaresLiberados.push({
+        patientId: appointment.patientId,
+        professionalId: appointment.professionalId,
+        start: appointment.startTime,
+        end: appointment.endTime,
+      });
       // Al profesional se le avisa de la baja (si lo pidió: canal y tipo de aviso). En el chat de pruebas no sale nada.
       if (!deps.sandbox) {
         try {
@@ -1106,6 +1154,22 @@ export async function runAgentTurn(
     }
   }
 
+  // Lista de espera: el modelo solo marca la intención; el que anota (o quita) es el código, y lo que se le confirma a la persona es
+  // una frase fija con lo que de verdad quedó guardado.
+  const accionDeEspera = agentResponse.lista_espera ?? primera.lista_espera ?? null;
+  const mensajeDeEspera = accionDeEspera
+    ? await aplicarListaDeEspera({
+        accion: accionDeEspera,
+        clinic,
+        persona: pacienteDelTurno,
+        servicio: agentResponse.servicio ?? primera.servicio,
+        profesionalId:
+          matchRequestedProfessional(agentResponse.profesional_solicitado ?? primera.profesional_solicitado, profesionalesActivos) ?? null,
+        hasta: agentResponse.espera_hasta ?? primera.espera_hasta ?? null,
+        franja: agentResponse.espera_franja ?? primera.espera_franja ?? null,
+      })
+    : null;
+
   // El historial se guarda antes de enviar: si el envío falla, la auditoría
   // tiene que mostrar igual qué se le contestó al paciente. Se guarda solo la
   // respuesta final — es la transcripción de WhatsApp, no un log del agente,
@@ -1123,7 +1187,7 @@ export async function runAgentTurn(
   const avisoDePrivacidad = await reclamarAvisoDePrivacidad({ clinic, patient, from, deps });
   // La dirección también va en la misma respuesta (2026-11-26: salía como un segundo mensaje y molestaba igual): detrás de la
   // confirmación, que es lo que el paciente espera leer, y antes del aviso de privacidad.
-  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeUbicacion, avisoDePrivacidad]
+  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
     .filter((parte): parte is string => Boolean(parte))
     .join("\n\n");
 
@@ -1134,14 +1198,34 @@ export async function runAgentTurn(
     content: textoAlPaciente,
   });
 
+  /** Avisa a la lista de espera de los lugares que este turno liberó. Nunca lanza. Con el chat de pruebas no sale nada. */
+  const avisarLugaresLiberados = async () => {
+    if (deps.sandbox) return;
+    for (const lugar of lugaresLiberados) {
+      await onSlotFreed(
+        {
+          clinicId: clinic.id,
+          professionalId: lugar.professionalId,
+          start: lugar.start,
+          end: lugar.end,
+          excludePatientIds: [lugar.patientId],
+        },
+        deps.waitlist
+      );
+    }
+  };
+
   try {
     await deps.send(clinicWhatsAppCreds(clinic), from, textoAlPaciente);
   } catch (error) {
     // No salió: las marcas se liberan para que la próxima respuesta lleve lo que faltó.
     if (presentacion) await prisma.patient.updateMany({ where: { id: patient.id }, data: { assistantIntroSentAt: null } }).catch(() => undefined);
     if (avisoDePrivacidad) await prisma.patient.updateMany({ where: { id: patient.id }, data: { privacyNoticeSentAt: null } }).catch(() => undefined);
+    // El lugar se liberó de todos modos: la lista de espera se avisa igual.
+    await avisarLugaresLiberados();
     throw error;
   }
+  await avisarLugaresLiberados();
   for (const [enviado, action] of [
     [presentacion, "patient.assistant_intro_sent"],
     [avisoDePrivacidad, "patient.privacy_notice_sent"],
@@ -1566,3 +1650,67 @@ const MOTIVO_LABEL: Record<string, string> = {
   consulta_clinica: "Consulta que necesita criterio profesional",
   otro: "Otro / no clasificado",
 };
+
+
+/** Qué parte del día es cada franja que puede decir la persona. */
+const FRANJAS: Record<"manana" | "tarde", { desde: string; hasta: string }> = {
+  manana: { desde: "00:00", hasta: "12:00" },
+  tarde: { desde: "12:00", hasta: "24:00" },
+};
+
+/**
+ * Anota o quita a una persona de la lista de espera según lo que marcó el modelo, y devuelve la frase fija que se agrega a la respuesta
+ * con lo que de verdad quedó guardado (o por qué no se pudo). Nunca lanza: la respuesta al paciente sale igual.
+ */
+async function aplicarListaDeEspera(params: {
+  accion: "anotar" | "quitar";
+  clinic: ClinicWithCalendarAccount;
+  persona: Patient;
+  servicio: string | null;
+  profesionalId: string | null;
+  hasta: string | null;
+  franja: "manana" | "tarde" | null;
+}): Promise<string | null> {
+  const { clinic, persona } = params;
+  try {
+    if (params.accion === "quitar") {
+      const cerradas = await cancelWaitlistForPatients({ clinicId: clinic.id, patientIds: [persona.id], serviceName: params.servicio });
+      return cerradas > 0
+        ? "Listo, quedó fuera de la lista de espera."
+        : "No encontré una espera activa a su nombre para quitar.";
+    }
+
+    // Como para agendar: se necesita el nombre y el apellido (la ficha se lee de la base: el nombre pudo llegar en este mismo mensaje).
+    const ficha = await prisma.patient.findUnique({ where: { id: persona.id }, select: { name: true, firstName: true, lastName: true } });
+    const partes = ficha ? patientNameParts(ficha) : { firstName: "", lastName: "" };
+    if (!partes.firstName.trim() || !partes.lastName.trim()) {
+      return "Todavía no lo anoté en la lista de espera: necesito su nombre y apellido. ¿Me los comparte?";
+    }
+    if (!params.servicio) return "Todavía no lo anoté en la lista de espera: ¿para qué servicio le gustaría esperar un lugar?";
+
+    const resultado = await addWaitlistEntry({
+      clinic,
+      patientId: persona.id,
+      source: "asistente",
+      input: {
+        serviceName: params.servicio,
+        professionalId: params.profesionalId,
+        validUntil: params.hasta,
+        timeFrom: params.franja ? FRANJAS[params.franja].desde : null,
+        timeTo: params.franja ? FRANJAS[params.franja].hasta : null,
+      },
+    });
+    if (!resultado.ok) {
+      return `No pude anotarlo en la lista de espera: ${resultado.message}`;
+    }
+    const { entry } = resultado.value;
+    const hasta = entry.validUntil.toISOString().slice(0, 10).split("-").reverse().join("/");
+    const aviso = clinic.waitlistOffersEnabled
+      ? "Si se libera un lugar, le avisamos por este WhatsApp; se asigna a quien confirme primero."
+      : "Si se libera un lugar, nuestro equipo se lo avisará.";
+    return `Quedó registrada la lista de espera de ${partes.firstName} para ${entry.serviceName}, hasta el ${hasta}. ${aviso}`;
+  } catch (error) {
+    console.error(`No se pudo aplicar la lista de espera (clínica ${clinic.id}):`, error);
+    return null;
+  }
+}

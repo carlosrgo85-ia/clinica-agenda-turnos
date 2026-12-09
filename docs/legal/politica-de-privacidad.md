@@ -21,7 +21,7 @@ Si usted es paciente y quiere ejercer sus derechos sobre sus datos de salud o de
 ## 2. Qué datos tratamos
 
 **De pacientes y clientes de la Clínica**
-- Nombre y apellido, y número de WhatsApp. **Correo electrónico, si usted lo da** (el asistente se lo puede pedir al agendar, es opcional, y le repite lo que anotó para que lo confirme o lo corrija; usted puede pedir que lo corrijan o lo borren cuando quiera). Si la Clínica lo carga: fecha de su última visita y de su próxima cita sugerida, y **su usuario de Instagram o su perfil de Facebook** (solo como referencia para identificarle; hoy no se responde por esos canales).
+- Nombre y apellido, y número de WhatsApp. **Correo electrónico, si usted lo da** (el asistente se lo puede pedir al agendar, es opcional, y le repite lo que anotó para que lo confirme o lo corrija; usted puede pedir que lo corrijan o lo borren cuando quiera). **Si usted pide que lo anoten en una lista de espera** (o la Clínica lo anota a pedido suyo): el servicio y los días y horarios que le sirven. Si la Clínica lo carga: fecha de su última visita y de su próxima cita sugerida, y **su usuario de Instagram o su perfil de Facebook** (solo como referencia para identificarle; hoy no se responde por esos canales).
 - **El contenido de los mensajes** que usted intercambia con el asistente, y los datos que usted comparta en ellos (por ejemplo, el motivo de una consulta o una molestia). **Pueden ser datos de salud**, que muchas leyes consideran sensibles. Le pedimos no compartir por WhatsApp más información de salud que la necesaria para agendar su cita.
 - **Notas de voz.** Si usted envía una nota de voz y la Clínica tiene activa esta función, el audio se **convierte en texto** y el texto se trata como cualquier otro mensaje (ver sección 4). **El audio no se guarda**: se descarta en cuanto se transcribe. Si la Clínica no tiene la función, la nota de voz no se descarga y se le pide que escriba. Una nota de voz puede contener datos de salud: le pedimos no compartir más de lo necesario.
 - Sus citas: fecha, hora, servicio, profesional, espacio, estado, y el motivo de una cancelación si usted lo da.
@@ -43,7 +43,7 @@ Si usted es paciente y quiere ejercer sus derechos sobre sus datos de salud o de
 
 ## 3. Para qué los usamos
 
-- **Prestar el servicio a la Clínica**: entender sus mensajes, ofrecerle horarios, agendar, cambiar o cancelar su cita, recordársela (por WhatsApp y, si usted dio su correo, también por correo), y avisar a una persona de la Clínica cuando algo necesita atención humana.
+- **Prestar el servicio a la Clínica**: entender sus mensajes, ofrecerle horarios, agendar, cambiar o cancelar su cita, recordársela (por WhatsApp y, si usted dio su correo, también por correo), avisarle por WhatsApp si se libera un lugar cuando usted pidió que le avisaran, y avisar a una persona de la Clínica cuando algo necesita atención humana.
 - **Operar y mantener la Plataforma**: seguridad, prevención de abusos, auditoría, solución de errores y mejora del servicio.
 - **Facturación y relación comercial** con la Clínica.
 - **Cumplir obligaciones legales.**

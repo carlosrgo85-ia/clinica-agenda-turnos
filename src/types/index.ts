@@ -94,6 +94,15 @@ export interface ClaudeAgentResponse {
    * pone el motivo a una cancelación que ya ocurrió.
    */
   turno_cancelado: string | null;
+  /**
+   * Lista de espera: "anotar" cuando la persona pide (o acepta) que se la anote para un lugar que se libere antes, "quitar" cuando pide
+   * que la saquen. Opcional: que falte significa que no pasó nada con la lista. El código valida y es quien la anota.
+   */
+  lista_espera?: "anotar" | "quitar" | null;
+  /** Hasta cuándo le sirve un lugar ("YYYY-MM-DD"), si lo dijo. */
+  espera_hasta?: string | null;
+  /** Qué parte del día le sirve, si la dijo. */
+  espera_franja?: "manana" | "tarde" | null;
   respuesta_al_paciente: string;
 }
 

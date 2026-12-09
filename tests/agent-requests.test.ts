@@ -100,6 +100,7 @@ async function llamar(c: Awaited<ReturnType<typeof clinica>>, cliente: Parameter
     turnosPaciente: "sin citas",
     historialPersonas: "ninguna de estas personas tiene atenciones",
     canceladasSinMotivo: "ninguna",
+    listaDeEspera: "Ninguna",
     esPrimeraVez: false,
     trace: { turnId: over?.turnId ?? "turno-1", kind: over?.kind ?? "interpretacion", attempt: over?.attempt ?? 1, patientId: null },
   });

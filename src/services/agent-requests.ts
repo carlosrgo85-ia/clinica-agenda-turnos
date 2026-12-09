@@ -58,6 +58,7 @@ export function decisionOf(r: ClaudeAgentResponse): Prisma.InputJsonValue {
     escalar_a_humano: r.escalar_a_humano,
     motivo_escalar: r.motivo_escalar,
     motivo_es_queja: r.motivo_es_queja ?? false,
+    lista_espera: r.lista_espera ?? null,
     dio_motivo_de_cancelacion: Boolean(r.motivo_cancelacion),
   };
 }

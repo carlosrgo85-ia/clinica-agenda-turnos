@@ -144,6 +144,19 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     ejemplos: ["María", "Clínica Demo", "control"],
   },
   {
+    name: "lugar_disponible",
+    categoria: "UTILITY",
+    descripcion: "Aviso a quien está en la lista de espera de que se liberó un lugar (apagado por defecto en cada clínica)",
+    // services/waitlist.ts → onSlotFreed() → [nombre del paciente, servicio, fecha dd/mm/aaaa, hora HH:MM, nombre de la clínica]
+    // Se le escribe a quien pidió que le avisaran, así que es una respuesta a un pedido suyo (Utilidad). Meta igual puede
+    // reclasificarla como MARKETING (pasó con `aviso_configuracion`): si pasa, actualizar `categoria` acá para que Costos
+    // registre la tarifa correcta y pedir la revisión de categoría en el WhatsApp Manager. Sin ofertas ni cortesías de más.
+    body:
+      "Hola {{1}}, te escribimos porque pediste que te avisáramos si se liberaba un lugar. Hay uno disponible para {{2}} " +
+      "el {{3}} a las {{4}} en {{5}}. Si te sirve, responde este mensaje y te lo reservamos: se asigna a quien confirme primero.",
+    ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Clínica Demo"],
+  },
+  {
     name: "seguimiento_campana",
     categoria: "MARKETING",
     descripcion: "Seguimiento a quien llegó por una campaña, preguntó y no agendó (apagado por defecto en cada clínica)",

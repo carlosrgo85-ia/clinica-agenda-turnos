@@ -13,6 +13,7 @@ import { schedulePackageReminders } from "./jobs/package-reminders";
 import { scheduleNextVisitOutreach } from "./jobs/next-visit-outreach";
 import { scheduleCampaignFollowUp } from "./jobs/campaign-followup";
 import { scheduleSandboxCleanup } from "./jobs/sandbox-cleanup";
+import { scheduleWaitlistExpiry } from "./jobs/waitlist-expiry";
 
 /**
  * Proceso de tareas programadas. Corre APARTE del servidor web
@@ -56,6 +57,7 @@ scheduleGoogleOAuthHealth(); // verifica contra Google que la app de OAuth de la
 scheduleSystemEventsCleanup(); // borra los eventos de monitoreo que pasaron la retención
 schedulePackageReminders(); // mail a la asistente: citas por paquete sin marcar como atendidas
 scheduleSandboxCleanup(); // borra las conversaciones del chat de pruebas que quedaron sin actividad
+scheduleWaitlistExpiry(); // cierra las esperas y los avisos de la lista de espera que ya vencieron
 scheduleCampaignFollowUp(); // seguimiento de quienes llegaron por una campaña y no agendaron (apagado por defecto, con tope)
 scheduleNextVisitOutreach(); // WhatsApp a pacientes cuya próxima cita sugerida se acerca (apagado por defecto)
 

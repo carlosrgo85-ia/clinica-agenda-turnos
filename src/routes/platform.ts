@@ -430,6 +430,10 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   }
   // El contacto por próxima cita sugerida: lo prende el super-admin porque va por
   // una plantilla que Meta tiene que aprobar en el WABA de la clínica.
+  if (b.waitlistOffersEnabled !== undefined && typeof b.waitlistOffersEnabled !== "boolean") {
+    res.status(400).json({ error: "`waitlistOffersEnabled` tiene que ser booleano." });
+    return;
+  }
   if (b.nextVisitOutreachEnabled !== undefined && typeof b.nextVisitOutreachEnabled !== "boolean") {
     res.status(400).json({ error: "`nextVisitOutreachEnabled` tiene que ser booleano." });
     return;
@@ -492,6 +496,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.minLeadMinutes !== undefined) data.minLeadMinutes = b.minLeadMinutes;
   if (b.serviceNoun !== undefined) data.serviceNoun = (b.serviceNoun as string).trim();
   if (b.nextVisitOutreachEnabled !== undefined) data.nextVisitOutreachEnabled = b.nextVisitOutreachEnabled;
+  if (b.waitlistOffersEnabled !== undefined) data.waitlistOffersEnabled = b.waitlistOffersEnabled;
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;
   if (b.assistantDisclosedInProfile !== undefined) data.assistantDisclosedInProfile = b.assistantDisclosedInProfile;
   if (b.nextVisitOutreachLeadDays !== undefined) data.nextVisitOutreachLeadDays = b.nextVisitOutreachLeadDays;

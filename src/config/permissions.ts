@@ -98,6 +98,10 @@ export const PERMISSIONS = {
   PAQUETES_VER: "paquetes.ver",
   PAQUETES_GESTIONAR: "paquetes.gestionar",
 
+  // Lista de espera: quién espera un lugar antes, y anotar o quitar a alguien. La lista tiene nombres y teléfonos de pacientes.
+  ESPERA_VER: "espera.ver",
+  ESPERA_GESTIONAR: "espera.gestionar",
+
   CONFIGURACION_VER: "configuracion.ver",
   CONFIGURACION_EDITAR: "configuracion.editar",
 
@@ -215,6 +219,9 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     description: "Cargar y editar paquetes, y marcar citas como atendidas (descuenta la sesión)",
     group: "Paquetes",
   },
+
+  { id: PERMISSIONS.ESPERA_VER, description: "Ver la lista de espera: quién espera un lugar, para qué servicio y cuándo", group: "Lista de espera" },
+  { id: PERMISSIONS.ESPERA_GESTIONAR, description: "Anotar a una persona en la lista de espera y quitarla", group: "Lista de espera" },
 
   { id: PERMISSIONS.CONFIGURACION_VER, description: "Ver estado de configuración de la clínica", group: "Configuración" },
   { id: PERMISSIONS.CONFIGURACION_EDITAR, description: "Editar configuración (país, etc.)", group: "Configuración" },

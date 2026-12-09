@@ -30,6 +30,7 @@ import { MonitoringPage } from "./pages/MonitoringPage";
 import { CostsPage } from "./pages/CostsPage";
 import { NewClinicPage } from "./pages/NewClinicPage";
 import { PackagesPage } from "./pages/PackagesPage";
+import { WaitlistPage } from "./pages/WaitlistPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { CampaignsPage } from "./pages/CampaignsPage";
 import { TestChatPage } from "./pages/TestChatPage";
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/roles" element={<RolesPage />} />
               <Route path="/insurers" element={<InsurersPage />} />
               <Route path="/packages" element={<PackagesPage />} />
+              <Route path="/waitlist" element={<WaitlistPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/campaigns" element={<CampaignsPage />} />
               <Route path="/test-chat" element={<TestChatPage />} />

@@ -42,6 +42,7 @@ interface ClinicDetail {
   minLeadMinutes: number;
   serviceNoun?: string;
   nextVisitOutreachEnabled: boolean;
+  waitlistOffersEnabled: boolean;
   campaignFollowUpEnabled: boolean;
   assistantDisclosedInProfile: boolean;
   nextVisitOutreachLeadDays: number;
@@ -187,6 +188,7 @@ export function ClinicDetailPage() {
     minLeadMinutes: "60",
     serviceNoun: "servicio",
     nextVisitOutreachEnabled: false,
+    waitlistOffersEnabled: false,
     campaignFollowUpEnabled: false,
     assistantDisclosedInProfile: false,
     nextVisitOutreachLeadDays: "14",
@@ -244,6 +246,7 @@ export function ClinicDetailPage() {
         minLeadMinutes: String(clinicData.minLeadMinutes ?? 0),
         serviceNoun: clinicData.serviceNoun ?? "servicio",
         nextVisitOutreachEnabled: clinicData.nextVisitOutreachEnabled ?? false,
+        waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? false,
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
         assistantDisclosedInProfile: clinicData.assistantDisclosedInProfile ?? false,
         nextVisitOutreachLeadDays: String(clinicData.nextVisitOutreachLeadDays ?? 14),
@@ -326,6 +329,7 @@ export function ClinicDetailPage() {
         minLeadMinutes: Number(form.minLeadMinutes),
         serviceNoun: palabra,
         nextVisitOutreachEnabled: form.nextVisitOutreachEnabled,
+        waitlistOffersEnabled: form.waitlistOffersEnabled,
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
         assistantDisclosedInProfile: form.assistantDisclosedInProfile,
         nextVisitOutreachLeadDays: dias,
@@ -859,6 +863,23 @@ export function ClinicDetailPage() {
             Por defecto 60 (una hora). Cada clínica puede tener el suyo: 120 = 2 horas, 1440 = 1 día, 0 =
             sin mínimo (se puede reservar para dentro de un minuto). El asistente no ofrece ni agenda
             horarios más cercanos; desde la Agenda una asistente sí puede saltárselo confirmando.
+          </p>
+        </div>
+
+        <div className="field" style={{ marginTop: 12 }}>
+          <div className="checkbox-field">
+            <Checkbox
+              id="detail-waitlist"
+              disabled={!canEdit}
+              checked={form.waitlistOffersEnabled}
+              onCheckedChange={(v) => setForm((f) => ({ ...f, waitlistOffersEnabled: v === true }))}
+            />
+            <Label htmlFor="detail-waitlist">Avisar a la lista de espera cuando se libera un lugar</Label>
+          </div>
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 8px" }}>
+            Apagado por defecto. Va por la plantilla <code>lugar_disponible</code>, que Meta tiene que aprobar en el WABA de esta clínica
+            (y puede reclasificarla como Marketing): revisa su estado en "Plantillas de WhatsApp" antes de prenderlo. Con esto apagado la lista
+            de espera igual funciona (anotar, ver y quitar); solo no se manda ningún aviso. Se avisa a varios a la vez y gana quien confirme primero.
           </p>
         </div>
 
