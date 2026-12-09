@@ -1,7 +1,8 @@
 import type { Patient, Prisma } from "@prisma/client";
 import { prisma } from "../db/client";
 import { MAX_AUTHORIZED_PHONES, normalizarNombre } from "../repositories/patients.repository";
-import { normalizeWhatsAppNumber } from "./phone";
+import { normalizeWhatsAppNumber, validateWhatsAppNumber } from "./phone";
+import { parseFacebookProfile, parseInstagramHandle } from "./social-handles";
 import { parseEmail } from "./email-address";
 import { listPackages, type PackageView } from "./packages";
 import { dateKeyToUtcMidnight } from "./time";
@@ -112,12 +113,21 @@ export type PatientFailure =
   | "no_encontrado"
   | "datos_invalidos"
   | "telefono_invalido"
+  | "telefono_formato"
+  | "correo_invalido"
+  | "instagram_invalido"
+  | "facebook_invalido"
   | "nombre_duplicado";
 
 export const PATIENT_FAILURE_MESSAGE: Record<PatientFailure, string> = {
   no_encontrado: "No se encontró ese paciente en esta clínica.",
   datos_invalidos: "Hay algún dato inválido: revisa el nombre, las fechas y los largos de los textos.",
-  telefono_invalido: "El teléfono tiene que incluir el código de país (por lo menos 8 dígitos).",
+  telefono_formato: "El WhatsApp tiene que incluir el código de país y tener entre 8 y 15 dígitos.",
+  telefono_invalido:
+    "Ese número no es válido para su país: revisa el código de país y que no falten ni sobren dígitos (en México son 10 dígitos después del 52).",
+  correo_invalido: "El correo no tiene un formato válido (ej. nombre@dominio.com).",
+  instagram_invalido: "El usuario de Instagram no es válido (letras, números, punto y guion bajo; hasta 30 caracteres).",
+  facebook_invalido: "El perfil de Facebook no es válido (el nombre de usuario de 5 a 50 caracteres, o el link del perfil).",
   nombre_duplicado:
     "Ya hay otra persona con ese nombre en ese mismo WhatsApp: el asistente no podría distinguirlas.",
 };
@@ -152,6 +162,9 @@ export interface PatientRow {
   authorizedPhones: string[];
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
   email: string | null;
+  /** Referencias para cuando se responda por esos canales (no se usan todavía). Sin @, solo el usuario o el id. */
+  instagramHandle: string | null;
+  facebookProfile: string | null;
   /** Cuándo se le escribió por esta sugerencia, si ya se hizo. */
   outreachSentAt: string | null;
   /** La próxima cita confirmada, si tiene. */
@@ -186,6 +199,8 @@ function toRow(
     outreachOptOut: p.outreachOptOut,
     authorizedPhones: p.authorizedPhones,
     email: p.email,
+    instagramHandle: p.instagramHandle,
+    facebookProfile: p.facebookProfile,
     outreachSentAt: p.nextVisitOutreachSentAt?.toISOString() ?? null,
     nextAppointmentAt: futuras[0]?.startTime.toISOString() ?? null,
     lastVisitAt: cumplidas[0]?.startTime.toISOString() ?? null,
@@ -331,13 +346,6 @@ export async function getPatientDetail(params: {
 
 // --- Alta y edición ---
 
-/** Dígitos del teléfono, o null si no alcanzan (mismo criterio que la Agenda). */
-function normalizarTelefono(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const digitos = value.replace(/\D/g, "");
-  return digitos.length >= 8 ? digitos : null;
-}
-
 const parteValida = (v: unknown): v is string =>
   typeof v === "string" && v.trim().length > 0 && v.trim().length <= MAX_NAME_PART;
 
@@ -346,6 +354,10 @@ export async function createPatient(params: {
   firstName: unknown;
   lastName?: unknown;
   phone: unknown;
+  /** Opcionales: vacío = no se carga; con valor, tiene que ser válido (si no, se rechaza en vez de guardar basura). */
+  email?: unknown;
+  instagram?: unknown;
+  facebook?: unknown;
 }): Promise<PatientResult<Patient>> {
   if (!parteValida(params.firstName)) return fail("datos_invalidos");
   const last =
@@ -355,8 +367,30 @@ export async function createPatient(params: {
         ? (params.lastName as string)
         : null;
   if (last === null) return fail("datos_invalidos");
-  const phone = normalizarTelefono(params.phone);
-  if (!phone) return fail("telefono_invalido");
+  const revisadoTel = typeof params.phone === "string" ? validateWhatsAppNumber(params.phone) : null;
+  if (!revisadoTel) return fail("telefono_formato");
+  if (!revisadoTel.ok) return fail(revisadoTel.reason === "formato" ? "telefono_formato" : "telefono_invalido");
+  const phone = revisadoTel.digits;
+
+  const vacio = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+  let email: string | null = null;
+  if (!vacio(params.email)) {
+    const e = parseEmail(params.email);
+    if (!e.ok) return fail("correo_invalido");
+    email = e.email;
+  }
+  let instagramHandle: string | null = null;
+  if (!vacio(params.instagram)) {
+    const i = parseInstagramHandle(params.instagram);
+    if (!i.ok) return fail("instagram_invalido");
+    instagramHandle = i.value;
+  }
+  let facebookProfile: string | null = null;
+  if (!vacio(params.facebook)) {
+    const f = parseFacebookProfile(params.facebook);
+    if (!f.ok) return fail("facebook_invalido");
+    facebookProfile = f.value;
+  }
 
   const name = joinFullName(params.firstName, last);
   // La misma persona en el mismo número ya está cargada: no se duplica.
@@ -372,6 +406,9 @@ export async function createPatient(params: {
       name,
       firstName: params.firstName.trim(),
       lastName: last.trim() || null,
+      email,
+      instagramHandle,
+      facebookProfile,
     },
   });
   return { ok: true, value: creado };
@@ -389,6 +426,9 @@ export interface PatientChanges {
   authorizedPhones?: unknown;
   /** Un correo válido, o null / "" para quitarlo. */
   email?: unknown;
+  /** Usuario de Instagram / perfil de Facebook, o null / "" para quitarlo. */
+  instagram?: unknown;
+  facebook?: unknown;
 }
 
 const textoOpcional = (v: unknown, max: number): string | null | undefined => {
@@ -473,8 +513,27 @@ export async function updatePatient(params: {
         data.email = null;
       } else {
         const revisado = parseEmail(changes.email);
-        if (!revisado.ok) return fail("datos_invalidos");
+        if (!revisado.ok) return fail("correo_invalido");
         data.email = revisado.email;
+      }
+    }
+
+    if (changes.instagram !== undefined) {
+      if (changes.instagram === null || changes.instagram === "") {
+        data.instagramHandle = null;
+      } else {
+        const i = parseInstagramHandle(changes.instagram);
+        if (!i.ok) return fail("instagram_invalido");
+        data.instagramHandle = i.value;
+      }
+    }
+    if (changes.facebook !== undefined) {
+      if (changes.facebook === null || changes.facebook === "") {
+        data.facebookProfile = null;
+      } else {
+        const f = parseFacebookProfile(changes.facebook);
+        if (!f.ok) return fail("facebook_invalido");
+        data.facebookProfile = f.value;
       }
     }
 
@@ -507,6 +566,8 @@ export async function updatePatient(params: {
     "suggestedNextVisitNote",
     "outreachOptOut",
     "email",
+    "instagramHandle",
+    "facebookProfile",
   ] as const) {
     if (campo in data && !igual((data as Record<string, unknown>)[campo], (actual as Record<string, unknown>)[campo])) {
       changedFields.push(campo);

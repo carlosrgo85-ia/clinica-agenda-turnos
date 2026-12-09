@@ -56,6 +56,8 @@ export function PatientDetailPage() {
   const [noContactar, setNoContactar] = useState(false);
   const [autorizados, setAutorizados] = useState("");
   const [correo, setCorreo] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [facebook, setFacebook] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
 
@@ -73,6 +75,8 @@ export function PatientDetailPage() {
       setNoContactar(d.paciente.outreachOptOut);
       setAutorizados(d.paciente.authorizedPhones.join(", "));
       setCorreo(d.paciente.email ?? "");
+      setInstagram(d.paciente.instagramHandle ?? "");
+      setFacebook(d.paciente.facebookProfile ?? "");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el paciente");
     }
@@ -104,6 +108,8 @@ export function PatientDetailPage() {
     nota !== (paciente.suggestedNextVisitNote ?? "") ||
     noContactar !== paciente.outreachOptOut ||
     correo.trim() !== (paciente.email ?? "") ||
+    instagram.trim() !== (paciente.instagramHandle ?? "") ||
+    facebook.trim() !== (paciente.facebookProfile ?? "") ||
     autorizados.trim() !== paciente.authorizedPhones.join(", ");
 
   async function guardar(e: FormEvent) {
@@ -122,6 +128,8 @@ export function PatientDetailPage() {
         outreachOptOut: noContactar,
         // Vacío = se borra el correo.
         email: correo.trim() || null,
+        instagram: instagram.trim() || null,
+        facebook: facebook.trim() || null,
         authorizedPhones: autorizados
           .split(/[,;\n]/)
           .map((n) => n.trim())
@@ -174,6 +182,31 @@ export function PatientDetailPage() {
             de este mismo WhatsApp que no tengan el suyo van a este.
           </p>
         </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <div className="field" style={{ flex: "1 1 200px" }}>
+            <Label htmlFor="ficha-instagram">Instagram</Label>
+            <Input
+              id="ficha-instagram"
+              disabled={!puedeEditar}
+              placeholder="usuario (con o sin @)"
+              value={instagram}
+              onChange={(e) => setInstagram(e.target.value)}
+            />
+          </div>
+          <div className="field" style={{ flex: "1 1 200px" }}>
+            <Label htmlFor="ficha-facebook">Facebook</Label>
+            <Input
+              id="ficha-facebook"
+              disabled={!puedeEditar}
+              placeholder="usuario o link del perfil"
+              value={facebook}
+              onChange={(e) => setFacebook(e.target.value)}
+            />
+          </div>
+        </div>
+        <p className="muted" style={{ margin: "0 0 8px" }}>
+          Opcionales y solo de referencia: todavía no se responde por Instagram ni Facebook. Quedan guardadas para cuando se pueda atender esos chats.
+        </p>
         {paciente.nameInferred && (
           <p className="muted" role="note" style={{ margin: "4px 0 12px" }}>
             El nombre y el apellido se separaron automáticamente a partir de "{paciente.name}": con nombres

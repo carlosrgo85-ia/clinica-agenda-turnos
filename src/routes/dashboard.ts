@@ -2765,6 +2765,9 @@ dashboardRouter.post(
       firstName: b.firstName,
       lastName: b.lastName,
       phone: b.phone,
+      email: b.email,
+      instagram: b.instagram,
+      facebook: b.facebook,
     });
     if (!result.ok) {
       return res.status(estadoDePaciente(result.reason)).json({ error: result.message, motivo: result.reason });
@@ -2802,6 +2805,9 @@ dashboardRouter.put(
         suggestedNextVisitNote: b.suggestedNextVisitNote,
         outreachOptOut: b.outreachOptOut,
         authorizedPhones: b.authorizedPhones,
+        email: b.email,
+        instagram: b.instagram,
+        facebook: b.facebook,
       },
     });
     if (!result.ok) {

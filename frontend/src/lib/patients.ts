@@ -18,6 +18,9 @@ export interface PacienteFila {
   authorizedPhones: string[];
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
   email: string | null;
+  /** Referencias para cuando se responda por esos canales (sin @; solo el usuario o el id). */
+  instagramHandle: string | null;
+  facebookProfile: string | null;
   /** Cuándo se le escribió por esta sugerencia. */
   outreachSentAt: string | null;
   nextAppointmentAt: string | null;

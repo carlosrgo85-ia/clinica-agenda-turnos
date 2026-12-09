@@ -234,6 +234,9 @@ function NuevoPaciente({
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
+  const [correo, setCorreo] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [facebook, setFacebook] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -246,6 +249,10 @@ function NuevoPaciente({
         firstName: nombre.trim(),
         lastName: apellido.trim(),
         phone: telefono.trim(),
+        // Opcionales: vacío = no se carga; con valor, el servidor los valida y explica si no sirven.
+        email: correo.trim() || undefined,
+        instagram: instagram.trim() || undefined,
+        facebook: facebook.trim() || undefined,
       });
       toast.success("Paciente cargado.");
       onCreado(creado.id);
@@ -276,6 +283,29 @@ function NuevoPaciente({
             value={telefono}
             onChange={(e) => setTelefono(e.target.value)}
           />
+          <p className="muted" style={{ margin: "4px 0 0" }}>
+            Obligatorio: es con lo que el asistente identifica la conversación y le manda los recordatorios.
+          </p>
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <div className="field" style={{ flex: "1 1 220px" }}>
+          <Label htmlFor="nuevo-correo">Correo electrónico (opcional)</Label>
+          <Input
+            id="nuevo-correo"
+            type="email"
+            placeholder="nombre@correo.com"
+            value={correo}
+            onChange={(e) => setCorreo(e.target.value)}
+          />
+        </div>
+        <div className="field" style={{ flex: "1 1 180px" }}>
+          <Label htmlFor="nuevo-instagram">Instagram (opcional)</Label>
+          <Input id="nuevo-instagram" placeholder="usuario" value={instagram} onChange={(e) => setInstagram(e.target.value)} />
+        </div>
+        <div className="field" style={{ flex: "1 1 180px" }}>
+          <Label htmlFor="nuevo-facebook">Facebook (opcional)</Label>
+          <Input id="nuevo-facebook" placeholder="usuario o link" value={facebook} onChange={(e) => setFacebook(e.target.value)} />
         </div>
       </div>
       {error && <p className="error-text">{error}</p>}

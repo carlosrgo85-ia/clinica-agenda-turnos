@@ -940,6 +940,11 @@ model Patient {
   /// personas de ese número, si no tienen el suyo, van al del titular. **No se le envía al modelo**, solo si hay o no.
   email String?
 
+  /// Cuentas en redes, solo como REFERENCIA que carga el personal (sin @; el usuario de Instagram, el usuario o id de Facebook). Todavía no
+  /// se responde por esos canales: cuando se haga, la conversación la identificará el id que entrega Meta, no estos campos.
+  instagramHandle String?
+  facebookProfile String?
+
   /// Lo que el personal quiere que quede dicho del paciente de forma
   /// permanente (preferencias, indicaciones). Una sola nota que se edita; los
   /// comentarios con fecha van en `PatientComment`.

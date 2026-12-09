@@ -1406,6 +1406,16 @@ Todo vive en `services/voice-notes.ts` (flujo), `services/speech.ts` (Google) y 
 - **Privacidad (regla transversal 3):** dato personal nuevo y un envío nuevo; política v1.1 (secciones 2, 3 y 5) y `docs/legal/pendientes-antes-de-publicar.md`, 3 septies. La clínica debe mencionarlo en su aviso de privacidad (el modelo ya lo trae).
 - **Lo que no cubre:** que el asistente conozca el correo (no hace falta), avisos de cambio o cancelación de cita por correo (siguen por plantilla de WhatsApp), y pedirlo en la Agenda al cargar un paciente a mano (se carga desde la ficha). Pruebas: `email-address`, `patient-email`, `reminders` (canal de correo) y `agent-turn` (correo).
 
+### Alta de un paciente desde el panel: teléfono por país, correo y redes (2026-12-09)
+
+`createPatient()` (`POST .../patients`, pantalla Pacientes → «Nuevo paciente»):
+
+- **El WhatsApp es obligatorio y se valida contra las reglas de su país** (`validateWhatsAppNumber()` en `services/phone.ts`, con `libphonenumber-js`). El país sale del prefijo, no de la clínica (una clínica de México atiende a quien vive en Argentina). Sigue sin adivinar el código de país. **Guarda los dígitos como se tecleó, sin reescribirlos**: México usa `521` + 10 dígitos en WhatsApp, un formato que la numeración oficial ya no usa y la librería marca inválido, así que se acepta a propósito. Rechaza con `telefono_formato` (largo) o `telefono_invalido` (no existe en ese país). Solo se aplica al alta del panel: los otros caminos (importación, números autorizados, el asistente) siguen con `normalizeWhatsAppNumber()`, más permisivo.
+- **Por qué obligatorio y no opcional:** `Patient.phone` no es nullable y es la clave de la conversación (`ConversationMessage`, `findPatientsByPhone()`, los jobs, el aviso al paciente). Sin teléfono no hay recordatorio por WhatsApp, ni contacto por próxima cita, ni asistente; solo quedaría el recordatorio por correo, si lo hay. Hacerlo opcional es un cambio de modelo (identidad por canal) que conviene hacer junto con Instagram y Facebook, no antes.
+- **Correo, Instagram y Facebook son opcionales**: vacío = no se carga; con valor, tiene que ser válido o se rechaza (`correo_invalido`, `instagram_invalido`, `facebook_invalido`) y no se crea la ficha. El correo usa `parseEmail()` (con la sugerencia de errores de tipeo). Las cuentas se guardan **sin @, en minúsculas** (Instagram) o como usuario/id (Facebook) y aceptan también el link (`services/social-handles.ts`).
+- **Instagram y Facebook son solo una referencia que carga el personal** (`Patient.instagramHandle` / `facebookProfile`, migración `patient_social_accounts`): **todavía no se responde por esos canales y no se le mandan al modelo**. Cuando se haga, la conversación la identificará el id que entrega Meta (IGSID / PSID, distinto por página), no el usuario; estos campos servirán para que el personal vincule a la persona con su ficha. Se editan también en la ficha. Privacidad: política sección 2 y `docs/legal/pendientes-antes-de-publicar.md`, 3 septies bis.
+- Corregido de paso: la ruta `PUT .../patients/:id` no le pasaba `email` al servicio, así que el correo editado en la ficha no se guardaba.
+
 ## Seguros: con cuáles trabaja la clínica
 
 Los pacientes preguntan seguido si la clínica trabaja con su obra social. El

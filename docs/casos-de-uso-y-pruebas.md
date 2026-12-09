@@ -924,6 +924,9 @@ Cubierto por `email-address.test.ts`, `patient-email.test.ts`, `reminders.test.t
 | CE-06 | Falla el correo | El WhatsApp sale igual; evento `correo_envio` en Monitoreo sin la dirección. | Auto |
 | CE-07 | Falla WhatsApp pero sale el correo | La marca de «ya se avisó» no se libera (no se duplica). | Auto |
 | CE-08 | Editar en la ficha | Valida la forma; vacío lo borra; sale en la auditoría como campo modificado. | Auto |
+| CE-09 | Nuevo paciente desde Pacientes, con correo, Instagram y Facebook | Los tres son opcionales; si traen un valor mal escrito se rechaza con el motivo y no se crea la ficha. | Auto |
+| CE-10 | Nuevo paciente con un WhatsApp inválido para su país (ej. 9 dígitos con 52, o sin código de país) | Se rechaza con el motivo. El `521` + 10 dígitos de México se acepta. | Auto |
+| CE-11 | Editar Instagram / Facebook en la ficha | Se guardan sin @ y en minúsculas; vacío los borra; sale en la auditoría solo el nombre del campo. | Auto |
 
 ## CH — Chat de pruebas
 

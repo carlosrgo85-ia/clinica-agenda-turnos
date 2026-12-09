@@ -32,6 +32,7 @@
     "express-rate-limit": "^8.7.0",
     "googleapis": "^144.0.0",
     "jsonwebtoken": "^9.0.3",
+    "libphonenumber-js": "^1.13.18",
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.14"
   },

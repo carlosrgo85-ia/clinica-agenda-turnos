@@ -104,7 +104,7 @@ describe("alta de un paciente", () => {
   it("rechaza sin nombre, con un teléfono corto, o la misma persona en el mismo número", async () => {
     const c = await clinica();
     expect(await createPatient({ clinicId: c.id, firstName: "", phone: "5491100000001" })).toMatchObject({ ok: false, reason: "datos_invalidos" });
-    expect(await createPatient({ clinicId: c.id, firstName: "Ana", phone: "123" })).toMatchObject({ ok: false, reason: "telefono_invalido" });
+    expect(await createPatient({ clinicId: c.id, firstName: "Ana", phone: "123" })).toMatchObject({ ok: false, reason: "telefono_formato" });
     await alta(c.id, "María", "López");
     // Sin acentos ni mayúsculas es la misma persona.
     expect(await alta(c.id, "MARIA", "LOPEZ")).toMatchObject({ ok: false, reason: "nombre_duplicado" });
@@ -317,5 +317,58 @@ describe("la ficha completa", () => {
     expect(d.value.comentarios).toHaveLength(1);
     expect(d.value.citas).toMatchObject([{ service: "Limpieza", professional: "Gómez", status: "atendido" }]);
     expect(d.value.paquetes).toEqual([]);
+  });
+});
+
+describe("alta de un paciente: correo, redes y teléfono por país", () => {
+  it("el correo, Instagram y Facebook son opcionales y se guardan limpios", async () => {
+    const c = await clinica();
+    const solo = await createPatient({ clinicId: c.id, firstName: "Ana", lastName: "Paz", phone: "+52 55 1234 5678" });
+    expect(solo).toMatchObject({ ok: true, value: { phone: "525512345678", email: null, instagramHandle: null, facebookProfile: null } });
+
+    const todo = await createPatient({
+      clinicId: c.id,
+      firstName: "Luis",
+      lastName: "Mora",
+      phone: "5215512345679",
+      email: " Luis@Gmail.com ",
+      instagram: "@Luis.Mora",
+      facebook: "https://facebook.com/luis.mora.12",
+    });
+    expect(todo).toMatchObject({
+      ok: true,
+      value: { phone: "5215512345679", email: "luis@gmail.com", instagramHandle: "luis.mora", facebookProfile: "luis.mora.12" },
+    });
+  });
+
+  it("rechaza un dato opcional mal escrito en vez de guardarlo, y no crea la ficha", async () => {
+    const c = await clinica();
+    const base = { clinicId: c.id, firstName: "Eva", lastName: "Ríos", phone: "+52 55 1234 5680" };
+    expect(await createPatient({ ...base, email: "eva@gmial.com" })).toMatchObject({ ok: false, reason: "correo_invalido" });
+    expect(await createPatient({ ...base, email: "sin-arroba" })).toMatchObject({ ok: false, reason: "correo_invalido" });
+    expect(await createPatient({ ...base, instagram: "con espacios" })).toMatchObject({ ok: false, reason: "instagram_invalido" });
+    expect(await createPatient({ ...base, facebook: "ab" })).toMatchObject({ ok: false, reason: "facebook_invalido" });
+    expect(await prisma.patient.count({ where: { clinicId: c.id } })).toBe(0);
+  });
+
+  it("rechaza un WhatsApp que no es válido para su país", async () => {
+    const c = await clinica();
+    const base = { clinicId: c.id, firstName: "Eva", lastName: "Ríos" };
+    expect(await createPatient({ ...base, phone: "52551234567" })).toMatchObject({ ok: false, reason: "telefono_invalido" });
+    expect(await createPatient({ ...base, phone: "5512345678" })).toMatchObject({ ok: false, reason: "telefono_invalido" });
+    expect(await createPatient({ ...base, phone: "55 12" })).toMatchObject({ ok: false, reason: "telefono_formato" });
+  });
+
+  it("se pueden editar y quitar desde la ficha", async () => {
+    const c = await clinica();
+    const creado = await createPatient({ clinicId: c.id, firstName: "Ana", lastName: "Paz", phone: "+52 55 1234 5681" });
+    if (!creado.ok) throw new Error("no se creó");
+    const id = creado.value.id;
+    const ok = await updatePatient({ clinicId: c.id, patientId: id, changes: { instagram: "ana.paz", facebook: "ana.paz.99" } });
+    expect(ok).toMatchObject({ ok: true, changedFields: ["instagramHandle", "facebookProfile"] });
+    const mal = await updatePatient({ clinicId: c.id, patientId: id, changes: { instagram: "no válido" } });
+    expect(mal).toMatchObject({ ok: false, reason: "instagram_invalido" });
+    const quitado = await updatePatient({ clinicId: c.id, patientId: id, changes: { instagram: "", facebook: null } });
+    expect(quitado).toMatchObject({ ok: true, value: { instagramHandle: null, facebookProfile: null } });
   });
 });

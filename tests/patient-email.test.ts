@@ -63,7 +63,7 @@ describe("el correo en la ficha del panel", () => {
     expect(ok.ok && ok.changedFields).toEqual(["email"]);
 
     const mal = await updatePatient({ clinicId: c.id, patientId: p.id, changes: { email: "no-es-un-correo" } });
-    expect(mal).toMatchObject({ ok: false, reason: "datos_invalidos" });
+    expect(mal).toMatchObject({ ok: false, reason: "correo_invalido" });
 
     const sin = await updatePatient({ clinicId: c.id, patientId: p.id, changes: { email: "" } });
     expect(sin.ok && sin.value.email).toBeNull();
