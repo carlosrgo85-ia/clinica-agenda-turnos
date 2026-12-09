@@ -611,6 +611,13 @@ la preferencia; un valor ausente cuenta como prendido. Quién avisa qué:
 **Los dos arrancan apagados**: mandarle mensajes a alguien que no los pidió
 es la forma más rápida de que la clínica apague el bot entero.
 
+**El título de la invitación (2026-12-09)** es «paciente — servicio (profesional)», el mismo formato del evento espejo (antes «servicio — paciente»), para distinguir las citas de dos doctores. **Dos invitaciones a la misma hora en el calendario de un profesional**
+(«Conflicto» de Google) pueden venir de dos doctores que comparten un mismo correo, de una invitación vieja que no se borró (las actualizaciones y cancelaciones llevan el mismo `UID` y un `SEQUENCE` mayor, pero **sin verificar** si Gmail las aplica cuando el
+remitente —`avisos@pontic.com.mx`— no es el organizador de la invitación —`Clinic.email`—; si no las aplica, el organizador tendría que ser la dirección que envía) o de un sobreturno cargado desde la Agenda. Un caso real (RL, 2026-12-09) quedó sin diagnosticar.
+
+**El nombre de la persona llega a la reserva (2026-12-09).** Si la persona daba su nombre en el mismo mensaje en que agendaba, `deps.book` recibía la ficha de ANTES de guardarlo y el evento del calendario y el aviso al profesional salían con
+el **teléfono** en vez del nombre («Valoración Inicial — 5215564051042»). `agent-turn.ts` ahora vuelve a leer a la persona del turno antes de reservar (`personaDelTurno`). Test de regresión: `tests/booking-patient-name.test.ts`.
+
 **El mail va como invitación de calendario**, no como texto suelto: lleva
 adjunto un `.ics` con `METHOD:REQUEST` (`services/ics.ts`), así el gestor de
 correo lo muestra como invitación y le ofrece agregarlo a su calendario

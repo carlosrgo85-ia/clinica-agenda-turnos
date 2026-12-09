@@ -493,7 +493,9 @@ export async function sendProfessionalAppointmentEmail(params: {
     appointmentId: params.appointmentId,
     start: params.start,
     end: params.end,
-    summary: `${params.service} — ${params.patientName}`,
+    // Mismo formato que el evento espejo («paciente — servicio (profesional)»): con el profesional se distinguen las citas de dos doctores que
+    // comparten un correo o un calendario.
+    summary: `${params.patientName} — ${params.service} (${params.professionalName})`,
     description: [
       `Paciente: ${params.patientName}`,
       `Servicio: ${params.service}`,

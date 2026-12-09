@@ -816,6 +816,8 @@ paciente con fecha sugerida dentro de los días de anticipación, sin turno, con
 | PA-04 | Editar el nombre o el apellido | `name` (el nombre completo que usa todo lo demás) se recalcula. Dos personas con el mismo nombre en el mismo WhatsApp se rechazan. | Auto |
 | PA-12 | Un paciente nuevo se presenta por WhatsApp con nombre compuesto ("Petra María Romero") | La ficha queda con nombre "Petra María" y apellido "Romero", cada uno en su campo; si el asistente no pudo separarlos, la ficha avisa que se dedujeron y hay que revisarlos. Depende del modelo: probar con 3 o 4 nombres compuestos y apellidos dobles. | Auto (guardado y parseo) + Manual (que el modelo los separe) |
 | PA-05 | Una ficha que creó el asistente (solo `name`) | Se muestra partida (primera palabra / resto) y se puede completar por partes sin perder el apellido. | Auto |
+| PA-07 | La persona da su nombre en el mismo mensaje en que agenda | El evento del calendario y el aviso al profesional dicen su NOMBRE, no el teléfono. | Auto (`booking-patient-name.test.ts`) |
+| PA-09 | Llega la invitación de calendario al profesional | El título es «paciente — servicio (profesional)», no un teléfono. | Auto |
 | PA-06 | Agregar y borrar un comentario | Se agrega con autor y fecha, sale del más nuevo al más viejo, no se edita, y se borra solo desde su paciente y su clínica. | Auto |
 | PA-07 | Fecha sugerida imposible (`31/02`) | Se rechaza, no se corre al mes siguiente. | Auto |
 | PA-08 | Buscar por nombre, apellido o teléfono, y filtrar por rango de fecha sugerida | Con el filtro, lo más próximo primero: es la lista de "a quién darle cita para esa fecha". | Auto |

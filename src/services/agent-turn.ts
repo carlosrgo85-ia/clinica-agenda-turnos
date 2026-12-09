@@ -824,6 +824,13 @@ export async function runAgentTurn(
     // Un id que no es una cita vigente de este número (alucinado, ajeno, ya
     // cancelado) no reprograma nada — y tampoco se agenda una cita nueva a
     // cambio, que duplicaría el turno.
+    // La ficha se vuelve a leer: el nombre pudo llegar en este mismo mensaje y `pacienteConTelefonos` es la de ANTES de guardarlo. Sin esto el
+    // evento del calendario y el aviso al profesional salían con el TELÉFONO en vez del nombre («Valoración Inicial — 5215564051042», 2026-12-09).
+    const personaDelTurno =
+      turnoAMover?.patient ??
+      (faltaElNombre ? null : await prisma.patient.findUnique({ where: { id: pacienteConTelefonos.id } })) ??
+      pacienteConTelefonos;
+
     const booking: Awaited<ReturnType<typeof deps.book>> = faltaElNombre
       ? { ok: false, reason: "falta_nombre_y_apellido" }
       : reprograma && !turnoAMover
@@ -834,7 +841,7 @@ export async function runAgentTurn(
             // queda el turno Y a quién se le aplica la regla de primera vez
             // (`resolveProfessionalForBooking` la evalúa con este `patient`). Al
             // reprogramar es la persona de la cita que se mueve.
-            patient: turnoAMover?.patient ?? pacienteConTelefonos,
+            patient: personaDelTurno,
             requestedDate: agentResponse.fecha_solicitada,
             requestedTime: agentResponse.hora_solicitada,
             // Reprogramar cambia día, hora o profesional, no el servicio: el de la
