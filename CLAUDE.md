@@ -225,7 +225,7 @@ el profesional se bloqueó.
 Por eso `jobs/calendar-sync.ts` corre cada 15 minutos, lee los eventos de
 cada calendario y copia a la tabla `CalendarBlock` los que **no** creamos
 nosotros. Un evento es "nuestro" si tiene `appointmentId` en
-`extendedProperties.private` (lo pone `mirrorAppointmentToCalendar`).
+`extendedProperties.private` (lo pone `mirrorAppointmentToCalendar`) **o si su `iCalUID` (Outlook: `iCalUId`) termina en `@pontic`** (2026-12-09: es el `UID` de la invitación `.ics` que se le manda al profesional; esa invitación llega al calendario SIN nuestras propiedades internas y el sync la copiaba como bloqueo ajeno: el turno aparecía dos veces y, si la cita se cancelaba o se borraba, la invitación vieja quedaba como un bloqueo fantasma que seguía ocupando ese horario hasta borrarla a mano. `isPonticIcsUid()` en `services/ics.ts`; los bloqueos ya importados se rehacen solos en la próxima pasada del sync).
 
 Esto NO contradice lo de arriba, y la distinción importa:
 
@@ -3677,6 +3677,9 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
 
 ## Cosas que no hay que hacer
 
+- No borrar citas o pacientes directo de la base (una migración, un script, SQL) sin antes cancelar sus eventos espejo y sus invitaciones: la base no habla con Google. Quedan **eventos huérfanos** en el calendario del profesional
+  (con su aviso de «Conflicto» y, antes del arreglo del 2026-12-09, bloqueos fantasma en Pontic). Pasó con la migración `cleanup_test_patients`, que borró las fichas de prueba de producción pero dejó sus invitaciones en el calendario: se
+  borraron a mano. Un borrado así tiene que listar los `googleEventId` / UID de lo que borra para limpiarlos, o mandar la cancelación antes.
 - No traer una clínica o un profesional para espejar o borrar un evento sin
   `CLINIC_CALENDAR_INCLUDE` / `PROFESSIONAL_CALENDAR_INCLUDE`
   (`services/calendar.ts`). Sin la relación de la cuenta, el espejo no se

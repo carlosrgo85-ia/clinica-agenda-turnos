@@ -15,6 +15,17 @@
  * es una copia en la agenda personal de quien lo quiera.
  */
 
+/**
+ * Todo `UID` de una invitación nuestra termina así. Google y Microsoft lo conservan en el evento que crean al aceptar la invitación (`iCalUID` / `iCalUId`),
+ * y es lo único que distingue a esa invitación de un evento ajeno: no lleva nuestras propiedades internas. `calendar-sync` lo usa para NO copiar como
+ * bloqueo ajeno una invitación nuestra (aparecía el turno dos veces, y una invitación vieja que nadie borró seguía bloqueando ese horario).
+ */
+export const ICS_UID_SUFFIX = "@pontic";
+
+export function isPonticIcsUid(uid: string | null | undefined): boolean {
+  return typeof uid === "string" && uid.toLowerCase().endsWith(ICS_UID_SUFFIX);
+}
+
 export interface AppointmentIcsParams {
   /** El id del turno. Es el UID del evento: estable, para poder actualizarlo. */
   appointmentId: string;
@@ -96,7 +107,7 @@ export function buildAppointmentIcs(params: AppointmentIcsParams): string {
     // suelto. Con PUBLISH, Gmail lo muestra pero no ofrece agregarlo.
     `METHOD:${metodo}`,
     "BEGIN:VEVENT",
-    `UID:${params.appointmentId}@pontic`,
+    `UID:${params.appointmentId}${ICS_UID_SUFFIX}`,
     `DTSTAMP:${formatUtc(ahora)}`,
     `DTSTART:${formatUtc(params.start)}`,
     `DTEND:${formatUtc(params.end)}`,

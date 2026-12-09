@@ -1,3 +1,4 @@
+import { isPonticIcsUid } from "../ics";
 import { google } from "googleapis";
 import type { calendar_v3 } from "googleapis";
 import type { GoogleAccount } from "@prisma/client";
@@ -168,10 +169,14 @@ async function deleteEvent(rawTarget: CalendarTarget, externalEventId: string): 
   });
 }
 
-/** ¿Este evento lo creamos nosotros como espejo de un turno? */
-function isOwnAppointmentEvent(event: calendar_v3.Schema$Event): boolean {
+/**
+ * ¿Este evento lo creamos nosotros? Como espejo de un turno (lleva nuestras propiedades internas) o como invitación por correo al profesional: ésa llega
+ * SIN esas propiedades, pero con el `UID` de nuestra invitación (`<id>@pontic`). Sin lo segundo, el sync la copiaba como bloqueo ajeno: el turno aparecía dos veces y una
+ * invitación vieja que nadie borró (de una cita cancelada o borrada) seguía bloqueando ese horario.
+ */
+export function isOwnAppointmentEvent(event: calendar_v3.Schema$Event): boolean {
   const priv = event.extendedProperties?.private;
-  return Boolean(priv?.appointmentId) || priv?.source === APP_SOURCE;
+  return Boolean(priv?.appointmentId) || priv?.source === APP_SOURCE || isPonticIcsUid(event.iCalUID);
 }
 
 /**

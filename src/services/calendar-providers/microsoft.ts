@@ -1,3 +1,4 @@
+import { isPonticIcsUid } from "../ics";
 import type { MicrosoftAccount } from "@prisma/client";
 import {
   GraphError,
@@ -108,6 +109,8 @@ interface GraphEvent {
   end?: { dateTime?: string };
   responseStatus?: { response?: string };
   subject?: string;
+  /** El `UID` de la invitación: si termina en `@pontic` la mandamos nosotros (ver `isPonticIcsUid`). */
+  iCalUId?: string;
   attendees?: Array<{ emailAddress?: { address?: string } }>;
   singleValueExtendedProperties?: Array<{ id?: string; value?: string }>;
 }
@@ -138,7 +141,7 @@ async function listBlocks(
     `startDateTime=${encodeURIComponent(from.toISOString())}`,
     `endDateTime=${encodeURIComponent(to.toISOString())}`,
     "$top=100",
-    `$select=${encodeURIComponent("id,start,end,isAllDay,isCancelled,showAs,responseStatus,subject,attendees")}`,
+    `$select=${encodeURIComponent("id,start,end,isAllDay,isCancelled,showAs,responseStatus,subject,attendees,iCalUId")}`,
     `$expand=${encodeURIComponent(`singleValueExtendedProperties($filter=id eq '${APPOINTMENT_ID_PROPERTY}')`)}`,
   ].join("&");
 
@@ -154,6 +157,8 @@ async function listBlocks(
       if (event.showAs === "free") continue;
       if (event.responseStatus?.response === "declined") continue;
       if (event.singleValueExtendedProperties?.some((p) => p.id === APPOINTMENT_ID_PROPERTY && p.value)) continue;
+      // Una invitación nuestra (llega sin la propiedad de arriba, pero con el UID `<id>@pontic`): no es un evento ajeno.
+      if (isPonticIcsUid(event.iCalUId)) continue;
       if (!event.start?.dateTime || !event.end?.dateTime) continue;
 
       blocks.push({

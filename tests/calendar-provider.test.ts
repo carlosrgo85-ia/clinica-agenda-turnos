@@ -81,3 +81,22 @@ describe("despacho al proveedor", () => {
     await expect(removeMirroredEvent(raro, "x")).rejects.toThrow(/desconocido/);
   });
 });
+
+describe("isOwnAppointmentEvent (Google): qué eventos son nuestros y no se copian como bloqueos", () => {
+  it("reconoce el espejo (propiedades internas) y la invitación por correo (UID «<id>@pontic»)", async () => {
+    const { isOwnAppointmentEvent } = await import("../src/services/calendar-providers/google");
+    expect(isOwnAppointmentEvent({ extendedProperties: { private: { appointmentId: "a1" } } })).toBe(true);
+    expect(isOwnAppointmentEvent({ extendedProperties: { private: { source: "clinica-agenda-turnos" } } })).toBe(true);
+    // La invitación llega sin nuestras propiedades, solo con el UID de la invitación.
+    expect(isOwnAppointmentEvent({ iCalUID: "cmabc123@pontic" })).toBe(true);
+    expect(isOwnAppointmentEvent({ iCalUID: "CMABC123@PONTIC" })).toBe(true);
+  });
+
+  it("un evento ajeno sigue siendo ajeno", async () => {
+    const { isOwnAppointmentEvent } = await import("../src/services/calendar-providers/google");
+    expect(isOwnAppointmentEvent({})).toBe(false);
+    expect(isOwnAppointmentEvent({ iCalUID: "abc123@google.com" })).toBe(false);
+    expect(isOwnAppointmentEvent({ iCalUID: "pontic@evil.example" })).toBe(false);
+    expect(isOwnAppointmentEvent({ iCalUID: null })).toBe(false);
+  });
+});

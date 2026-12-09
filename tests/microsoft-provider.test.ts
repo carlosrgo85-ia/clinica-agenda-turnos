@@ -217,6 +217,23 @@ describe("listBlocks", () => {
     expect(blocks[1].isAllDay).toBe(true);
   });
 
+  it("no copia como bloqueo una invitación nuestra (UID «<id>@pontic»), aunque llegue sin nuestra propiedad interna", async () => {
+    fetchMock.mockResolvedValue(
+      json({
+        value: [
+          evento("invitacion", { iCalUId: "cmabc123@pontic" }),
+          evento("invitacion-mayusculas", { iCalUId: "CMABC123@PONTIC" }),
+          evento("ajeno", { iCalUId: "040000008200E00074C5B7101A82E008@outlook.com" }),
+          evento("sin-uid"),
+        ],
+      })
+    );
+    const blocks = await microsoftCalendarProvider.listBlocks(target(), new Date(), new Date());
+    expect(blocks.map((b) => b.externalEventId)).toEqual(["ajeno", "sin-uid"]);
+    // El UID se pide a Graph en el $select.
+    expect(decodeURIComponent(fetchMock.mock.calls[0][0] as string)).toContain("iCalUId");
+  });
+
   it("no sigue un nextLink que no sea de Graph (no le manda el token a otro host)", async () => {
     fetchMock.mockResolvedValue(json({ value: [], "@odata.nextLink": "https://evil.example/steal" }));
     await expect(
