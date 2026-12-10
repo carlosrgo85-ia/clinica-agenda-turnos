@@ -46,6 +46,9 @@ interface ClinicDetail {
   assistantName?: string | null;
   nextVisitOutreachEnabled: boolean;
   waitlistOffersEnabled: boolean;
+  leadFollowUpMaxAttempts?: number;
+  leadFollowUpAfterMinutes?: number;
+  leadFollowUpIntervalMinutes?: number;
   campaignFollowUpEnabled: boolean;
   assistantDisclosedInProfile: boolean;
   nextVisitOutreachLeadDays: number;
@@ -194,6 +197,9 @@ export function ClinicDetailPage() {
     assistantName: "",
     nextVisitOutreachEnabled: false,
     waitlistOffersEnabled: true,
+    leadFollowUpMaxAttempts: "2",
+    leadFollowUpAfterMinutes: "90",
+    leadFollowUpIntervalMinutes: "120",
     campaignFollowUpEnabled: false,
     assistantDisclosedInProfile: false,
     nextVisitOutreachLeadDays: "14",
@@ -254,6 +260,9 @@ export function ClinicDetailPage() {
         assistantName: clinicData.assistantName ?? "",
         nextVisitOutreachEnabled: clinicData.nextVisitOutreachEnabled ?? false,
         waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? true,
+        leadFollowUpMaxAttempts: String(clinicData.leadFollowUpMaxAttempts ?? 2),
+        leadFollowUpAfterMinutes: String(clinicData.leadFollowUpAfterMinutes ?? 90),
+        leadFollowUpIntervalMinutes: String(clinicData.leadFollowUpIntervalMinutes ?? 120),
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
         assistantDisclosedInProfile: clinicData.assistantDisclosedInProfile ?? false,
         nextVisitOutreachLeadDays: String(clinicData.nextVisitOutreachLeadDays ?? 14),
@@ -293,6 +302,21 @@ export function ClinicDetailPage() {
     const dias = Number(form.nextVisitOutreachLeadDays);
     if (form.nextVisitOutreachLeadDays.trim() === "" || !Number.isInteger(dias) || dias < 0 || dias > 90) {
       setFormError("Los días de anticipación del contacto tienen que ser un entero entre 0 y 90.");
+      return;
+    }
+    const intentos = Number(form.leadFollowUpMaxAttempts);
+    const seguimientoEspera = Number(form.leadFollowUpAfterMinutes);
+    const seguimientoIntervalo = Number(form.leadFollowUpIntervalMinutes);
+    if (form.leadFollowUpMaxAttempts.trim() === "" || !Number.isInteger(intentos) || intentos < 0 || intentos > 5) {
+      setFormError("Los intentos de seguimiento a interesados tienen que ser un entero entre 0 y 5.");
+      return;
+    }
+    if (form.leadFollowUpAfterMinutes.trim() === "" || !Number.isInteger(seguimientoEspera) || seguimientoEspera < 15 || seguimientoEspera > 720) {
+      setFormError("La espera antes del primer seguimiento tiene que ser un entero de minutos entre 15 y 720.");
+      return;
+    }
+    if (form.leadFollowUpIntervalMinutes.trim() === "" || !Number.isInteger(seguimientoIntervalo) || seguimientoIntervalo < 30 || seguimientoIntervalo > 720) {
+      setFormError("La espera entre seguimientos tiene que ser un entero de minutos entre 30 y 720.");
       return;
     }
     const palabra = form.serviceNoun.trim();
@@ -340,6 +364,9 @@ export function ClinicDetailPage() {
         assistantName: form.assistantName.trim() || null,
         nextVisitOutreachEnabled: form.nextVisitOutreachEnabled,
         waitlistOffersEnabled: form.waitlistOffersEnabled,
+        leadFollowUpMaxAttempts: intentos,
+        leadFollowUpAfterMinutes: seguimientoEspera,
+        leadFollowUpIntervalMinutes: seguimientoIntervalo,
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
         assistantDisclosedInProfile: form.assistantDisclosedInProfile,
         nextVisitOutreachLeadDays: dias,
@@ -925,6 +952,55 @@ export function ClinicDetailPage() {
             queda un evento en Monitoreo; revisa su estado en "Plantillas de WhatsApp". Con esto apagado la lista de espera igual funciona (anotar, ver
             y quitar); solo no se manda ningún aviso. Se avisa a varios a la vez y gana quien confirme primero.
           </p>
+        </div>
+
+        <div className="field" style={{ marginTop: 12 }}>
+          <Label htmlFor="detail-lead-attempts">Seguimiento a interesados que dejaron de contestar: intentos</Label>
+          <Input
+            id="detail-lead-attempts"
+            type="number"
+            min={0}
+            max={5}
+            step={1}
+            disabled={!canEdit || !enPlan("seguimiento_interesados")}
+            value={form.leadFollowUpMaxAttempts}
+            onChange={(e) => setForm((f) => ({ ...f, leadFollowUpMaxAttempts: e.target.value }))}
+          />
+          <Label htmlFor="detail-lead-after">Minutos de espera antes del primero</Label>
+          <Input
+            id="detail-lead-after"
+            type="number"
+            min={15}
+            max={720}
+            step={1}
+            disabled={!canEdit || !enPlan("seguimiento_interesados")}
+            value={form.leadFollowUpAfterMinutes}
+            onChange={(e) => setForm((f) => ({ ...f, leadFollowUpAfterMinutes: e.target.value }))}
+          />
+          <Label htmlFor="detail-lead-interval">Minutos de espera entre un seguimiento y el siguiente</Label>
+          <Input
+            id="detail-lead-interval"
+            type="number"
+            min={30}
+            max={720}
+            step={1}
+            disabled={!canEdit || !enPlan("seguimiento_interesados")}
+            value={form.leadFollowUpIntervalMinutes}
+            onChange={(e) => setForm((f) => ({ ...f, leadFollowUpIntervalMinutes: e.target.value }))}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 8px" }}>
+            Por defecto 2 intentos, el primero a los 90 minutos y el siguiente 120 minutos después. 0 intentos lo apaga. Es para quien escribió
+            por su cuenta y no agendó: se le escribe con un mensaje normal (sin plantilla, no necesita aprobación de Meta) <strong>solo mientras la
+            ventana de 24 horas de WhatsApp siga abierta</strong>, de 9 a 18 hora de la clínica. Desde el segundo intento se le pregunta si prefiere que
+            dejemos de escribirle; si dice que sí, no se le vuelve a escribir para ofrecerle citas. No se le escribe a quien ya tiene una cita, tiene
+            una derivación pendiente o pidió que no lo contactemos.
+          </p>
+          {!enPlan("seguimiento_interesados") && (
+            <p className="muted" role="note" style={{ fontSize: "0.9em", margin: "0 0 8px" }}>
+              <strong>No está incluido en el plan{clinic.plan ? ` «${clinic.plan.name}»` : ""}</strong> de esta clínica (es del plan Plus): mientras
+              tanto no se les escribe. Cambia el plan en la tarjeta de membresía para activarlo.
+            </p>
+          )}
         </div>
 
         <div className="field" style={{ marginTop: 12 }}>

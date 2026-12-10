@@ -115,6 +115,9 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
     typeof candidate.correo_paciente === "string" && candidate.correo_paciente.trim() ? candidate.correo_paciente.trim() : null;
   candidate.quitar_correo = candidate.quitar_correo === true;
 
+  // `dejar_de_contactar` es opcional: que falte significa que no pidió nada. Solo `true` cuenta.
+  candidate.dejar_de_contactar = candidate.dejar_de_contactar === true;
+
   // Los teléfonos son opcionales: que falten significa "el mismo número, ninguno adicional". Se normalizan acá y un valor
   // que no parece un número se descarta (nunca se confía en lo que escribe el modelo).
   for (const campo of ["telefono_registro", "telefono_autorizado"] as const) {

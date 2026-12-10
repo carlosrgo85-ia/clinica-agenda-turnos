@@ -1246,3 +1246,15 @@ Para cada caso manual, anota fecha, quién lo probó, **resultado** (OK / falla 
 falso positivo) y el log o captura si falló. Un caso que falla y no tiene
 análogo automático es candidato a convertirse en test: agrégalo a `tests/` y
 cambia su cobertura a **Auto**.
+
+
+## Seguimiento a interesados que dejaron de contestar (LF)
+
+| Caso | Pasos | Resultado esperado |
+|---|---|---|
+| LF-01 | Escribir por WhatsApp sin campaña («Hola, quiero una cita»), recibir la respuesta y no contestar. Esperar el tiempo configurado (default 90 min, de 9 a 18). | Llega UN mensaje de seguimiento («quedamos pendientes de dejarle agendada su cita…»). Queda en la conversación (pantalla Conversaciones) y en Auditoría (`patient.lead_followup_sent`). |
+| LF-02 | Seguir sin contestar. | A los 120 min llega el segundo, que pregunta «¿Prefiere que dejemos de escribirle?». No llega un tercero (tope 2). |
+| LF-03 | Responder «sí» al segundo. | El asistente confirma que no se le escribirá más; la ficha queda con «no contactar» y Auditoría muestra `patient.outreach_opt_out`. No se le vuelve a escribir. |
+| LF-04 | Responder «no» al segundo, o escribir cualquier otra cosa. | Sigue la conversación normal, sin marcar «no contactar». Si vuelve a quedar en silencio, el conteo arranca de cero. |
+| LF-05 | Cambiar en el detalle de la clínica intentos a 0. | No se manda ningún seguimiento. Con valores fuera de rango (6 intentos, 10 minutos) el guardado se rechaza. |
+| LF-06 | Agendar una cita antes de que llegue el seguimiento; o tener una derivación pendiente; o escribir desde el Chat de pruebas. | No se manda seguimiento. Pasadas ~23 h 30 min del último mensaje, tampoco (la ventana de WhatsApp se cierra). |

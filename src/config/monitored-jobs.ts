@@ -36,6 +36,7 @@ export const MONITORED_JOBS: MonitoredJob[] = [
   { name: "sandbox-cleanup", label: "Limpieza de conversaciones del chat de pruebas", schedule: "cada hora", maxGapMs: HOUR },
   { name: "waitlist-expiry", label: "Cierre de lo vencido en la lista de espera", schedule: "cada hora", maxGapMs: HOUR },
   { name: "calendar-orphan-cleanup", label: "Limpieza de eventos huérfanos en los calendarios", schedule: "cada 10 minutos", maxGapMs: 10 * MINUTE },
+  { name: "lead-followup", label: "Seguimiento a interesados que dejaron de contestar", schedule: "cada 15 minutos (de 9 a 18 de la clínica)", maxGapMs: 15 * MINUTE },
   { name: "campaign-followup", label: "Seguimiento de contactos de campañas", schedule: "cada hora (solo clínicas que lo prendieron)", maxGapMs: HOUR },
   { name: "next-visit-outreach", label: "Contacto por próxima cita sugerida", schedule: "cada hora (solo clínicas que lo prendieron)", maxGapMs: HOUR },
   { name: "system-events-cleanup", label: "Limpieza de eventos del sistema", schedule: "04:00", maxGapMs: 24 * HOUR },

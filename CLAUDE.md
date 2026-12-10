@@ -1350,6 +1350,19 @@ cargar la campaña de una cita hecha a mano desde la Agenda (la cita manual no q
 `convertido` por el seguimiento); y probar el recorrido real con un anuncio de Meta (el webhook no tiene tests: lo prueba
 el caso CA-01).
 
+## Seguimiento a quien escribió por su cuenta y dejó de contestar (2026-12-10)
+
+Quien escribe sin pasar por una campaña, se interesa y no agenda, queda en la etapa `interesado` y antes no recibía nada más. Ahora `jobs/lead-followup.ts` (`lead-followup`, cada 15 minutos, de 9 a 18 hora de la clínica; reglas puras en `services/lead-follow-up.ts`) le escribe **dentro de la ventana de 24 horas de WhatsApp**, para cerrar la cita antes de que se cierre.
+
+- **Texto libre, sin plantilla ni modelo**: va por `sendTextMessage` con frases fijas de usted (`buildLeadFollowUpText()`), así que **no necesita aprobación de Meta** y no cuesta más que un mensaje de servicio. Por lo mismo **solo se manda mientras la ventana siga abierta**: nunca pasadas ~23 h 30 min del último mensaje de la persona (`WINDOW_MARGIN_MS`); un seguimiento que caería después no se programa.
+- **Configurable por clínica** (el super-admin, en el detalle de la clínica): `Clinic.leadFollowUpMaxAttempts` (0 a 5, **default 2**, 0 = apagado), `leadFollowUpAfterMinutes` (15 a 720, default 90: cuánto después de su último mensaje el primero) y `leadFollowUpIntervalMinutes` (30 a 720, default 120: entre uno y otro). Los límites los impone también un CHECK de la base. **Es función del plan Plus** (`PLAN_FEATURES.LEAD_FOLLOWUP`, `seguimiento_interesados`; el seed la pone en Plus y hay que correr `npm run db:seed` para que los planes existentes la reciban; para Base se agrega desde Planes). Sin la función en el plan el job no escribe, aunque los intentos sean > 0; no hay interruptor aparte porque no usa plantilla (no hace falta esperar la aprobación de Meta). La pantalla de la clínica deshabilita los campos y lo avisa.
+- **Desde el segundo intento pregunta «¿Prefiere que dejemos de escribirle?»** y le dice que responda «sí». El modelo devuelve `dejar_de_contactar: true` (regla «SEGUIMIENTO Y DEJAR DE ESCRIBIR» del prompt; un «no» a esa pregunta NO lo marca, medido con el modelo real) y `agent-turn.ts` pone `Patient.outreachOptOut` en **todas las fichas de ese número**, con auditoría `patient.outreach_opt_out` (origen `whatsapp`, sin datos). `outreachOptOut` ya frenaba el contacto por próxima cita, el seguimiento de campañas y los avisos de lista de espera: ahora frena también este. **No cancela las citas que ya tenga ni sus recordatorios.** Es regla de prompt (probabilística): los tests prueban que la marca se aplica, no que el modelo obedezca.
+- **A quién NO se le escribe**: etapa distinta de `nuevo_contacto` / `interesado` (agendó, ya fue atendido o canceló), con una cita futura no cancelada, con `outreachOptOut`, con una derivación pendiente, con un contacto de campaña abierto (ese tiene su propio seguimiento), del chat de pruebas (`prueba:`), con un mensaje todavía en la cola, o cuando lo último de la conversación es de la persona (el turno está en curso o falló: no es «dejó de contestar»).
+- **Estado**: `Patient.leadFollowUpCount` / `leadFollowUpAt` en la **ficha titular** del número. Solo cuentan si `leadFollowUpAt` es posterior al último mensaje de la persona: si escribió de nuevo, el conteo arranca de cero sin escribir nada. Cada envío se **reclama antes de mandarlo** (UPDATE condicionado) y se libera si falla; si falla **se corta la tanda de esa clínica con UN solo evento** (`whatsapp_envio`). Máximo 20 por clínica por corrida.
+- **Registro**: lo mandado queda en el historial de la conversación (el asistente sabe a qué contesta la persona) y en la auditoría (`patient.lead_followup_sent`, origen `sistema`, solo el número de intento).
+- **Privacidad y México (regla 3)**: no se tratan datos nuevos ni se envía nada nuevo al modelo; el mensaje no lleva datos de salud ni el servicio. Es una comunicación por iniciativa de la clínica a quien le escribió primero, con la baja a la mano en el segundo intento. La política y los términos siguen siendo ciertos; si la clínica quiere mencionarlo, va en su aviso de privacidad.
+- **Lo que no cubre**: seguir pasadas las 24 horas (haría falta plantilla aprobada, como `seguimiento_campana`); distinguir a quien se despidió con «gracias» de quien solo dejó de contestar (se le escribe igual, el segundo intento ya ofrece la baja); un editor en el panel de la clínica (hoy lo edita el super-admin). Pruebas: `tests/lead-followup.test.ts` y `agent-turn.test.ts` («dejar de escribirle»). Casos LF-01 a LF-06 en `docs/casos-de-uso-y-pruebas.md`.
+
 ## Chat de pruebas: hablar con el asistente sin pasar por WhatsApp
 
 La pantalla "Chat de pruebas" (`/test-chat`, permiso `chat_pruebas.usar`) deja escribirle al asistente desde el panel y
@@ -1491,7 +1504,7 @@ Quien quiere una cita antes de la que hay, o todavía no encontró lugar, queda 
   avisos pendientes de OTRAS personas para ese lugar quedan `ocupada`. `jobs/waitlist-expiry.ts` (`waitlist-expiry`, cada hora) cierra las esperas vencidas y los avisos de lugares que ya pasaron.
 - **Registro (reglas transversales):** lo que hace el asistente o un job se audita con `recordSystemAudit()` (`waitlist.entry_add`, `entry_cancel`, `entry_fulfilled`, `offer_sent`, `offers_taken`), sin datos de la persona; las
   rutas del panel quedan auditadas por el middleware (`waitlist.add` / `waitlist.cancel`; ver la lista es una lectura sensible, `SENSITIVE_READS`). Un job nuevo que le escriba a un paciente tiene que excluir los
-  teléfonos `prueba:`: este ya lo hace. Dos crons más que antes (`waitlist-expiry`): ahora son dieciséis.
+  teléfonos `prueba:`: este ya lo hace. Dos crons más que antes (`waitlist-expiry`): ahora son dieciséis (diecisiete con `lead-followup`).
 - **Privacidad y México (regla 3):** nada nuevo se envía al modelo salvo, de las personas de ese número, el servicio, la vigencia y la franja de su espera; la nota del personal no. Se le promete a la persona
   que se le avisará si se libera un lugar y que se asigna a quien confirme primero: revisar el texto con un abogado (`docs/legal/pendientes-antes-de-publicar.md`, 3 septies quater).
 - **Pruebas:** `tests/waitlist.test.ts` (validación, coincidencia por zona horaria, anotar, avisos a varios a la vez, quien llega tarde, mantenimiento) y `tests/waitlist-agent.test.ts` (el asistente anota, quita,
@@ -2804,6 +2817,7 @@ src/
 │   ├── google-oauth-health.ts      # verifica contra Google que la app de OAuth siga valiendo
 │   ├── package-reminders.ts        # mail diario: citas por paquete sin marcar como atendidas
 │   ├── next-visit-outreach.ts      # WhatsApp a pacientes cuya próxima cita sugerida se acerca
+│   ├── lead-followup.ts            # texto libre (dentro de las 24 h) a quien se interesó y dejó de contestar
 │   ├── waitlist-expiry.ts          # cierra las esperas vencidas y los avisos de lugares que ya pasaron
 │   ├── sandbox-cleanup.ts          # borra las conversaciones del chat de pruebas que quedaron sin actividad
 │   ├── campaign-followup.ts        # seguimiento (con tope) de quienes llegaron por una campaña y no agendaron

@@ -267,6 +267,15 @@ model Clinic {
   /// `lugar_disponible`, que Meta tiene que aprobar en cada WABA: mientras no lo esté, el envío falla y queda UN evento en
   /// Monitoreo. La lista en sí (anotar, ver, quitar) funciona siempre; el super-admin puede apagar los avisos.
   waitlistOffersEnabled     Boolean           @default(true)
+
+  /// Seguimiento a quien escribió por su cuenta, se interesó y dejó de contestar (`jobs/lead-followup.ts`). Es un texto libre DENTRO
+  /// de la ventana de 24 horas de WhatsApp (no usa plantilla): se le escribe una o dos horas después de su último mensaje, y solo
+  /// mientras esa ventana siga abierta. `leadFollowUpMaxAttempts` = 0 lo apaga. Los límites los impone también un CHECK.
+  leadFollowUpMaxAttempts     Int @default(2)
+  /// Cuántos minutos después de su último mensaje se le escribe por primera vez.
+  leadFollowUpAfterMinutes    Int @default(90)
+  /// Cuántos minutos entre un seguimiento y el siguiente.
+  leadFollowUpIntervalMinutes Int @default(120)
   waitlistEntries           WaitlistEntry[]
   waitlistOffers            WaitlistOffer[]
 
@@ -930,6 +939,11 @@ enum PatientStage {
 /// Registro de CRM por cliente/paciente y por clínica.
 model Patient {
   id        String       @id @default(cuid())
+  /// Seguimientos de interesado (`jobs/lead-followup.ts`) mandados a la conversación de este número desde su último mensaje. Solo cuentan si
+  /// `leadFollowUpAt` es POSTERIOR a ese mensaje: si la persona escribió después, el conteo arranca de cero sin escribir nada.
+  /// Se guarda en la ficha titular (la más vieja del número).
+  leadFollowUpCount Int       @default(0)
+  leadFollowUpAt    DateTime?
   clinicId  String
   clinic    Clinic       @relation(fields: [clinicId], references: [id])
   phone     String

@@ -38,6 +38,12 @@ export interface ClaudeAgentResponse {
   /** `true` solo si quien escribe pide que se le borre el correo registrado. Opcional: que falte significa `false`. */
   quitar_correo?: boolean;
   /**
+   * `true` solo si la persona pide que dejemos de escribirle por iniciativa nuestra (por ejemplo, respondió «sí» a la pregunta del
+   * seguimiento «¿prefiere que dejemos de escribirle?»). El código marca `Patient.outreachOptOut` en las fichas de ese número.
+   * Opcional: que falte significa `false`.
+   */
+  dejar_de_contactar?: boolean;
+  /**
    * A nombre de QUIÉN es el turno, si no es para quien escribe. Un mismo
    * WhatsApp suele ser de una familia; sin esto, el turno de la hija queda
    * a nombre del padre (pasó el 2026-09-14).

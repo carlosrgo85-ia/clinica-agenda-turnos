@@ -1994,6 +1994,27 @@ describe("corregir el nombre de quien escribe", () => {
   });
 });
 
+describe("dejar de escribirle: respuesta al seguimiento de interesados", () => {
+  it("con dejar_de_contactar marca outreachOptOut en las fichas del número y lo audita sin datos", async () => {
+    const { clinic, patient } = await crearClinica();
+    const hija = await prisma.patient.create({ data: { clinicId: clinic.id, phone: patient.phone, name: "Hija Prueba" } });
+    const { deps } = fakeDeps({ respuestas: [respuesta({ dejar_de_contactar: true, respuesta_al_paciente: "Entendido, no le escribiremos más." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "sí" }, deps);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).outreachOptOut).toBe(true);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: hija.id } })).outreachOptOut).toBe(true);
+    const fila = await prisma.auditLog.findFirst({ where: { clinicId: clinic.id, action: "patient.outreach_opt_out" } });
+    expect(fila?.origin).toBe("whatsapp");
+    expect(JSON.stringify(fila)).not.toContain(patient.phone);
+  });
+
+  it("sin la marca no se toca nada", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps } = fakeDeps({ respuestas: [respuesta({ respuesta_al_paciente: "Claro." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "no gracias, todavía no" }, deps);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).outreachOptOut).toBe(false);
+  });
+});
+
 describe("correo electrónico del paciente: lo da, lo corrige o lo quita por WhatsApp", () => {
   const correoDe = async (id: string) => (await prisma.patient.findUniqueOrThrow({ where: { id } })).email;
 

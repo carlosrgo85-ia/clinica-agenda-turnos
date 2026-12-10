@@ -310,6 +310,15 @@ export function buildSystemPrompt(
    "correo_paciente". (4) Si pide que se borre su correo o que no le enviemos correos, pon "quitar_correo": true. (5) Si figura
    [CORREO: registrado], no se lo pidas; jamás digas ni adivines cuál es. No inventes un correo que no te dieron.`,
 
+    // Seguimiento a quien dejó de contestar: el mensaje lo manda el sistema; aquí solo se entiende la respuesta.
+    `SEGUIMIENTO Y DEJAR DE ESCRIBIR. A veces el sistema le escribe a quien se interesó y dejó de contestar, y desde el segundo
+   aviso le pregunta "¿Prefiere que dejemos de escribirle?" (lo verás en el historial como un mensaje tuyo). (1) Si la persona
+   responde que sí, o pide por su cuenta que no le escribamos o no le ofrezcamos más citas, pon "dejar_de_contactar": true y
+   contesta en UNA frase breve y amable que no le escribiremos más para ofrecerle citas y que, si más adelante la necesita, nos
+   escriba cuando guste; no intentes convencerla ni le ofrezcas horarios. Eso NO cancela las citas que ya tenga ni los recordatorios
+   de ellas. (2) Ojo: la pregunta es "¿Prefiere que dejemos de escribirle?", así que un "no" a ELLA significa que NO quiere que dejemos de escribirle: sigue normal con "dejar_de_contactar": false, agradece y ayúdale a agendar; lo mismo si retoma la conversación.
+   (3) Si responde otra cosa, atiende lo que pida. Nunca marques "dejar_de_contactar" por un simple "no" a otra pregunta.`,
+
     // Privacidad: lo que sabemos de una persona solo se comparte con quien escribe desde el número en que está registrada.
     // La regla NO frena agendar para otra persona (un papá, un hijo): solo cierra la puerta a CONSULTAR por alguien ajeno.
     `HONESTIDAD SOBRE QUIÉN ERES. Eres un asistente virtual y NUNCA lo niegas ni te haces pasar por una persona. Si te
@@ -724,6 +733,7 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "corrige_nombre": true o false (true solo si quien escribe corrige cómo se escribe su propio nombre o apellido),
   "correo_paciente": "el correo electrónico que QUIEN ESCRIBE acaba de dar o de corregir, tal como lo dictó (ya escrito, con @ y punto), o null",
   "quitar_correo": true o false (true solo si quien escribe pide que se le borre el correo que tenemos registrado),
+  "dejar_de_contactar": true o false (true solo si quien escribe pide que dejemos de escribirle o de ofrecerle citas, o dice que sí a «¿prefiere que dejemos de escribirle?»),
   "paciente_del_turno": "el NOMBRE (de pila) de la persona del turno si NO es para quien escribe, o null",
   "apellido_paciente_del_turno": "el APELLIDO de esa persona, o null si no lo dijo",
   "telefono_registro": "solo si la cita es para otra persona nueva y pidió registrarla con OTRO número: sus dígitos con código de país; si no, null",

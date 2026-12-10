@@ -608,6 +608,29 @@ export async function runAgentTurn(
   }
 
   /**
+   * Pidió que dejemos de escribirle (p. ej. respondió «sí» a «¿prefiere que dejemos de escribirle?» del seguimiento): se marca
+   * `outreachOptOut` en las fichas de este número y no se le vuelve a escribir por iniciativa nuestra (seguimientos, próxima cita,
+   * lista de espera). Los recordatorios de las citas que ya tenga no cambian. Nunca puede tumbar el turno.
+   */
+  if (primera.dejar_de_contactar) {
+    try {
+      const { count } = await prisma.patient.updateMany({ where: { clinicId: clinic.id, phone: from }, data: { outreachOptOut: true } });
+      if (count > 0) {
+        await recordSystemAudit({
+          origin: "whatsapp",
+          clinicId: clinic.id,
+          action: "patient.outreach_opt_out",
+          resourceType: "patients",
+          resourceId: patient.id,
+          details: { camposModificados: ["outreachOptOut"], fichas: count },
+        });
+      }
+    } catch (error) {
+      console.error(`No se pudo marcar "no contactar" (clínica ${clinic.id}):`, error);
+    }
+  }
+
+  /**
    * De quién es el turno. Se resuelve ANTES de buscar huecos, no al agendar:
    * si el turno es para una persona nueva, la regla de primera vez la manda
    * con el profesional principal, y los horarios que se ofrecen tienen que

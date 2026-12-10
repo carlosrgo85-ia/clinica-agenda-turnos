@@ -1,3 +1,8 @@
+import {
+  isValidLeadFollowUpAfterMinutes,
+  isValidLeadFollowUpAttempts,
+  isValidLeadFollowUpIntervalMinutes,
+} from "../services/lead-follow-up";
 import { Router } from "express";
 import { PERMISSIONS } from "../config/permissions";
 import { ALL_PLAN_FEATURE_IDS, PLAN_FEATURE_CATALOG, PLAN_FEATURES, planIncludes } from "../config/plan-features";
@@ -462,6 +467,18 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     res.status(400).json({ error: "`waitlistOffersEnabled` tiene que ser booleano." });
     return;
   }
+  if (b.leadFollowUpMaxAttempts !== undefined && !isValidLeadFollowUpAttempts(b.leadFollowUpMaxAttempts)) {
+    res.status(400).json({ error: "`leadFollowUpMaxAttempts` tiene que ser un entero de 0 a 5 (0 = sin seguimiento)." });
+    return;
+  }
+  if (b.leadFollowUpAfterMinutes !== undefined && !isValidLeadFollowUpAfterMinutes(b.leadFollowUpAfterMinutes)) {
+    res.status(400).json({ error: "`leadFollowUpAfterMinutes` tiene que ser un entero de 15 a 720 minutos." });
+    return;
+  }
+  if (b.leadFollowUpIntervalMinutes !== undefined && !isValidLeadFollowUpIntervalMinutes(b.leadFollowUpIntervalMinutes)) {
+    res.status(400).json({ error: "`leadFollowUpIntervalMinutes` tiene que ser un entero de 30 a 720 minutos." });
+    return;
+  }
   if (b.nextVisitOutreachEnabled !== undefined && typeof b.nextVisitOutreachEnabled !== "boolean") {
     res.status(400).json({ error: "`nextVisitOutreachEnabled` tiene que ser booleano." });
     return;
@@ -527,6 +544,9 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.assistantName !== undefined) data.assistantName = typeof b.assistantName === "string" && b.assistantName.trim() ? b.assistantName.trim() : null;
   if (b.nextVisitOutreachEnabled !== undefined) data.nextVisitOutreachEnabled = b.nextVisitOutreachEnabled;
   if (b.waitlistOffersEnabled !== undefined) data.waitlistOffersEnabled = b.waitlistOffersEnabled;
+  if (b.leadFollowUpMaxAttempts !== undefined) data.leadFollowUpMaxAttempts = b.leadFollowUpMaxAttempts;
+  if (b.leadFollowUpAfterMinutes !== undefined) data.leadFollowUpAfterMinutes = b.leadFollowUpAfterMinutes;
+  if (b.leadFollowUpIntervalMinutes !== undefined) data.leadFollowUpIntervalMinutes = b.leadFollowUpIntervalMinutes;
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;
   if (b.assistantDisclosedInProfile !== undefined) data.assistantDisclosedInProfile = b.assistantDisclosedInProfile;
   if (b.nextVisitOutreachLeadDays !== undefined) data.nextVisitOutreachLeadDays = b.nextVisitOutreachLeadDays;
