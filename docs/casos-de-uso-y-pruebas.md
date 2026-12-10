@@ -821,6 +821,7 @@ paciente con fecha sugerida dentro de los días de anticipación, sin turno, con
 | PA-10 | La invitación de una cita llega al calendario del profesional (con su UID «…@pontic») | `calendar-sync` NO la copia como bloqueo: el turno no aparece dos veces y, si la cita se cancela o se borra, no queda un bloqueo fantasma. Un evento ajeno de verdad sí se sigue copiando. | Auto (Google y Outlook) |
 | PA-11 | Llega una nota de voz y la transcripción no está activa | El paciente recibe un solo mensaje pidiendo que la escriba; en Monitoreo queda «Llegó una nota de voz y la transcripción no está activa» con el motivo (una vez cada 6 horas por clínica). | Auto |
 | PA-12 | Detalle de la clínica → «Notas de voz de WhatsApp» | Dice «Activa» o qué falta (variable de Google ilegible o ausente, plan sin la función); «Volver a comprobar» refresca. | Auto (servicio); pantalla Manual |
+| PA-13 | Se le ofrecen horarios y responde «hoy a las 5:30» / «el jueves a las 2» (hora sin am/pm que corresponde a uno ofrecido) | Se toma como elegida: va directo a pedir nombre, apellido y correo, **sin** repetir el horario ni preguntar «¿se lo dejo agendado?», y sin decir que ese horario no existe. | Auto (la regla llega); conducta Manual (hora actual de la clínica) |
 | PA-06 | Agregar y borrar un comentario | Se agrega con autor y fecha, sale del más nuevo al más viejo, no se edita, y se borra solo desde su paciente y su clínica. | Auto |
 | PA-07 | Fecha sugerida imposible (`31/02`) | Se rechaza, no se corre al mes siguiente. | Auto |
 | PA-08 | Buscar por nombre, apellido o teléfono, y filtrar por rango de fecha sugerida | Con el filtro, lo más próximo primero: es la lista de "a quién darle cita para esa fecha". | Auto |
@@ -929,6 +930,9 @@ Cubierto por `email-address.test.ts`, `patient-email.test.ts`, `reminders.test.t
 | CE-06 | Falla el correo | El WhatsApp sale igual; evento `correo_envio` en Monitoreo sin la dirección. | Auto |
 | CE-07 | Falla WhatsApp pero sale el correo | La marca de «ya se avisó» no se libera (no se duplica). | Auto |
 | CE-08 | Editar en la ficha | Valida la forma; vacío lo borra; sale en la auditoría como campo modificado. | Auto |
+| CE-12 | Persona nueva agenda por WhatsApp (Chat de pruebas) | Cuando el asistente pide el nombre y el apellido, **pide en la misma pregunta su correo (opcional)**. | Auto (la regla llega); conducta Manual |
+| CE-13 | Da solo el nombre y el apellido | Se agenda igual; no insiste con el correo. | Manual |
+| CE-14 | Da el nombre, el apellido y el correo | Queda agendada y el sistema responde «Registré su correo: …, lo usaremos para enviarle recordatorios»; el correo queda en la ficha. | Auto (guardar); conducta Manual |
 | CE-09 | Nuevo paciente desde Pacientes, con correo, Instagram y Facebook | Los tres son opcionales; si traen un valor mal escrito se rechaza con el motivo y no se crea la ficha. | Auto |
 | CE-10 | Nuevo paciente con un WhatsApp inválido para su país (ej. 9 dígitos con 52, o sin código de país) | Se rechaza con el motivo. El `521` + 10 dígitos de México se acepta. | Auto |
 | CE-11 | Editar Instagram / Facebook en la ficha | Se guardan sin @ y en minúsculas; vacío los borra; sale en la auditoría solo el nombre del campo. | Auto |

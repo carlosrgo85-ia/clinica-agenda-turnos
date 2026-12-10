@@ -1911,8 +1911,25 @@ describe("no se agenda sin el nombre y el apellido", () => {
     } finally {
       log.mockRestore();
     }
-    expect(llamadas.enviados).toEqual(["Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"]);
+    // Sin correo registrado, la misma frase pide también el correo (opcional).
+    expect(llamadas.enviados).toEqual([
+      "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su correo electrónico para enviarle también el recordatorio. ¿Me los indica?",
+    ]);
     expect(await citas(clinic.id)).toBe(0);
+  });
+
+  it("si ya tiene correo, la frase fija pide solo el nombre y el apellido", async () => {
+    const { clinic, patient } = await crearClinica();
+    await conNombre(clinic, patient.id, null);
+    const conCorreo = await prisma.patient.update({ where: { id: patient.id }, data: { email: "ana@example.com" } });
+    const { deps, llamadas } = fakeDeps({ bookOk: true, respuestas: [confirmar()], interpretThrows: 1 });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await runAgentTurn({ clinic, patient: conCorreo, from: patient.phone, text: "las 9" }, deps);
+    } finally {
+      log.mockRestore();
+    }
+    expect(llamadas.enviados).toEqual(["Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"]);
   });
 
   it("reprogramar una cita que ya tiene no pide el nombre de nuevo", async () => {

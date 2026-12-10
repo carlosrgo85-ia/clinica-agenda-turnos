@@ -1003,6 +1003,7 @@ export async function runAgentTurn(
       const aviso = pideElNombre
         ? `AVISO: la cita NO se agendó todavía: falta el nombre y el apellido de la persona del turno. ` +
           `NO digas que quedó agendada ni que la reservaste. Pide su nombre y apellido en UNA sola pregunta corta ` +
+          `${patient.email ? "" : "—y en esa misma pregunta, su correo electrónico, que es opcional: «si gusta, su correo para enviarle también el recordatorio»— "}` +
           `y dile que con eso la dejas agendada${elegido ? ` (horario elegido: ${elegido})` : ""}. Nada más: sin disculpas largas ni otros horarios.`
         : `AVISO: NO se pudo ${queSeIntentaba} que el/la paciente confirmó (${describeBookingFailure(booking.reason)}). ` +
           `Todavía no quedó nada hecho: NO digas que quedó agendada ni que se cambió. ` +
@@ -1051,7 +1052,9 @@ export async function runAgentTurn(
           confirmacion_explicita: false,
           turno_a_modificar: null,
           respuesta_al_paciente: pideElNombre
-            ? "Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"
+            ? patient.email
+              ? "Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"
+              : "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su correo electrónico para enviarle también el recordatorio. ¿Me los indica?"
             : "Disculpe, no pude concretar ese horario. ¿Me indica qué otro día u hora le queda bien para intentarlo de nuevo?",
         };
         mensajeDeUbicacion = null;

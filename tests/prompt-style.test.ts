@@ -42,10 +42,15 @@ describe("el trato de usted", () => {
     expect(prompt).toContain('no marques "confirmacion_explicita" hasta que');
   });
 
-  it("el system prompt pide el correo una sola vez, sin condicionar la cita, y no deja que el modelo lo repita", () => {
-    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false });
-    expect(prompt).toContain("Correo electrónico (opcional)");
-    expect(prompt).toContain("ofrécele UNA sola vez");
+  it("el system prompt SIEMPRE pide el correo (opcional) junto con el nombre, una sola vez, sin condicionar la cita, y no deja que el modelo lo repita", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false }).replace(/\s+/g, " ");
+    expect(prompt).toContain("Correo electrónico (opcional, pero SIEMPRE se pide)");
+    // Se pide en la MISMA pregunta que el nombre y el apellido (si figura sin registrar), y es opcional: se agenda igual.
+    expect(prompt).toContain("pide también su correo electrónico");
+    expect(prompt).toContain("¿Me indica su nombre y apellido y, si gusta, su correo electrónico");
+    expect(prompt).toContain("el correo es OPCIONAL");
+    expect(prompt).toContain("agenda igual");
+    expect(prompt).toContain("pídeselo SIEMPRE una vez");
     expect(prompt).toContain("NUNCA condiciones agendar");
     expect(prompt).toContain("tú NO repitas el correo");
     expect(prompt).toContain('"correo_paciente"');
@@ -311,5 +316,22 @@ describe("la lista de espera en el prompt", () => {
     // Límites honestos: nada de escasez ni urgencias inventadas.
     expect(prompt).toContain("Sin presionar ni inventar");
     expect(prompt).toContain("escasez");
+  });
+});
+
+describe("elegir un horario ya ofrecido", () => {
+  it("lo que elige la persona se interpreta contra la lista ofrecida: sin paso de más y sin negar un horario que sí se ofreció", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: false }).replace(/\s+/g, " ");
+    expect(prompt).toContain("ELEGIR UN HORARIO");
+    expect(prompt).toContain("esa respuesta ES su elección");
+    // Formas de escribirlo que no pueden cambiar el resultado.
+    expect(prompt).toContain('"las 2" o "5:30" para 14:00 o 17:30');
+    expect(prompt).toContain("SIEMPRE contra la lista que ofreciste");
+    // Sin confirmación de más.
+    expect(prompt).toContain('sin repetir el horario ni preguntar "¿se lo dejo agendado?"');
+    // El fallo real: decir que un horario ofrecido no existe por escribirlo sin am/pm.
+    expect(prompt).toContain('NUNCA digas que un horario que SÍ ofreciste "no está disponible"');
+    // Solo se aclara si es ambiguo de verdad.
+    expect(prompt).toContain("solo si lo que dijo coincide con más de uno de los que ofreciste o con ninguno");
   });
 });
