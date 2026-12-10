@@ -24,6 +24,8 @@ interface ClinicDetail {
   contactPhone: string | null;
   website: string | null;
   address: string | null;
+  /** Otras señas o puntos de referencia de la dirección (opcional, una línea). */
+  addressNotes?: string | null;
   googleBusinessUrl: string | null;
   privacyNoticeUrl?: string | null;
   services: string;
