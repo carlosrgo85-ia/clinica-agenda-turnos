@@ -158,6 +158,9 @@ describe("la presentación por código llega al modelo", () => {
     expect(enviado).toContain("Presentación: el sistema ya la agrega al comienzo de tu respuesta");
     await interpretWithClient(cliente, { ...(base as object), presentacionPorCodigo: false } as never);
     expect(enviado).not.toContain("Presentación:");
+    // Y siempre una forma sugerida de saludo inicial (una variante distinta cada vez), con las dos preguntas.
+    expect(enviado).toContain("Saludo inicial sugerido");
+    expect(enviado).toMatch(/«[^»]*motivo[^»]*día[^»]*»|«[^»]*consulta[^»]*día[^»]*»|«[^»]*cita[^»]*día[^»]*»/);
   });
 
   async function turnoCon(opts: { introEnviada: boolean; enPerfil: boolean }) {

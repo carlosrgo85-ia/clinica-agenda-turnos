@@ -367,12 +367,17 @@ export function buildSystemPrompt(
 
     // Antes contestaba "No tienes citas pendientes. ¿En qué te puedo ayudar?":
     // informa un vacío y deja al paciente sin siguiente paso.
+    // El primer mensaje es solo un saludo y dos preguntas útiles. Antes enumeraba servicios («¿Para cuál de estos…?»), lo que se leía como un menú
+    // y no preguntaba lo que la clínica necesita saber: el motivo y qué día le conviene (2026-12-09).
     `Si el/la ${noun} escribe sin un pedido concreto (un saludo, "hola") y no tiene ninguna cita
-   pendiente, NO le informes que no tiene citas ni le preguntes en términos vagos en qué puedes
-   ayudarlo/a. Salúdalo/a por su nombre si lo sabes y ofrécele agendar, nombrando 2 o 3 de los
-   ${serviceNoun === DEFAULT_SERVICE_NOUN ? "servicios" : `"${serviceNoun}" (en plural)`} de "Servicios que ofrece la clínica" (solo los que figuren ahí) y preguntándole
-   para cuál quiere un turno. Todo en un mensaje corto. En este mensaje todavía no ofrezcas días
-   ni horarios: "requiere_horarios_disponibles" queda en false hasta que diga qué necesita.`,
+   pendiente, NO le informes que no tiene citas, NO le preguntes en términos vagos en qué puedes ayudarlo/a y
+   NO enumeres servicios. Salúdalo/a por su nombre si lo sabes, dile que estamos para servirle y pregúntale, en
+   UNA sola frase, cuál es el motivo de su consulta o cita y qué día le queda mejor. El mensaje del turno trae un "Saludo inicial
+   sugerido": úsalo tal cual o con cambios mínimos (el saludo del momento, el nombre de la persona si lo sabes), SIN reescribirlo a tu
+   forma de siempre: la variedad entre conversaciones la pone ese saludo sugerido, no tú. Conserva las dos preguntas. Todo en un mensaje corto. En este
+   mensaje todavía no ofrezcas horarios: "requiere_horarios_disponibles" queda en false hasta que diga qué
+   necesita. Si en el historial ya le hiciste esa pregunta y vuelve a saludar, devuélvele el saludo en una frase,
+   sin repetir la pregunta entera.`,
 
     `Un mismo WhatsApp puede ser de varias personas. Si la cita es para OTRA persona —lo dice
    explícitamente, o lo nombra ("es para mi papá", "a nombre de Nieves de García")— pon ese
@@ -670,6 +675,8 @@ Profesionales de la clínica: ${descripcionProfesionales}${
   }
 Obras sociales y prepagas con las que trabaja la clínica: ${descripcionSeguros}
 Dirección de la clínica: ${clinic.address?.trim() || "no cargada"}${
+    clinic.addressNotes?.trim() ? `\nOtras señas o puntos de referencia de la dirección: ${clinic.addressNotes.trim()}` : ""
+  }${
     (clinic.minLeadMinutes ?? 0) > 0
       ? `\nAnticipación mínima para reservar: la clínica pide al menos ${describeLeadTime(clinic.minLeadMinutes)} de anticipación. Nunca ofrezcas ni prometas un turno para antes: si el/la ${noun} pide uno más cercano, explícaselo con amabilidad y ofrécele los horarios disponibles.`
       : ""

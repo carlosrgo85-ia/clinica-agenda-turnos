@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { ABANDONED_AFTER_MS } from "../src/jobs/inbound-sweeper";
 import { prisma } from "../src/db/client";
 import { encryptToken } from "../src/services/crypto";
 import {
   DEBOUNCE_MS,
+  GREETING_DEBOUNCE_MS,
   MAX_WAIT_MS,
+  debounceMsFor,
+  isGreetingOnly,
   claimConversationBatch,
   enqueueInboundMessage,
   joinBatch,
@@ -289,5 +293,48 @@ describe("joinBatch", () => {
     ];
 
     expect(joinBatch(batch)).toBe("Agendar la cita\nPara mañana");
+  });
+});
+
+describe("la espera antes de contestar (2026-12-09)", () => {
+  it("un saludo suelto espera más que un mensaje normal, y las dos esperas quedan por debajo del tope y del barrido", () => {
+    expect(DEBOUNCE_MS).toBe(16_000);
+    expect(GREETING_DEBOUNCE_MS).toBeGreaterThan(DEBOUNCE_MS);
+    expect(GREETING_DEBOUNCE_MS).toBeLessThan(MAX_WAIT_MS);
+    // El tope corta la espera de quien escribe sin parar: tiene que dejar pasar la del saludo, y el barrido de huérfanos no puede adelantarse a ninguna.
+    expect(ABANDONED_AFTER_MS).toBeGreaterThan(GREETING_DEBOUNCE_MS + MAX_WAIT_MS);
+    expect(debounceMsFor("Hola")).toBe(GREETING_DEBOUNCE_MS);
+    expect(debounceMsFor("Quiero una cita")).toBe(DEBOUNCE_MS);
+  });
+
+  it("reconoce los saludos (con acentos, signos, mayúsculas y letras repetidas) y nada más", () => {
+    for (const saludo of ["Hola", "hola!", "HOLAAAA", "Buenas noches", "buenas tardes", "Buen día", "Hola, buenas tardes", "Hola ¿cómo están?", "saludos", "Buenos días doctor"]) {
+      expect(isGreetingOnly(saludo), saludo).toBe(true);
+    }
+    for (const no of ["Hola, quiero una cita", "Buenas tardes, ¿tienen lugar mañana?", "Tengo una molestia", "11:00", "sí", "", "   ", "👍", "Hola preciosa", "una limpieza"]) {
+      expect(isGreetingOnly(no), no).toBe(false);
+    }
+  });
+
+  it("«Hola» y «Buenas noches» seguidos salen en UN solo lote (el intento del último se los lleva), no en dos respuestas", async () => {
+    const clinicId = await crearClinica();
+    await encolarHace(clinicId, GREETING_DEBOUNCE_MS - 4000, "Hola");
+    const ultimo = await encolarHace(clinicId, GREETING_DEBOUNCE_MS - 9000, "Buenas noches");
+    // Despierta el intento del segundo mensaje (el último): se lleva los dos.
+    const batch = await claimConversationBatch({ clinicId, patientPhone: TELEFONO, notNewerThan: ultimo });
+    expect(batch.map((m) => m.text)).toEqual(["Hola", "Buenas noches"]);
+    expect(joinBatch(batch)).toBe("Hola\nBuenas noches");
+    expect(await quedanPendientes(clinicId)).toBe(0);
+  });
+
+  it("el intento del saludo, que despierta después, ya no encuentra nada que contestar (no hay una segunda respuesta)", async () => {
+    const clinicId = await crearClinica();
+    const saludo = await encolarHace(clinicId, GREETING_DEBOUNCE_MS + 100, "Hola");
+    const pedido = await encolarHace(clinicId, DEBOUNCE_MS + 100, "Quiero una cita para mañana");
+    // Primero despierta el del pedido (su espera normal es más corta que la del saludo): se lleva los dos.
+    const primero = await claimConversationBatch({ clinicId, patientPhone: TELEFONO, notNewerThan: pedido });
+    expect(primero.map((m) => m.text)).toEqual(["Hola", "Quiero una cita para mañana"]);
+    // Después despierta el del saludo: la cola ya está vacía.
+    expect(await claimConversationBatch({ clinicId, patientPhone: TELEFONO, notNewerThan: saludo })).toEqual([]);
   });
 });

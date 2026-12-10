@@ -14,7 +14,7 @@ import type { Clinic } from "@prisma/client";
  * frases hechas haría que el mensaje siguiente sonara de otra región.
  */
 export function buildLocationMessage(
-  clinic: Pick<Clinic, "name" | "address" | "googleBusinessUrl">
+  clinic: Pick<Clinic, "name" | "address" | "googleBusinessUrl"> & { addressNotes?: string | null }
 ): string | null {
   const address = clinic.address?.trim() || null;
   const link = googleMapsLink(clinic);
@@ -25,9 +25,13 @@ export function buildLocationMessage(
 
   // Sin dirección cargada el encabezado no puede anunciar una: quedaría
   // "Dirección de X:" y abajo nada.
-  if (!address) return `Cómo llegar a ${clinic.name}: ${link}`;
+  // Las señas (puntos de referencia) van pegadas a la dirección: es lo que ayuda a quien llega y no encuentra el lugar.
+  const senas = clinic.addressNotes?.replace(/\s+/g, " ").trim() || null;
+
+  if (!address) return [`Cómo llegar a ${clinic.name}: ${link}`, ...(senas ? ["", `Referencias: ${senas}`] : [])].join("\n");
 
   const lineas = [`Dirección de ${clinic.name}:`, address];
+  if (senas) lineas.push(`Referencias: ${senas}`);
   if (link) lineas.push("", `Cómo llegar: ${link}`);
 
   return lineas.join("\n");

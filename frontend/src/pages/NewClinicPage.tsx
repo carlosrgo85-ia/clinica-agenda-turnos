@@ -46,6 +46,7 @@ const emptyForm = {
   contactPhone: "",
   website: "",
   address: "",
+  addressNotes: "",
   whatsappPhoneNumberId: "",
   whatsappWabaId: "",
   whatsappToken: "",
@@ -166,6 +167,7 @@ export function NewClinicPage() {
         contactPhone: form.contactPhone || undefined,
         website: form.website || undefined,
         address: form.address || undefined,
+        addressNotes: form.addressNotes.trim() || undefined,
         whatsappPhoneNumberId: form.whatsappPhoneNumberId,
         whatsappWabaId: form.whatsappWabaId || undefined,
         whatsappToken: form.whatsappToken,
@@ -302,6 +304,16 @@ export function NewClinicPage() {
                 id="clinic-address"
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+              />
+            </div>
+            <div className="field">
+              <Label htmlFor="clinic-address-notes">Otras señas o puntos de referencia (opcional)</Label>
+              <Input
+                id="clinic-address-notes"
+                maxLength={300}
+                placeholder="Ej. Entre Av. Chapultepec y Durango, frente al banco, cuarto piso"
+                value={form.addressNotes}
+                onChange={(e) => setForm((f) => ({ ...f, addressNotes: e.target.value }))}
               />
             </div>
             <div style={{ display: "flex", gap: 12 }}>

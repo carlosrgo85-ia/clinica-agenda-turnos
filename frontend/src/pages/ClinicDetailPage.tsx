@@ -173,6 +173,7 @@ export function ClinicDetailPage() {
     contactPhone: "",
     website: "",
     address: "",
+    addressNotes: "",
     googleBusinessUrl: "",
     privacyNoticeUrl: "",
     services: "",
@@ -232,6 +233,7 @@ export function ClinicDetailPage() {
         contactPhone: clinicData.contactPhone ?? "",
         website: clinicData.website ?? "",
         address: clinicData.address ?? "",
+        addressNotes: clinicData.addressNotes ?? "",
         googleBusinessUrl: clinicData.googleBusinessUrl ?? "",
         privacyNoticeUrl: clinicData.privacyNoticeUrl ?? "",
         services: clinicData.services,
@@ -307,6 +309,7 @@ export function ClinicDetailPage() {
         contactPhone: form.contactPhone || null,
         website: form.website || null,
         address: form.address || null,
+        addressNotes: form.addressNotes.trim() || null,
         googleBusinessUrl: form.googleBusinessUrl || null,
         privacyNoticeUrl: form.privacyNoticeUrl.trim() || null,
         services: form.services,
@@ -565,6 +568,22 @@ export function ClinicDetailPage() {
             value={form.address}
             onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
           />
+        </div>
+
+        <div className="field">
+          <Label htmlFor="detail-address-notes">Otras señas o puntos de referencia (opcional)</Label>
+          <Input
+            id="detail-address-notes"
+            maxLength={300}
+            placeholder="Ej. Entre Av. Chapultepec y Durango, frente al banco, edificio azul, cuarto piso"
+            disabled={!canEdit}
+            value={form.addressNotes}
+            onChange={(e) => setForm((f) => ({ ...f, addressNotes: e.target.value }))}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: 0 }}>
+            Ayuda a quien llega y no encuentra el lugar con la dirección sola. Se le manda al paciente junto con la ubicación («Referencias: …») y el asistente la usa
+            si le preguntan cómo llegar. Una línea, hasta 300 caracteres.
+          </p>
         </div>
 
         <div style={{ display: "flex", gap: 12 }}>

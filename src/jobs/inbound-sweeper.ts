@@ -28,7 +28,7 @@ import { claimConversationBatch, joinBatch } from "../services/inbound-queue";
  * webhook que todavía está esperando, y el paciente recibiría la respuesta
  * partida — justo lo que esto viene a evitar.
  */
-export const ABANDONED_AFTER_MS = 2 * 60_000;
+export const ABANDONED_AFTER_MS = 4 * 60_000;
 
 /** Inyectable para poder probar el barrido sin llamar al modelo. */
 export type RunTurn = typeof runAgentTurn;

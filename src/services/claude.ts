@@ -1,3 +1,4 @@
+import { pickInitialGreeting } from "../prompts/greetings";
 import { momentoDelDia } from "../prompts/time-of-day";
 import { clinicMinutesFromMidnight } from "./time";
 import Anthropic from "@anthropic-ai/sdk";
@@ -270,6 +271,7 @@ export async function interpretWithClient(
   const userMessage = `
 Fecha y hora actual: ${ahora.toLocaleString(localeDe(params.clinic), { timeZone: params.clinic.timezone })}
 Momento del día: ${momento}
+Saludo inicial sugerido (úsalo SOLO si la persona únicamente saluda: dilo tal cual o con cambios mínimos, sin reescribirlo a tu forma de siempre; conserva las dos preguntas): «${pickInitialGreeting(momento, params.clinic.name)}»
 ${recordatorioDeTratamiento(params.clinic.country, params.clinic.serviceNoun)}
 Paciente de primera vez: ${params.esPrimeraVez ? "sí" : "no"}${
     params.presentacionPorCodigo

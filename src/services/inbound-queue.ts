@@ -14,7 +14,7 @@ import { prisma } from "../db/client";
  * La solución es esperar a que deje de escribir. Cada mensaje entrante:
  *
  * 1. se guarda en `PendingInboundMessage` (no se procesa todavía),
- * 2. espera `DEBOUNCE_MS`,
+ * 2. espera `debounceMsFor(texto)` (`DEBOUNCE_MS`; más si es solo un saludo),
  * 3. intenta quedarse con TODOS los pendientes de esa conversación.
  *
  * El paso 3 solo tiene éxito si en esos segundos no llegó nada nuevo. Si el
@@ -31,8 +31,46 @@ import { prisma } from "../db/client";
  * uno solo para todas.
  */
 
-/** Cuánto se espera, sin mensajes nuevos, antes de contestar. */
-export const DEBOUNCE_MS = 5_000;
+/**
+ * Cuánto se espera, sin mensajes nuevos, antes de contestar. Era 5 s; se subió a 8 y luego a **16** (2026-12-09): la gente suele mandar el saludo y la petición en mensajes
+ * separados, y a las personas mayores les lleva más tiempo escribir el siguiente. Cubre una pausa de hasta 16 s entre mensajes; a cambio, cada respuesta sale ~8 s más tarde.
+ */
+export const DEBOUNCE_MS = 16_000;
+
+/**
+ * Cuánto se espera cuando el mensaje es **solo un saludo** («Hola», «buenas noches»): casi siempre la petición real viene en el mensaje que sigue, y
+ * contestar el saludo suelto produce dos respuestas (2026-12-09: «Hola» y «Buenas noches» se contestaron por separado, con la misma pregunta dos veces).
+ * Si llega otro mensaje, ése tiene su propia espera (la normal): el saludo no retiene a quien ya escribió lo que quería. Tiene que quedar por debajo de
+ * `MAX_WAIT_MS` (si no, el tope cortaría la espera del saludo) y, sumado a él, por debajo del umbral del barrido de huérfanos.
+ */
+export const GREETING_DEBOUNCE_MS = 30_000;
+
+const PALABRAS_DE_SALUDO = new Set([
+  "hola", "ola", "buenas", "buenos", "buen", "dia", "dias", "tarde", "tardes", "noche", "noches", "saludos", "hey", "hi", "hello", "helo",
+  "que", "tal", "como", "esta", "estas", "estan", "ustedes", "usted", "doctor", "doctora", "dr", "dra", "clinica", "buenisimas",
+]);
+
+/**
+ * ¿El mensaje es solo un saludo? Sin acentos ni signos, y con las letras repetidas de más recortadas («holaaa» → «hola»). Conservador: cualquier palabra
+ * fuera del vocabulario de saludos («hola, quiero una cita») lo convierte en un mensaje normal. Hasta 6 palabras.
+ */
+export function isGreetingOnly(text: string): boolean {
+  const limpio = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/([a-z])\1{2,}/g, "$1")
+    .trim();
+  if (!limpio) return false;
+  const palabras = limpio.split(/\s+/);
+  return palabras.length <= 6 && palabras.every((p) => PALABRAS_DE_SALUDO.has(p));
+}
+
+/** Cuánto espera el intento de ESTE mensaje antes de intentar llevarse el lote. */
+export function debounceMsFor(text: string): number {
+  return isGreetingOnly(text) ? GREETING_DEBOUNCE_MS : DEBOUNCE_MS;
+}
 
 /**
  * Tope para que alguien que escribe sin parar reciba respuesta igual.
@@ -40,7 +78,7 @@ export const DEBOUNCE_MS = 5_000;
  * Sin esto la ventana se estira indefinidamente: mientras sigan llegando
  * mensajes, ningún intento junta el lote y el paciente no recibe nada.
  */
-export const MAX_WAIT_MS = 30_000;
+export const MAX_WAIT_MS = 90_000;
 
 export interface PendingMessage {
   text: string;
@@ -66,7 +104,7 @@ export async function enqueueInboundMessage(params: {
  *
  * Al tomar un lote se borra de la cola, así que durante esa espera el mensaje no existe en ningún
  * lado: si el proceso muere ahí, se pierde y el paciente queda en visto. Con esta fila, el barrido
- * (`inbound-sweeper`) lo rescata a los 2 minutos como a cualquier lote abandonado. Devuelve el id
+ * (`inbound-sweeper`) lo rescata a los 4 minutos como a cualquier lote abandonado. Devuelve el id
  * para que el turno la reclame con `reclaimRequeuedMessage()` cuando siga vivo.
  */
 export async function requeueMessageForRetry(params: {

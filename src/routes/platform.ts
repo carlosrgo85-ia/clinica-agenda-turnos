@@ -20,6 +20,7 @@ import { whatsAppTokenError } from "../services/whatsapp-token";
 import { normalizePostalCode, postalCodeError } from "../services/postal-code";
 import { prisma } from "../db/client";
 import { isValidAssistantName } from "../services/assistant-name";
+import { isValidAddressNotes, normalizeAddressNotes, ADDRESS_NOTES_MAX_LENGTH } from "../services/address-notes";
 import { voiceTranscriptionStatus } from "../services/voice-notes";
 import { isValidServiceNoun } from "../services/service-noun";
 import { isValidPrivacyNoticeUrl } from "../services/privacy-notice";
@@ -156,6 +157,7 @@ platformRouter.post("/clinics", requirePermission(PERMISSIONS.CLINICAS_CREAR), a
     contactPhone,
     website,
     address,
+    addressNotes,
     googleBusinessUrl,
     workingHours,
     minLeadMinutes,
@@ -249,6 +251,7 @@ platformRouter.post("/clinics", requirePermission(PERMISSIONS.CLINICAS_CREAR), a
     ...(typeof contactPhone === "string" && contactPhone ? { contactPhone } : {}),
     ...(typeof website === "string" && website ? { website } : {}),
     ...(typeof address === "string" && address ? { address } : {}),
+    ...(normalizeAddressNotes(addressNotes) ? { addressNotes: normalizeAddressNotes(addressNotes) } : {}),
     ...(typeof googleBusinessUrl === "string" && googleBusinessUrl ? { googleBusinessUrl } : {}),
     ...(typeof privacyNoticeUrl === "string" && privacyNoticeUrl.trim() ? { privacyNoticeUrl: privacyNoticeUrl.trim() } : {}),
   });
@@ -422,6 +425,11 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     });
     return;
   }
+  // Las señas de la dirección son opcionales (vacío o null las quita): una línea de hasta 300 caracteres.
+  if (b.addressNotes !== undefined && !isValidAddressNotes(b.addressNotes)) {
+    res.status(400).json({ error: `\`addressNotes\` tiene que ser un texto de hasta ${ADDRESS_NOTES_MAX_LENGTH} caracteres.` });
+    return;
+  }
   // El nombre del asistente es opcional (vacío o null lo quita): letras, espacios, apóstrofo, punto o guion, de 2 a 30 caracteres.
   if (b.assistantName !== undefined && b.assistantName !== null && b.assistantName !== "" && !isValidAssistantName(b.assistantName)) {
     res.status(400).json({ error: "`assistantName` tiene que ser un nombre de una línea, de 2 a 30 caracteres, solo con letras, espacios, apóstrofo, punto o guion (ej. \"Andy\")." });
@@ -515,6 +523,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.active !== undefined) data.active = b.active;
   if (b.minLeadMinutes !== undefined) data.minLeadMinutes = b.minLeadMinutes;
   if (b.serviceNoun !== undefined) data.serviceNoun = (b.serviceNoun as string).trim();
+  if (b.addressNotes !== undefined) data.addressNotes = normalizeAddressNotes(b.addressNotes);
   if (b.assistantName !== undefined) data.assistantName = typeof b.assistantName === "string" && b.assistantName.trim() ? b.assistantName.trim() : null;
   if (b.nextVisitOutreachEnabled !== undefined) data.nextVisitOutreachEnabled = b.nextVisitOutreachEnabled;
   if (b.waitlistOffersEnabled !== undefined) data.waitlistOffersEnabled = b.waitlistOffersEnabled;

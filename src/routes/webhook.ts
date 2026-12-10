@@ -5,7 +5,7 @@ import { extractAdSourceId, recordCampaignContact } from "../services/campaigns"
 import { findClinicByPhoneNumberId } from "../repositories/clinics.repository";
 import { getOrCreateConversationPatient } from "../repositories/patients.repository";
 import {
-  DEBOUNCE_MS,
+  debounceMsFor,
   claimConversationBatch,
   enqueueInboundMessage,
   joinBatch,
@@ -147,7 +147,8 @@ webhookRouter.post("/", async (req, res) => {
     return;
   }
 
-  await sleep(DEBOUNCE_MS);
+  // Más espera si es solo un saludo («Hola»): lo más probable es que la petición real venga en el mensaje que sigue.
+  await sleep(debounceMsFor(text));
 
   try {
     const batch = await claimConversationBatch({

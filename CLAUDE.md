@@ -436,6 +436,9 @@ meter lógica específica de un rubro en el código.
 
 ## La ubicación de la clínica
 
+**Otras señas o puntos de referencia (2026-12-09).** `Clinic.addressNotes` (opcional, una línea, hasta 300 caracteres; `services/address-notes.ts`): lo que ayuda a quien llega y no encuentra el lugar con la dirección sola («Entre Av. Chapultepec y Durango, frente al banco, cuarto piso»). Se edita en el detalle de la clínica y en el alta, va **pegado a la dirección en el mensaje de ubicación** («Referencias: …»,
+antes del link) y el asistente lo ve junto a la dirección para contestar «¿cómo llego?». Los saltos de línea se vuelven espacios. Solo con señas y sin dirección ni link no se manda nada (no hay a dónde llegar).
+
 Hay **dos** momentos en que se manda la dirección y el
 link de Google Maps (desde el 2026-11-26 **dentro de la misma respuesta**, detrás de la confirmación y antes del aviso de privacidad, no como un mensaje aparte: dos mensajes seguidos molestaban igual que con la presentación) (`services/location.ts` → `buildLocationMessage()`):
 
@@ -1850,6 +1853,7 @@ Dos reglas de estilo (`prompts/system-prompt.ts`), decididas el 2026-11-18 al pr
   contra la lista que se ofreció, no contra todo el reloj, y se va directo a lo que falte (nombre, apellido y correo) o se confirma; **sin repetir el horario ni preguntar «¿se lo dejo agendado?»** y sin decir que un horario ofrecido «no está disponible» por haberlo escrito sin am/pm. Solo se aclara si coincide con más de uno o con ninguno.
   Antes la misma acción tomaba uno o dos pasos según cómo la escribiera la persona (en un chat real «Mañana a las 11:00» iba directo al nombre y «Hoy a las 5:30» repetía el horario). **Medido con el modelo real** (mismo historial y misma hora, 6 intentos): «Hoy a las 5:30», sin la regla 0 de 6 iban directo al nombre; con la regla, 5 de 6;
   «Mañana a las 11:00» y variantes con la hora clara, 100 % directo en ambos casos. Al medir hay que cuidar la hora del reloj: un horario «de hoy» que ya pasó se contesta (con razón) que ya pasó. Regla de prompt: probabilística.
+- **El primer mensaje a quien solo saluda (2026-12-09)** es un saludo y UNA frase que pregunta **el motivo de su consulta o cita y qué día le queda mejor** («Buenas noches, estamos para servirle. ¿Cuál es el motivo de su consulta o cita y qué día le queda mejor?»). **No enumera servicios** (se leía como un menú y no preguntaba lo que la clínica necesita saber), no ofrece horarios todavía, y si ya hizo esa pregunta y la persona vuelve a saludar, devuelve el saludo sin repetirla. **No es monótono: lo varía el CÓDIGO.** `prompts/greetings.ts` tiene 10 variantes (todas de usted, con las dos preguntas, ninguna enumera servicios) y cada turno le sugiere una al modelo con el saludo del momento («Saludo inicial sugerido»), que la dice tal cual o con cambios mínimos. Antes, con una sola frase de ejemplo en el prompt, el modelo la copiaba igual 9 de 9 veces («Buenas noches, estamos para servirle…»), y pedirle que la reescribiera con sus palabras lo llevaba otra vez a su forma favorita («Cuénteme, …»): la variedad la tiene que poner el código. Medido con el modelo real: 6 frases distintas en 8 conversaciones. Regla de prompt: probabilística.
 - **La despedida no dice dónde se espera** ("ahí", "allí", "aquí"): la clínica es
   donde está quien escribe. Se dice "lo esperamos" a secas.
 - **Sé breve.** Solo lo que preguntó o necesita para el próximo paso, **2 o 3 oraciones** (la lista de horarios no cuenta), sin
@@ -2540,7 +2544,7 @@ primero no hubiera existido. Pasó en la prueba del 2026-09-14 y se ve como
 un bot con amnesia.
 
 Por eso el webhook **no contesta el mensaje que recibe**. Lo encola en
-`PendingInboundMessage`, espera `DEBOUNCE_MS` (5s) y recién ahí intenta
+`PendingInboundMessage`, espera `debounceMsFor(texto)` (`DEBOUNCE_MS` = **16 s** (antes 5, luego 8: a las personas mayores les lleva más tiempo escribir el siguiente mensaje; a cambio, cada respuesta sale ~8 s más tarde); y **30 s si el mensaje es solo un saludo**, `GREETING_DEBOUNCE_MS`: «Hola» y «Buenas noches» se contestaban por separado, 2026-12-09, porque la petición real casi siempre llega en el mensaje que sigue; `isGreetingOnly()` es conservador: cualquier palabra fuera del vocabulario de saludos lo vuelve un mensaje normal. **Los tiempos están encadenados:** `MAX_WAIT_MS` (el tope para quien escribe sin parar, **90 s**) tiene que ser mayor que la espera del saludo, y `ABANDONED_AFTER_MS` del barrido de huérfanos (**4 min**) mayor que la suma de las dos; hay una prueba que lo comprueba. Si llega otro mensaje, ése tiene su propia espera normal y el saludo no retiene a quien ya escribió lo que quería: el intento del último se lleva todo el lote y el del saludo ya no encuentra nada) y recién ahí intenta
 llevarse todos los pendientes de esa conversación
 (`services/inbound-queue.ts`).
 

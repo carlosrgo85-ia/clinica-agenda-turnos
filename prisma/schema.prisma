@@ -132,6 +132,8 @@ model Clinic {
   contactPhone String?
   website      String?
   address      String?
+  /// Otras señas o puntos de referencia de la dirección (una línea, hasta 300 caracteres): se le mandan al paciente con la ubicación. Ver `services/address-notes.ts`.
+  addressNotes String?
 
   // Link de la ficha de la clínica en Google (Maps / "share.google").
   // Se usa para traer dirección, teléfono, sitio web y horario con

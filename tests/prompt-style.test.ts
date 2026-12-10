@@ -214,7 +214,7 @@ describe("la palabra con que se nombra lo que se agenda (Clinic.serviceNoun)", (
   it("con 'tratamiento' el system prompt y el recordatorio del turno se lo piden al modelo", () => {
     const prompt = buildSystemPrompt(conPalabra("tratamiento"), { esPrimeraVez: false });
     expect(prompt).toContain('como "tratamiento"');
-    expect(prompt).toContain('"tratamiento" (en plural) de "Servicios que ofrece la clínica"');
+    // (El saludo inicial ya no enumera servicios, así que esa regla no depende de la palabra elegida.)
     expect(recordatorioDeTratamiento("MX", "tratamiento")).toContain('dígale "tratamiento"');
   });
 
@@ -222,7 +222,6 @@ describe("la palabra con que se nombra lo que se agenda (Clinic.serviceNoun)", (
     for (const noun of [undefined, "servicio"]) {
       const prompt = buildSystemPrompt(conPalabra(noun), { esPrimeraVez: false });
       expect(prompt).not.toContain("nunca como \"servicio\"");
-      expect(prompt).toContain('servicios de "Servicios que ofrece la clínica"');
       expect(recordatorioDeTratamiento("MX", noun)).not.toContain("dígale");
     }
   });
@@ -333,5 +332,54 @@ describe("elegir un horario ya ofrecido", () => {
     expect(prompt).toContain('NUNCA digas que un horario que SÍ ofreciste "no está disponible"');
     // Solo se aclara si es ambiguo de verdad.
     expect(prompt).toContain("solo si lo que dijo coincide con más de uno de los que ofreciste o con ninguno");
+  });
+});
+
+describe("el primer mensaje a quien solo saluda", () => {
+  it("solo saluda, dice que estamos para servirle y pregunta el motivo y el día; no enumera servicios", () => {
+    const prompt = buildSystemPrompt(clinicaDe("MX"), { esPrimeraVez: true }).replace(/\s+/g, " ");
+    expect(prompt).toContain("cuál es el motivo de su consulta o cita y qué día le queda mejor");
+    // La frase concreta la sugiere el código (varía en cada conversación); el prompt pide no copiarla siempre igual.
+    expect(prompt).toContain("Saludo inicial sugerido");
+    expect(prompt).toContain("SIN reescribirlo a tu forma de siempre");
+    expect(prompt).toContain("NO enumeres servicios");
+    // La regla vieja que enumeraba servicios ya no está.
+    expect(prompt).not.toContain("nombrando 2 o 3");
+    // Sin horarios todavía, y sin repetir la pregunta si ya la hizo.
+    expect(prompt).toContain('todavía no ofrezcas horarios');
+    expect(prompt).toContain("sin repetir la pregunta entera");
+  });
+});
+
+describe("el saludo inicial no es monótono", () => {
+  it("hay varias variantes, todas de usted, con las dos preguntas (motivo y día) y sin enumerar servicios", async () => {
+    const { SALUDOS_INICIALES, pickInitialGreeting } = await import("../src/prompts/greetings");
+    expect(SALUDOS_INICIALES.length).toBeGreaterThanOrEqual(6);
+    const todas = SALUDOS_INICIALES.map((f) => f("Buenas noches", "RL Orthodontics"));
+    expect(new Set(todas).size).toBe(todas.length); // ninguna repetida
+    for (const t of todas) {
+      expect(t, t).toMatch(/motivo|para qué consulta|qué consulta o cita/i);
+      expect(t, t).toMatch(/día/);
+      expect(t, t).toMatch(/\?$/);
+      expect(t, t).not.toMatch(/\b(puedes|quieres|tu cita|dime|cuéntame|podés)\b/i); // de usted
+      expect(t, t).not.toMatch(/Limpieza|Valoración|Ortodoncia/); // sin menú de servicios
+    }
+    // Todas se pueden elegir (el azar cubre el rango completo)...
+    const elegidas = SALUDOS_INICIALES.map((_, i) => pickInitialGreeting("noche", "RL", () => (i + 0.5) / SALUDOS_INICIALES.length));
+    expect(new Set(elegidas).size).toBe(SALUDOS_INICIALES.length);
+    // ...incluso con un azar en el borde.
+    expect(() => pickInitialGreeting("noche", "RL", () => 0.9999999)).not.toThrow();
+    expect(() => pickInitialGreeting("noche", "RL", () => 0)).not.toThrow();
+  });
+
+  it("el saludo se ajusta al momento del día, y la clínica aparece solo en la variante que la nombra", async () => {
+    const { SALUDOS_INICIALES } = await import("../src/prompts/greetings");
+    for (const [momento, esperado] of [["mañana", "Buenos días"], ["tarde", "Buenas tardes"], ["noche", "Buenas noches"]] as const) {
+      const { pickInitialGreeting } = await import("../src/prompts/greetings");
+      const t = pickInitialGreeting(momento, "RL Orthodontics", () => 0);
+      expect(t.startsWith(esperado)).toBe(true);
+    }
+    const conClinica = SALUDOS_INICIALES.map((f) => f("Buenas noches", "RL Orthodontics")).filter((t) => t.includes("RL Orthodontics"));
+    expect(conClinica.length).toBeGreaterThanOrEqual(1);
   });
 });

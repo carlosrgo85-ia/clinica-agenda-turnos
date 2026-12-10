@@ -70,3 +70,39 @@ describe("buildLocationMessage", () => {
     expect(buildLocationMessage(clinica({ address: "   ", googleBusinessUrl: "  " }))).toBeNull();
   });
 });
+
+describe("las señas o puntos de referencia de la dirección", () => {
+  const conSenas = (o: { address?: string | null; googleBusinessUrl?: string | null; addressNotes?: string | null } = {}) => ({
+    name: "Clínica Ejemplo",
+    address: "Durango 33, Roma Nte.",
+    googleBusinessUrl: "https://maps.app.goo.gl/abc",
+    addressNotes: null as string | null,
+    ...o,
+  });
+
+  it("van pegadas a la dirección, antes del link", () => {
+    const m = buildLocationMessage(conSenas({ addressNotes: "Entre Chapultepec y Durango, frente al banco, cuarto piso" }))!;
+    expect(m).toBe(
+      "Dirección de Clínica Ejemplo:\nDurango 33, Roma Nte.\nReferencias: Entre Chapultepec y Durango, frente al banco, cuarto piso\n\nCómo llegar: https://maps.app.goo.gl/abc"
+    );
+  });
+
+  it("sin señas el mensaje queda exactamente como antes", () => {
+    expect(buildLocationMessage(conSenas())).toBe("Dirección de Clínica Ejemplo:\nDurango 33, Roma Nte.\n\nCómo llegar: https://maps.app.goo.gl/abc");
+    expect(buildLocationMessage(conSenas({ addressNotes: "   " }))).not.toContain("Referencias");
+  });
+
+  it("los saltos de línea de las señas se vuelven espacios (una sola línea en el mensaje)", () => {
+    const m = buildLocationMessage(conSenas({ addressNotes: "Frente al banco\n\n  edificio   azul" }))!;
+    expect(m).toContain("Referencias: Frente al banco edificio azul");
+  });
+
+  it("sin dirección pero con link y señas, las señas acompañan al link", () => {
+    const m = buildLocationMessage(conSenas({ address: null, addressNotes: "Frente al parque" }))!;
+    expect(m).toBe("Cómo llegar a Clínica Ejemplo: https://maps.app.goo.gl/abc\n\nReferencias: Frente al parque");
+  });
+
+  it("solo con señas (sin dirección ni link) no se manda nada: no hay a dónde llegar", () => {
+    expect(buildLocationMessage(conSenas({ address: null, googleBusinessUrl: null, addressNotes: "Frente al parque" }))).toBeNull();
+  });
+});
