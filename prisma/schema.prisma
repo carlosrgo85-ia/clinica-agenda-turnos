@@ -2049,3 +2049,25 @@ model WaitlistOffer {
   @@index([clinicId, slotStart, professionalId])
   @@index([patientId, outcome])
 }
+
+/// Lo que quedó en los calendarios de los profesionales cuando se borraron citas DIRECTO en la base (la migración `wipe_all_patients`): el evento espejo y la
+/// invitación por correo siguen en su calendario y la base ya no sabe de ellos. Esta cola los recuerda para que el worker los limpie
+/// (`jobs/calendar-orphan-cleanup.ts`). **Sin datos de pacientes**: ni nombre ni teléfono (el correo de cancelación sale con un texto genérico). Sin claves foráneas a propósito: sobrevive al borrado de la cita.
+model PendingCalendarCleanup {
+  id             String    @id @default(cuid())
+  clinicId       String
+  professionalId String
+  /// El evento espejo a borrar del calendario del profesional. Null = no había.
+  googleEventId  String?
+  /// El UID de la invitación por correo a cancelar (el de la primera cita de la cadena de reprogramaciones). Null = no hay invitación vigente que cancelar.
+  icsUid         String?
+  startTime      DateTime
+  endTime        DateTime
+  service        String
+  createdAt      DateTime  @default(now())
+  attempts       Int       @default(0)
+  lastError      String?
+  doneAt         DateTime?
+
+  @@index([doneAt, createdAt])
+}

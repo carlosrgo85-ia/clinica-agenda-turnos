@@ -14,6 +14,7 @@ import { scheduleNextVisitOutreach } from "./jobs/next-visit-outreach";
 import { scheduleCampaignFollowUp } from "./jobs/campaign-followup";
 import { scheduleSandboxCleanup } from "./jobs/sandbox-cleanup";
 import { scheduleWaitlistExpiry } from "./jobs/waitlist-expiry";
+import { scheduleCalendarOrphanCleanup } from "./jobs/calendar-orphan-cleanup";
 
 /**
  * Proceso de tareas programadas. Corre APARTE del servidor web
@@ -58,7 +59,8 @@ scheduleSystemEventsCleanup(); // borra los eventos de monitoreo que pasaron la 
 schedulePackageReminders(); // mail a la asistente: citas por paquete sin marcar como atendidas
 scheduleSandboxCleanup(); // borra las conversaciones del chat de pruebas que quedaron sin actividad
 scheduleWaitlistExpiry(); // cierra las esperas y los avisos de la lista de espera que ya vencieron
+scheduleCalendarOrphanCleanup(); // limpia de los calendarios lo que dejó borrar citas directo en la base (PendingCalendarCleanup)
 scheduleCampaignFollowUp(); // seguimiento de quienes llegaron por una campaña y no agendaron (apagado por defecto, con tope)
 scheduleNextVisitOutreach(); // WhatsApp a pacientes cuya próxima cita sugerida se acerca (apagado por defecto)
 
-console.log("Worker de tareas programadas activo (15 jobs)");
+console.log("Worker de tareas programadas activo (17 jobs)");

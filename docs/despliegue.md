@@ -158,3 +158,21 @@ Borra **todos** los pacientes de una clínica con sus citas, conversaciones, com
 4. Al terminar dice cuántas citas se cancelaron y cuántos eventos del calendario se borraron. Si avisa de errores de calendario, esos eventos hay que quitarlos a mano.
 
 Lo que **no** se limpia desde acá: invitaciones y eventos de calendario de citas que ya no existían antes (por ejemplo, de un borrado directo en la base); esos se borran a mano del calendario del profesional.
+
+## Limpieza de TODOS los pacientes y citas de producción (migración `wipe_all_patients`)
+
+La migración `20261210050000_wipe_all_patients` **borra todos los pacientes y citas de todas las clínicas** (con sus conversaciones, comentarios, paquetes, derivaciones, contactos de campaña y lista de espera) en la base donde se aplique. Se aplica sola con `prisma migrate deploy`, una única vez.
+
+**Antes de desplegar:**
+1. **Respaldo** (`scripts/db-backup.sh`). Es **irreversible**.
+2. Que el **worker esté corriendo** en Render: es quien limpia los calendarios después.
+3. **No la apliques en una base que no quieras vaciar** (desarrollo de otro equipo, una base restaurada, un staging con datos): se aplica en cualquier base donde corra `migrate deploy`. En desarrollo local, ya está marcada como aplicada (`prisma migrate resolve --applied`) para no borrar los datos de prueba.
+
+**Qué hace y qué no:**
+- Borra los datos de pacientes. **No toca** clínicas, profesionales, espacios, servicios, horarios, usuarios, campañas ni catálogos, ni los costos, las solicitudes al modelo ni Monitoreo. Deja una fila `clinic.patients_cleanup` en Auditoría por clínica (solo cantidades).
+- **No puede avisarle a Google.** Por eso, antes de borrar deja en la tabla `PendingCalendarCleanup` lo que hay que limpiar de los calendarios (sin nombres ni teléfonos), y el **worker** (job `calendar-orphan-cleanup`, cada 10 minutos) borra el evento espejo de cada cita y manda la **cancelación de la invitación** (mismo UID) de las citas futuras al correo del profesional. Reintenta si Google o el correo fallan; si se agotan los intentos queda un evento en Monitoreo con lo que hay que quitar a mano.
+
+**Después de desplegar:**
+- Revisa Pacientes y Agenda (vacíos) y Auditoría (`clinic.patients_cleanup`).
+- A los ~10 minutos, el calendario del profesional debe quedar sin las citas viejas y le llegan los correos de cancelación. Si algo falla, mira Monitoreo.
+- Las invitaciones de citas que ya no existían **antes** de esta migración (de borrados anteriores) no están en la cola: se borran a mano del calendario.

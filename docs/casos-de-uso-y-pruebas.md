@@ -827,6 +827,8 @@ paciente con fecha sugerida dentro de los días de anticipación, sin turno, con
 | PA-16 | Manda «Hola» y, unos segundos después, «Buenas noches» | UNA sola respuesta (un solo lote), no dos mensajes seguidos con la misma pregunta. | Auto (la cola) |
 | PA-17 | Manda «Hola» y enseguida su petición | La petición no espera los 30 s del saludo: se contesta con su espera normal de 16 s, juntando los dos mensajes. | Auto (la cola) |
 | PA-19 | Cargar «otras señas» en la clínica y pedir la ubicación | El mensaje trae «Referencias: …» pegado a la dirección y antes del link; sin señas queda como antes. | Auto |
+| PA-18 | Desplegar con la migración `wipe_all_patients` (con respaldo y el worker corriendo) | Pacientes y Agenda quedan vacíos en todas las clínicas; una fila `clinic.patients_cleanup` por clínica en Auditoría; clínicas, profesionales, servicios y usuarios intactos. | Auto (migración probada con `migrate deploy` en una base de pruebas y red de seguridad estática); producción Manual |
+| PA-20 | Pasados ~10 minutos del despliegue | El calendario del profesional ya no tiene los eventos de las citas borradas y le llegó la cancelación de las invitaciones futuras; sin errores en Monitoreo. | Auto (el job); calendario real Manual |
 | PA-06 | Agregar y borrar un comentario | Se agrega con autor y fecha, sale del más nuevo al más viejo, no se edita, y se borra solo desde su paciente y su clínica. | Auto |
 | PA-07 | Fecha sugerida imposible (`31/02`) | Se rechaza, no se corre al mes siguiente. | Auto |
 | PA-08 | Buscar por nombre, apellido o teléfono, y filtrar por rango de fecha sugerida | Con el filtro, lo más próximo primero: es la lista de "a quién darle cita para esa fecha". | Auto |

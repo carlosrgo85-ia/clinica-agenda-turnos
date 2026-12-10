@@ -3699,6 +3699,10 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
 
 ## Cosas que no hay que hacer
 
+- **Migración que borra TODOS los pacientes y citas (2026-12-10): `20261210050000_wipe_all_patients`** (pedida por Carlos, aplicada con `migrate deploy`, una vez). **No cambia el cuidado de abajo, lo resuelve en dos pasos:** antes de borrar deja en `PendingCalendarCleanup` (sin datos de pacientes) el evento espejo de cada cita no
+  cancelada y el UID de la invitación (el de la primera cita de la cadena de reprogramaciones, con un CTE recursivo) de las confirmadas a futuro; después, el job `calendar-orphan-cleanup` del worker (cada 10 min) borra los eventos (404/410 = ya estaba) y manda la cancelación `METHOD:CANCEL` al profesional
+  (respeta sus preferencias; reintenta hasta 5 veces y deja UN evento en Monitoreo si se agota). **Se aplica en CUALQUIER base donde corra `migrate deploy`**: en desarrollo local se marcó como aplicada sin ejecutarla (`prisma migrate resolve --applied`). Probada aplicándola con `migrate deploy` sobre una base de pruebas con una cadena de reprogramaciones y un paquete; `tests/wipe-migration.test.ts`
+  protege que borre solo las tablas de pacientes. Pasos y precauciones en `docs/despliegue.md`. El script `scripts/cleanup-clinic-patients.ts` sigue siendo la forma de limpiar UNA clínica, con simulación.
 - No borrar citas o pacientes directo de la base (una migración, un script, SQL) sin antes cancelar sus eventos espejo y sus invitaciones: la base no habla con Google. Quedan **eventos huérfanos** en el calendario del profesional
   (con su aviso de «Conflicto» y, antes del arreglo del 2026-12-09, bloqueos fantasma en Pontic). Pasó con la migración `cleanup_test_patients`, que borró las fichas de prueba de producción pero dejó sus invitaciones en el calendario: se
   borraron a mano. Un borrado así tiene que listar los `googleEventId` / UID de lo que borra para limpiarlos, o mandar la cancelación antes.
