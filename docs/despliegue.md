@@ -144,3 +144,17 @@ Marcar cada punto antes de conectar el número de la clínica. Los puntos 1 y 2 
 - [ ] Contraseña del super-admin larga y única; sin usuarios de prueba en producción.
 - [ ] `JWT_SECRET` y claves propias de producción (no las de desarrollo).
 - [ ] Decidido el plazo de retención de la auditoría (hoy no se borra nunca).
+
+## Limpiar los pacientes de prueba de una clínica (antes de las pruebas productivas)
+
+Borra **todos** los pacientes de una clínica con sus citas, conversaciones, comentarios, paquetes y esperas. Es **irreversible**: respaldo antes (`scripts/db-backup.sh`).
+
+1. Abre la **shell del servicio web** en Render (necesita la base y las claves de Google, porque cancela las citas futuras y retira sus eventos del calendario).
+2. **Simulación** (no escribe nada, solo cuenta):
+   `npx tsx scripts/cleanup-clinic-patients.ts --clinic "RL ORTHODONTICS"`
+3. Si los números son los esperados, borrar de verdad:
+   `npx tsx scripts/cleanup-clinic-patients.ts --clinic "RL ORTHODONTICS" --apply --confirm "RL ORTHODONTICS"`
+   (el nombre de `--confirm` tiene que ser **idéntico** al de la clínica; si no, se niega a borrar).
+4. Al terminar dice cuántas citas se cancelaron y cuántos eventos del calendario se borraron. Si avisa de errores de calendario, esos eventos hay que quitarlos a mano.
+
+Lo que **no** se limpia desde acá: invitaciones y eventos de calendario de citas que ya no existían antes (por ejemplo, de un borrado directo en la base); esos se borran a mano del calendario del profesional.

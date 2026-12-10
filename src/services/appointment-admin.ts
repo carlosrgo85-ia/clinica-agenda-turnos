@@ -433,7 +433,7 @@ async function espejar(params: {
   }
 }
 
-async function desespejar(params: {
+export async function desespejar(params: {
   clinic: ClinicWithCalendarAccount;
   professionalId: string;
   googleEventId: string | null;
