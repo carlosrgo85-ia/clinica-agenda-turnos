@@ -51,6 +51,20 @@ export function BlockDialog(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  /** Con quién y cuándo, tal como se lo va a decir el aviso: «Dr. López y Dra. Luna, el 10/12/2026 de 14:00 a 15:00». */
+  const aviso = (() => {
+    const ids = edita ? (professionalId ? [professionalId] : []) : professionalIds;
+    const nombres = ids
+      .map((id) => opciones.profesionales.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p))
+      .map(nombreProfesional);
+    if (nombres.length === 0 || !date) return null;
+    const quien = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+    const [a, m, d] = date.split("-");
+    const cuando = allDay ? `el ${d}/${m}/${a}, todo el día` : startTime && endTime ? `el ${d}/${m}/${a} de ${startTime} a ${endTime}` : null;
+    return cuando ? { quien, cuando, plural: nombres.length > 1 } : null;
+  })();
+
   const valido =
     title.trim() &&
     date &&
@@ -69,7 +83,7 @@ export function BlockDialog(props: Props) {
           professionalId,
           ...(allDay ? {} : { startTime, endTime }),
         });
-        toast.success("Bloqueo actualizado.");
+        toast.success(aviso ? `Bloqueo actualizado. El asistente no asignará citas a ${aviso.quien} ${aviso.cuando}.` : "Bloqueo actualizado.");
       } else {
         await api.post(`/dashboard/clinics/${clinicId}/blocks`, {
           title,
@@ -78,7 +92,7 @@ export function BlockDialog(props: Props) {
           allDay,
           ...(allDay ? {} : { startTime, endTime }),
         });
-        toast.success("Bloqueo creado.");
+        toast.success(aviso ? `Bloqueo creado. El asistente no asignará citas a ${aviso.quien} ${aviso.cuando}.` : "Bloqueo creado.", { duration: 8000 });
       }
       props.onGuardado();
     } catch (err) {
@@ -190,10 +204,16 @@ export function BlockDialog(props: Props) {
             </div>
           )}
 
-          <p className="muted" style={{ fontSize: "0.85em" }}>
-            El asistente no ofrece ni agenda citas en ese rato. Las citas que ya estén ahí no se
-            cancelan.
-          </p>
+          {aviso ? (
+            <p role="note" style={{ fontSize: "0.9em", background: "var(--warning-bg, #fff6e5)", borderRadius: 8, padding: "8px 12px" }}>
+              <strong>Aviso:</strong> {aviso.cuando.charAt(0).toUpperCase() + aviso.cuando.slice(1)}, el asistente de WhatsApp{" "}
+              <strong>no ofrecerá ni asignará citas a {aviso.quien}</strong>. Las citas que ya estén en ese rato no se cancelan.
+            </p>
+          ) : (
+            <p className="muted" style={{ fontSize: "0.85em" }}>
+              El asistente no ofrece ni agenda citas en ese rato. Las citas que ya estén ahí no se cancelan.
+            </p>
+          )}
 
           {error && <p className="error-text">{error}</p>}
 
