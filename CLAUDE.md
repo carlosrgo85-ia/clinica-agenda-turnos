@@ -585,6 +585,8 @@ usando `name` solo: son internos, y quien los lee ya sabe de quién se trata.
 En el dashboard el título solo se muestra en "Recursos", que es donde se
 elige.
 
+**El alta usa el mismo diálogo que la edición (2026-12-11):** «Agregar profesional» abre `EditarProfesional` en modo `crear`, con TODOS los datos antes de guardar (título, espacio, servicios, **profesional visitante**, calendario compartido y avisos de sus citas); antes solo pedía título, nombre, espacio y servicios y el resto había que cargarlo después con «Editar».
+
 ### Avisarle al profesional de sus citas: nuevas, cambios y cancelaciones
 
 Cada profesional puede tener `contactEmail` y `whatsappPhone`, con dos

@@ -113,10 +113,8 @@ export function ResourcesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [nuevoProfesional, setNuevoProfesional] = useState("");
-  const [tituloDelNuevo, setTituloDelNuevo] = useState(SIN_TITULO);
-  const [espacioDelNuevo, setEspacioDelNuevo] = useState(SIN_ESPACIO);
-  const [serviciosDelNuevo, setServiciosDelNuevo] = useState<string[]>([]);
+  // Alta de un profesional: el mismo diálogo que la edición, con todos sus datos (visitante, calendario compartido, avisos) ANTES de guardar.
+  const [creando, setCreando] = useState(false);
   const [nuevoEspacio, setNuevoEspacio] = useState("");
   const [nuevoEquipo, setNuevoEquipo] = useState({ name: "", type: "" });
   const [editando, setEditando] = useState<Profesional | null>(null);
@@ -161,33 +159,6 @@ export function ResourcesPage() {
     }
   }
 
-  function crearProfesional(e: FormEvent) {
-    e.preventDefault();
-    const name = nuevoProfesional.trim();
-    if (!name) return;
-    // Sin servicios "no hace nada": con catálogo se exige al menos uno. El
-    // backend lo valida igual; esto evita el viaje para avisarlo.
-    if (catalogo.length > 0 && serviciosDelNuevo.length === 0) {
-      toast.error("Elige al menos un servicio que realice este profesional.");
-      return;
-    }
-    guardar(
-      () =>
-        api.post(`/dashboard/clinics/${clinicId}/professionals`, {
-          name,
-          titleId: tituloDelNuevo === SIN_TITULO ? null : tituloDelNuevo,
-          preferredRoomId: espacioDelNuevo === SIN_ESPACIO ? null : espacioDelNuevo,
-          serviceIds: serviciosDelNuevo,
-        }),
-      `"${name}" agregado.`
-    ).then(() => {
-      setNuevoProfesional("");
-      setTituloDelNuevo(SIN_TITULO);
-      setEspacioDelNuevo(SIN_ESPACIO);
-      setServiciosDelNuevo([]);
-    });
-  }
-
   function crearEspacio(e: FormEvent) {
     e.preventDefault();
     const name = nuevoEspacio.trim();
@@ -226,73 +197,11 @@ export function ResourcesPage() {
 
         <TabsContent value="profesionales">
           {canEdit && (
-            <form
-              className="card"
-              onSubmit={crearProfesional}
-              style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}
-            >
-              <div className="field" style={{ marginBottom: 0, flex: "1 1 160px" }}>
-                <Label htmlFor="prof-titulo">Título</Label>
-                <Select value={tituloDelNuevo} onValueChange={(v) => v && setTituloDelNuevo(v)}>
-                  <SelectTrigger id="prof-titulo">
-                    <SelectValue>
-                      {tituloDelNuevo === SIN_TITULO
-                        ? "Sin título"
-                        : titulos.find((t) => t.id === tituloDelNuevo)?.name}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SIN_TITULO}>Sin título</SelectItem>
-                    {titulos.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="field" style={{ marginBottom: 0, flex: "1 1 220px" }}>
-                <Label htmlFor="prof-nombre">Nombre</Label>
-                <Input
-                  id="prof-nombre"
-                  placeholder="Ej. Gómez"
-                  value={nuevoProfesional}
-                  onChange={(e) => setNuevoProfesional(e.target.value)}
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0, flex: "1 1 200px" }}>
-                <Label htmlFor="prof-espacio">Espacio habitual</Label>
-                <Select value={espacioDelNuevo} onValueChange={(v) => v && setEspacioDelNuevo(v)}>
-                  <SelectTrigger id="prof-espacio">
-                    <SelectValue>
-                      {espacioDelNuevo === SIN_ESPACIO
-                        ? "Cualquiera disponible"
-                        : espaciosActivos.find((e) => e.id === espacioDelNuevo)?.name}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SIN_ESPACIO}>Cualquiera disponible</SelectItem>
-                    {espaciosActivos.map((e) => (
-                      <SelectItem key={e.id} value={e.id}>
-                        {e.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {catalogo.length > 0 && (
-                <div className="field" style={{ marginBottom: 0, flex: "1 1 100%" }}>
-                  <Label>Servicios que realiza (al menos uno)</Label>
-                  <CheckList
-                    idPrefix="nuevo-prof-serv"
-                    items={serviciosItems}
-                    value={serviciosDelNuevo}
-                    onChange={setServiciosDelNuevo}
-                  />
-                </div>
-              )}
-              <Button type="submit">Agregar</Button>
-            </form>
+            <div style={{ marginBottom: 12 }}>
+              <Button type="button" onClick={() => setCreando(true)}>
+                Agregar profesional
+              </Button>
+            </div>
           )}
 
           <p className="muted" style={{ fontSize: "0.85em" }}>
@@ -628,6 +537,22 @@ export function ResourcesPage() {
         </Dialog>
       )}
 
+      {creando && (
+        <EditarProfesional
+          modo="crear"
+          profesional={PROFESIONAL_NUEVO}
+          espacios={espaciosActivos}
+          titulos={titulos}
+          servicios={serviciosItems}
+          onCerrar={() => setCreando(false)}
+          onGuardar={async (datos) => {
+            const nombre = String(datos.name ?? "");
+            await guardar(() => api.post(`/dashboard/clinics/${clinicId}/professionals`, datos), `"${nombre}" agregado.`);
+            setCreando(false);
+          }}
+        />
+      )}
+
       {editando && (
         <EditarProfesional
           profesional={editando}
@@ -649,6 +574,28 @@ export function ResourcesPage() {
   );
 }
 
+/** Un profesional en blanco, con los mismos valores por defecto que la base (avisos apagados; si se marca un medio, avisa de todo). */
+const PROFESIONAL_NUEVO: Profesional = {
+  id: "",
+  name: "",
+  titleId: null,
+  title: null,
+  active: true,
+  preferredRoomId: null,
+  preferredRoomName: null,
+  contactEmail: null,
+  whatsappPhone: null,
+  notifyByEmail: false,
+  notifyByWhatsapp: false,
+  notifyOnCreate: true,
+  notifyOnChange: true,
+  notifyOnCancel: true,
+  calendarColorId: null,
+  visitingOnly: false,
+  servicios: [],
+  turnosFuturos: 0,
+};
+
 /**
  * Los datos completos de un profesional.
  *
@@ -657,6 +604,8 @@ export function ResourcesPage() {
  * sin entender qué implican.
  */
 function EditarProfesional(props: {
+  /** `crear`: el alta de un profesional nuevo (mismos campos que la edición, todos antes de guardar). */
+  modo?: "crear" | "editar";
   profesional: Profesional;
   espacios: Espacio[];
   titulos: Titulo[];
@@ -713,9 +662,11 @@ function EditarProfesional(props: {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {props.profesional.title
-              ? `${props.profesional.title} ${props.profesional.name}`
-              : props.profesional.name}
+            {props.modo === "crear"
+              ? "Nuevo profesional"
+              : props.profesional.title
+                ? `${props.profesional.title} ${props.profesional.name}`
+                : props.profesional.name}
           </DialogTitle>
         </DialogHeader>
 
@@ -806,7 +757,7 @@ function EditarProfesional(props: {
             <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 0" }}>
               Solo atiende en las fechas que le programes desde la Agenda («Agregar visita»); el resto del tiempo no se le
               ofrece ni se le agenda nada. Si lo marcas, deja de seguir el horario semanal de la clínica.
-              {props.profesional.turnosFuturos > 0 && !props.profesional.visitingOnly
+              {props.modo !== "crear" && props.profesional.turnosFuturos > 0 && !props.profesional.visitingOnly
                 ? ` Ojo: ya tiene ${props.profesional.turnosFuturos} turnos por delante; no se cancelan, pero hay que programarle visitas para poder agendar más.`
                 : ""}
             </p>
@@ -924,7 +875,7 @@ function EditarProfesional(props: {
             <Button type="button" variant="outline" onClick={props.onCerrar}>
               Cancelar
             </Button>
-            <Button type="submit">Guardar</Button>
+            <Button type="submit">{props.modo === "crear" ? "Agregar" : "Guardar"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
