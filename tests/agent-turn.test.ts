@@ -2089,3 +2089,60 @@ describe("correo electrónico del paciente: lo da, lo corrige o lo quita por Wha
     expect(await correoDe(patient.id)).toBeNull();
   });
 });
+
+describe("aviso de una derivación por WhatsApp al número de urgencias", () => {
+  const derivar = respuesta({ escalar_a_humano: true, motivo_escalar: "urgencia", respuesta_al_paciente: "Una persona lo contactará." });
+
+  it("con número de urgencias: manda la plantilla sin datos del paciente y deja la marca", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.clinic.update({ where: { id: clinic.id }, data: { urgencyNotifyPhone: "5215500000000" } });
+    const conNumero = await prisma.clinic.findUniqueOrThrow({ where: { id: clinic.id }, include: { sharedCalendarAccount: true } });
+    const enviadas: unknown[][] = [];
+    const { deps } = fakeDeps({ respuestas: [derivar] });
+    deps.sendTemplate = (async (...a: unknown[]) => {
+      enviadas.push(a);
+      return undefined;
+    }) as never;
+    await runAgentTurn({ clinic: conNumero, patient, from: patient.phone, text: "me duele mucho una muela" }, deps);
+
+    expect(enviadas).toHaveLength(1);
+    expect(enviadas[0][1]).toBe("5215500000000");
+    expect(enviadas[0][2]).toBe("derivacion_pendiente");
+    const params = enviadas[0][4] as string[];
+    expect(params[0]).toBe(clinic.name);
+    expect(params.join(" ")).not.toContain(patient.phone);
+    expect(params.join(" ")).not.toContain("muela");
+    const e = await prisma.escalation.findFirstOrThrow({ where: { clinicId: clinic.id } });
+    expect(e.notifiedByWhatsapp).toBe(true);
+  });
+
+  it("si el envío falla: la derivación queda, sin marca, y se ve en Monitoreo", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.clinic.update({ where: { id: clinic.id }, data: { urgencyNotifyPhone: "5215500000000" } });
+    const conNumero = await prisma.clinic.findUniqueOrThrow({ where: { id: clinic.id }, include: { sharedCalendarAccount: true } });
+    const { deps } = fakeDeps({ respuestas: [derivar] });
+    deps.sendTemplate = (async () => {
+      throw new Error("Business eligibility payment issue");
+    }) as never;
+    await runAgentTurn({ clinic: conNumero, patient, from: patient.phone, text: "me duele mucho" }, deps);
+
+    const e = await prisma.escalation.findFirstOrThrow({ where: { clinicId: clinic.id } });
+    expect(e.notifiedByWhatsapp).toBe(false);
+    const eventos = await prisma.systemEvent.findMany({ where: { clinicId: clinic.id, kind: "whatsapp_envio" } });
+    expect(eventos.some((ev) => ev.message.includes("Aviso de derivación"))).toBe(true);
+    // El mail de prueba también falla (SMTP inexistente): eso también deja rastro.
+    const correo = await prisma.systemEvent.findMany({ where: { clinicId: clinic.id, kind: "correo_envio" } });
+    expect(correo.some((ev) => ev.message.includes("Aviso de derivación"))).toBe(true);
+  });
+
+  it("sin número de urgencias no se manda ninguna plantilla", async () => {
+    const { clinic, patient } = await crearClinica();
+    const enviadas: unknown[][] = [];
+    const { deps } = fakeDeps({ respuestas: [derivar] });
+    deps.sendTemplate = (async (...a: unknown[]) => {
+      enviadas.push(a);
+    }) as never;
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "me duele mucho" }, deps);
+    expect(enviadas).toHaveLength(0);
+  });
+});

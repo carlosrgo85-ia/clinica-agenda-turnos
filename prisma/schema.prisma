@@ -1161,6 +1161,10 @@ model Escalation {
   /// que no le llegó a nadie y hay que ir a buscar a mano.
   notifiedByEmail Boolean @default(false)
 
+  /// Si salió el aviso por WhatsApp al número de urgencias (`Clinic.urgencyNotifyPhone`, plantilla `derivacion_pendiente`).
+  /// Solo se intenta si la clínica cargó ese número; el mail sigue siendo el que marca `notifiedByEmail`.
+  notifiedByWhatsapp Boolean @default(false)
+
   createdAt DateTime @default(now())
 
   @@index([clinicId, resolvedAt, createdAt])

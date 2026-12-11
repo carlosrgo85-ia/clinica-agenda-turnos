@@ -13,6 +13,7 @@ import { prisma } from "../db/client";
 import {
   createEscalation,
   markEscalationNotified,
+  markEscalationNotifiedByWhatsapp,
   toEscalationReason,
 } from "../repositories/escalations.repository";
 import { sendEscalationAlert } from "./email";
@@ -71,7 +72,7 @@ import {
 } from "./calendar";
 import { interpretPatientMessage } from "./claude";
 import { buildEscalationSummary } from "./escalation";
-import { clinicWhatsAppCreds, sendTextMessage } from "./whatsapp";
+import { clinicWhatsAppCreds, sendTemplateMessage, sendTextMessage } from "./whatsapp";
 import { reclaimRequeuedMessage, requeueMessageForRetry, sleep } from "./inbound-queue";
 import type { ClaudeAgentResponse } from "../types";
 import type { Patient } from "@prisma/client";
@@ -121,6 +122,8 @@ export interface AgentTurnDeps {
   sandbox?: SandboxCollector;
   /** Cómo se le avisa a la lista de espera cuando este turno libera un lugar. Inyectable para probarlo sin salir a la red. */
   waitlist?: WaitlistDeps;
+  /** Cómo se manda la plantilla de aviso de una derivación al número de urgencias. Inyectable para probarlo sin salir a la red. */
+  sendTemplate?: typeof sendTemplateMessage;
 }
 
 /** Lo que el turno le cuenta al chat de pruebas en lugar de hacerlo de verdad. */
@@ -679,6 +682,7 @@ export async function runAgentTurn(
       servicioSinCubrir = true;
       await registrarEscalamiento({
         sandbox: deps.sandbox,
+        sendTemplate: deps.sendTemplate,
         clinic,
         patient: pacienteDelTurno,
         from,
@@ -733,6 +737,7 @@ export async function runAgentTurn(
   if (agentResponse.escalar_a_humano && !servicioSinCubrir) {
     await registrarEscalamiento({
       sandbox: deps.sandbox,
+      sendTemplate: deps.sendTemplate,
       clinic,
       patient,
       from,
@@ -951,6 +956,7 @@ export async function runAgentTurn(
       ) {
         await registrarEscalamiento({
           sandbox: deps.sandbox,
+          sendTemplate: deps.sendTemplate,
           clinic,
           patient: pacienteDelTurno,
           from,
@@ -973,6 +979,7 @@ export async function runAgentTurn(
       if (booking.reason === "equipo_fuera_de_servicio") {
         await registrarEscalamiento({
           sandbox: deps.sandbox,
+          sendTemplate: deps.sendTemplate,
           clinic,
           patient: pacienteDelTurno,
           from,
@@ -1507,6 +1514,7 @@ async function atenderFallaDelModelo(params: {
   try {
     await registrarEscalamiento({
       sandbox: deps.sandbox,
+      sendTemplate: deps.sendTemplate,
       clinic,
       patient,
       from,
@@ -1533,6 +1541,8 @@ async function atenderFallaDelModelo(params: {
 async function registrarEscalamiento(params: {
   /** Chat de pruebas: no se guarda ni se avisa nada, solo se anota para mostrarlo. */
   sandbox?: SandboxCollector;
+  /** Cómo se manda el aviso por WhatsApp al número de urgencias (inyectable en las pruebas). */
+  sendTemplate?: typeof sendTemplateMessage;
   clinic: ClinicWithCalendarAccount;
   patient: Patient;
   from: string;
@@ -1626,6 +1636,34 @@ async function registrarEscalamiento(params: {
         `No se pudo avisar por mail del escalamiento ${escalation.id} (clínica ${clinic.id}):`,
         error
       );
+      // Antes solo quedaba en el log: un aviso de derivación que no sale no puede ser invisible en Monitoreo.
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.CORREO_ENVIO,
+        clinicId: clinic.id,
+        message: `Aviso de derivación: ${describeError(error)}`,
+      });
+    }
+
+    // WhatsApp al número de urgencias, por la plantilla `derivacion_pendiente` (quien está de guardia no le escribió al bot: la
+    // ventana de 24 h está cerrada). Va aparte del mail y sin datos del paciente: solo dice que hay un caso y adónde ir.
+    // Con servicio sin cubrir ya sale el aviso de configuración al número de administración, así que no se duplica.
+    if (clinic.urgencyNotifyPhone && !params.servicioSinCubrir) {
+      try {
+        const enviar = params.sendTemplate ?? sendTemplateMessage;
+        await enviar(clinicWhatsAppCreds(clinic), clinic.urgencyNotifyPhone, "derivacion_pendiente", "es", [
+          clinic.name,
+          MOTIVO_LABEL[reason],
+          `${env.frontendUrl}/app/escalations`,
+        ]);
+        await markEscalationNotifiedByWhatsapp(escalation.id);
+      } catch (error) {
+        console.error(`No se pudo avisar por WhatsApp del escalamiento ${escalation.id} (clínica ${clinic.id}):`, error);
+        await recordSystemEvent({
+          kind: SYSTEM_EVENT_KINDS.WHATSAPP_ENVIO,
+          clinicId: clinic.id,
+          message: `Aviso de derivación: ${describeError(error)}`,
+        });
+      }
     }
 
     // WhatsApp al número interno, por la plantilla de avisos de configuración

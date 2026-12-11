@@ -44,9 +44,8 @@ export interface TemplateDefinition {
 }
 
 /**
- * Las tres plantillas que el código realmente envía hoy. La de urgencias
- * (`Clinic.urgencyNotifyPhone`) no está porque todavía no hay código que la
- * mande — ver la deuda técnica en CLAUDE.md; cuando exista, va acá.
+ * Las plantillas que el código realmente envía. La de derivaciones
+ * (`derivacion_pendiente`, al `Clinic.urgencyNotifyPhone`) se suma el 2026-12-10.
  */
 export const CLINIC_TEMPLATES: TemplateDefinition[] = [
   {
@@ -168,6 +167,19 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
       "Hola {{1}}, te escribimos de {{2}}. Hace unos días consultaste por {{3}} y todavía no agendaste tu cita. " +
       "Si sigues interesado, responde este mensaje y te ayudamos a elegir día y horario.",
     ejemplos: ["María", "Clínica Demo", "la limpieza de verano"],
+  },
+  {
+    name: "derivacion_pendiente",
+    categoria: "UTILITY",
+    descripcion: "Aviso al número de urgencias de la clínica cuando el asistente deriva un caso a una persona",
+    // services/agent-turn.ts → registrarEscalamiento() → [nombre de la clínica, motivo ("Urgencia", "Consulta clínica", "Otro motivo"), link a «Por atender»]
+    // Sin datos del paciente ni de salud: solo dice que hay un caso y adónde ir. Texto operativo y sin cortesías, para que Meta
+    // no la tome por comercial (lo que le pasó a `aviso_configuracion`).
+    body:
+      "Hola, este es un aviso del asistente virtual de {{1}}. Hay un caso derivado al equipo y está esperando que alguien lo atienda: {{2}}. " +
+      "Para verlo y contactar a la persona, ingresa a la sección Por atender del panel en esta dirección: {{3}} " +
+      "Si ya lo atendiste, ignora este aviso.",
+    ejemplos: ["Clínica Demo", "Urgencia", "https://panel.ejemplo.com/app/escalations"],
   },
   {
     name: "aviso_configuracion",

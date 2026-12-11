@@ -500,11 +500,7 @@ quien administra el sistema y recibe los avisos de "te falta cargar el
 horario". `config-health.ts` marca como **bloqueante** que no haya ningún
 destinatario cargado.
 
-`Clinic.urgencyNotifyPhone` existe pero **todavía no se usa**: WhatsApp exige
-una plantilla aprobada por Meta para escribirle a alguien que no escribió
-primero (la ventana de 24hs está cerrada para quien está de guardia), y esa
-plantilla está pendiente. La pantalla lo aclara para que nadie cargue el número
-creyendo que ya le van a avisar por ahí.
+**Aviso por WhatsApp (2026-12-10).** Si `Clinic.urgencyNotifyPhone` está cargado, `registrarEscalamiento()` también manda la plantilla **`derivacion_pendiente`** ([clínica, motivo, link a «Por atender»]; sin datos del paciente ni de salud, categoría Utilidad) y marca `Escalation.notifiedByWhatsapp`. Cada canal falla por su cuenta: el mail sigue siendo el que marca `notifiedByEmail` y un fallo de cualquiera de los dos deja un evento en Monitoreo (`correo_envio` o `whatsapp_envio`, «Aviso de derivación»; antes un mail caído solo quedaba en el log). **Hay que correr «Crear las que falten» en cada WABA y esperar la aprobación de Meta**; hasta entonces el WhatsApp falla y se ve en Monitoreo. Con servicio sin cubrir no se duplica (ese caso ya avisa por `aviso_configuracion` al `adminPhone`). Pruebas: `tests/agent-turn.test.ts` («aviso de una derivación por WhatsApp»).
 
 ## Recursos: profesionales, espacios y equipos
 
@@ -3680,13 +3676,13 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   por `servicio_no_ofrecido` deja un evento `servicio_sin_match` en Monitoreo con
   el texto que devolvió el modelo. Falta mirar esos eventos con uso real para
   ver cuántos son falsos y ajustar el prompt.
-- **Pedido (2026-12-09): que las derivaciones no lleguen solo por correo sino también por WhatsApp a un número de la clínica.** Es el mismo pendiente de
+- ~~**Pedido (2026-12-09): que las derivaciones no lleguen solo por correo~~ **Hecho (2026-12-10)**, ver «Escalamiento a una persona»; falta la aprobación de Meta de `derivacion_pendiente` en cada WABA. (Texto original:) **Pedido (2026-12-09): que las derivaciones no lleguen solo por correo sino también por WhatsApp a un número de la clínica.** Es el mismo pendiente de
   `Clinic.urgencyNotifyPhone` (ver abajo y «Escalamiento a una persona»): `registrarEscalamiento()` ya guarda la fila y manda el mail; falta mandar **también**
   un WhatsApp por una **plantilla aprobada en cada WABA** (quien está de guardia no le escribió al bot, la ventana de 24 h está cerrada), sin datos de salud en el texto (solo
   «tiene una derivación pendiente, revísala en Pontic»), y que cada canal falle por su cuenta (si el mail rebota, el WhatsApp sale igual; el mail sigue siendo el que marca `notifiedByEmail`). Hace
   falta una marca propia (`notifiedByWhatsapp`), la plantilla en `CLINIC_TEMPLATES` (cuidando que Meta no la rechace por las variables ni la pase a Marketing), el costo en Costos, la nota en la pantalla y
   `config-health`. Es independiente de Instagram y Facebook y de la lista de espera.
-- **Falta la plantilla de WhatsApp para avisar urgencias.** Hoy la derivación
+- ~~**Falta la plantilla de WhatsApp para avisar urgencias.**~~ **Hecho (2026-12-10)**: `derivacion_pendiente`; falta su aprobación en Meta. (Texto anterior:) **Falta la plantilla de WhatsApp para avisar urgencias.** Hoy la derivación
   se registra y se avisa por mail; el aviso por WhatsApp a
   `Clinic.urgencyNotifyPhone` necesita una plantilla aprobada en Meta que
   todavía no existe.

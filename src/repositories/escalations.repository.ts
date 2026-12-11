@@ -26,6 +26,10 @@ export function createEscalation(params: {
   return prisma.escalation.create({ data: params });
 }
 
+export function markEscalationNotifiedByWhatsapp(id: string) {
+  return prisma.escalation.update({ where: { id }, data: { notifiedByWhatsapp: true } });
+}
+
 export function markEscalationNotified(id: string) {
   return prisma.escalation.update({ where: { id }, data: { notifiedByEmail: true } });
 }

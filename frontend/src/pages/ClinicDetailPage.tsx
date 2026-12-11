@@ -878,8 +878,10 @@ export function ClinicDetailPage() {
               onChange={(e) => setForm((f) => ({ ...f, urgencyNotifyPhone: e.target.value }))}
             />
             <p className="muted" style={{ fontSize: "0.9em", margin: 0 }}>
-              Todavía no se usa: WhatsApp exige una plantilla aprobada por Meta para escribirle a
-              alguien que no escribió primero, y está pendiente. Por ahora el aviso va por mail.
+              Cuando el asistente deriva un caso, además del mail se le avisa a este número por la plantilla
+              <code> derivacion_pendiente</code> (sin datos del paciente: solo dice que hay un caso y el link a «Por atender»).
+              Meta tiene que aprobarla en el WABA de esta clínica: corre «Crear las que falten» en las plantillas y espera la
+              aprobación; mientras tanto el aviso falla y queda en Monitoreo. Con el número vacío, solo sale el mail.
             </p>
           </div>
         </div>
