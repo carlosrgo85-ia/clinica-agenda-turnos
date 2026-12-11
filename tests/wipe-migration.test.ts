@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
  * `prisma migrate deploy` sobre una base de pruebas; esto evita que una edición posterior le agregue un borrado de más (profesionales, usuarios, clínicas…) o
  * le saque el paso que deja en cola la limpieza de los calendarios.
  */
-const sql = readFileSync("prisma/migrations/20261210050000_wipe_all_patients/migration.sql", "utf8");
+const MIGRACIONES = ["20261210050000_wipe_all_patients", "20261211170000_wipe_all_patients_again"];
+
+for (const nombre of MIGRACIONES) {
+const sql = readFileSync(`prisma/migrations/${nombre}/migration.sql`, "utf8");
 const sinComentarios = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
 
-describe("migración wipe_all_patients", () => {
+describe(`migración ${nombre}`, () => {
   it("borra exactamente las tablas de pacientes y citas, y nada más", () => {
     const borradas = [...sinComentarios.matchAll(/DELETE FROM "(\w+)"/g)].map((m) => m[1]).sort();
     expect(borradas).toEqual(
@@ -43,3 +46,4 @@ describe("migración wipe_all_patients", () => {
     expect(sinComentarios).toMatch(/jsonb_build_object\('pacientes'/);
   });
 });
+}
