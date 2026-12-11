@@ -474,6 +474,14 @@ export function CalendarPage() {
           cita={dialogoCita.modo === "editar" ? dialogoCita.cita : undefined}
           inicial={dialogoCita.modo === "crear" ? dialogoCita.inicial : undefined}
           onCerrar={() => setDialogoCita(null)}
+          onBloquear={
+            dialogoCita.modo === "crear"
+              ? () => {
+                  setDialogoBloqueo({ inicial: dialogoCita.inicial });
+                  setDialogoCita(null);
+                }
+              : undefined
+          }
           onGuardado={() => {
             setDialogoCita(null);
             recargar();

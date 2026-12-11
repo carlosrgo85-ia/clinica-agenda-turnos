@@ -52,6 +52,8 @@ interface Props {
   /** Solo al crear: lo que se sabe del lugar donde se hizo clic. */
   inicial?: { professionalId?: string; date: string; time: string };
   onCerrar: () => void;
+  /** Solo al crear: pasa al diálogo de bloqueo con el mismo lugar (reunión, descanso u otra actividad que no es una cita). */
+  onBloquear?: () => void;
   /** Se guardó, canceló o creó algo: hay que recargar la agenda. */
   onGuardado: () => void;
 }
@@ -318,6 +320,14 @@ export function AppointmentDialog(props: Props) {
           </DialogHeader>
 
           <form onSubmit={submit}>
+            {modo === "crear" && props.onBloquear && (
+              <p className="muted" style={{ fontSize: "0.85em", marginTop: 0 }}>
+                ¿No es una cita sino una reunión, un descanso u otra actividad?{" "}
+                <button type="button" className="link-button" onClick={props.onBloquear}>
+                  Bloquear horario
+                </button>
+              </p>
+            )}
             {modo === "editar" ? (
               <p style={{ marginTop: 0 }}>
                 <strong>{cita!.patient.name ?? cita!.patient.phone}</strong>
