@@ -226,11 +226,11 @@ export function ResourcesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Servicios</TableHead>
+                  <TableHead>Profesional</TableHead>
+                  <TableHead>Servicios que realiza</TableHead>
                   <TableHead>Espacio habitual</TableHead>
-                  <TableHead>Avisos</TableHead>
-                  <TableHead>Citas por delante</TableHead>
+                  <TableHead>Avisos por</TableHead>
+                  <TableHead style={{ whiteSpace: "nowrap" }}>Citas futuras</TableHead>
                   <TableHead>Activo</TableHead>
                   <TableHead />
                 </TableRow>
@@ -238,21 +238,30 @@ export function ResourcesPage() {
               <TableBody>
                 {(data?.profesionales ?? []).map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell>
-                      {p.title ? `${p.title} ${p.name}` : p.name}
+                    <TableCell style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
+                      <div style={{ fontWeight: 600 }}>{p.title ? `${p.title} ${p.name}` : p.name}</div>
                       {p.visitingOnly && (
-                        <Badge variant="outline" style={{ marginLeft: 6 }}>
+                        <Badge variant="outline" style={{ marginTop: 4 }}>
                           Visitante
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell style={{ verticalAlign: "middle" }}>
                       {p.servicios.length > 0 ? (
-                        p.servicios.map((sv) => (
-                          <Badge key={sv.id} variant="outline" style={{ marginRight: 4 }}>
-                            {sv.name}
-                          </Badge>
-                        ))
+                        // Con catálogos grandes la lista entera ocupaba varias líneas por profesional: se muestran los primeros y el resto
+                        // queda a un «+N» (con la lista completa al pasar el mouse); todos se ven y se editan en «Editar».
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                          {p.servicios.slice(0, 4).map((sv) => (
+                            <Badge key={sv.id} variant="outline">
+                              {sv.name}
+                            </Badge>
+                          ))}
+                          {p.servicios.length > 4 && (
+                            <Badge variant="secondary" title={p.servicios.map((sv) => sv.name).join(", ")} style={{ cursor: "help" }}>
+                              +{p.servicios.length - 4} más
+                            </Badge>
+                          )}
+                        </div>
                       ) : catalogo.length > 0 ? (
                         <span className="error-text">
                           Ninguno: no se le agenda nada
@@ -261,7 +270,7 @@ export function ResourcesPage() {
                         "—"
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell style={{ verticalAlign: "middle" }}>
                       <Select
                         value={p.preferredRoomId ?? SIN_ESPACIO}
                         disabled={!canEdit}
@@ -276,7 +285,7 @@ export function ResourcesPage() {
                           )
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger style={{ width: 190, textAlign: "left", fontSize: "0.92em", whiteSpace: "nowrap" }} aria-label="Espacio habitual">
                           <SelectValue>
                             {p.preferredRoomName ?? "Cualquiera disponible"}
                           </SelectValue>
@@ -293,16 +302,16 @@ export function ResourcesPage() {
                     </TableCell>
                     <TableCell>
                       {p.notifyByEmail || p.notifyByWhatsapp ? (
-                        <>
-                          {p.notifyByEmail && <Badge variant="outline">Email</Badge>}{" "}
+                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                          {p.notifyByEmail && <Badge variant="outline">Email</Badge>}
                           {p.notifyByWhatsapp && <Badge variant="outline">WhatsApp</Badge>}
-                        </>
+                        </div>
                       ) : (
-                        "—"
+                        <span className="muted">—</span>
                       )}
                     </TableCell>
                     <TableCell>
-                      {p.turnosFuturos > 0 ? <Badge variant="outline">{p.turnosFuturos}</Badge> : "—"}
+                      {p.turnosFuturos > 0 ? <Badge variant="outline">{p.turnosFuturos}</Badge> : <span className="muted">—</span>}
                     </TableCell>
                     <TableCell>
                       <Switch
