@@ -1,6 +1,6 @@
 import { prisma } from "../db/client";
 import { SANDBOX_PATIENT_FILTER } from "./sandbox-phone";
-import { addDaysToDateKey, clinicDateKey } from "./time";
+import { addDaysToDateKey, clinicDateKey, clinicWallTimeToUtc } from "./time";
 import { parseDateKey } from "./patient-admin";
 
 /**
@@ -13,6 +13,15 @@ import { parseDateKey } from "./patient-admin";
 
 /** Cuántos mensajes como máximo por clínica en cada corrida: nunca una ráfaga. */
 export const MAX_OUTREACH_PER_RUN = 20;
+
+/**
+ * Los MUY vencidos (2026-12-11): quien tiene la fecha sugerida vencida hace más de `DORMANT_OVERDUE_DAYS` días (con una fecha
+ * «última visita + 6 meses», es quien lleva más de un año sin venir) no se contacta de golpe aunque haya miles: pasan DESPUÉS de
+ * quienes les toca ahora y solo `MAX_DORMANT_PER_DAY` por clínica por día. Escribirle a mucha gente que nunca pidió el contacto, junta,
+ * es lo que baja la calidad del número de WhatsApp de la clínica.
+ */
+export const DORMANT_OVERDUE_DAYS = 180;
+export const MAX_DORMANT_PER_DAY = 15;
 
 export interface DuePatient {
   id: string;
@@ -49,30 +58,57 @@ export async function findPatientsDueForOutreach(params: {
   const limiteDate = limite ? parseDateKey(limite) : null;
   if (!limiteDate) return [];
 
-  const rows = await prisma.patient.findMany({
-    where: {
-      clinicId: params.clinicId,
-      outreachOptOut: false,
-      notificationsOff: false,
-      // Chat de pruebas: a un paciente de prueba no se le escribe.
-      NOT: SANDBOX_PATIENT_FILTER,
-      nextVisitOutreachSentAt: null,
-      suggestedNextVisitDate: { not: null, lte: limiteDate },
-      // Sin ninguna cita confirmada de aquí en adelante.
-      appointments: { none: { status: "confirmado", startTime: { gte: now } } },
-    },
+  const tope = params.limit ?? MAX_OUTREACH_PER_RUN;
+  const corteMuyVencidos = addDaysToDateKey(hoy, -DORMANT_OVERDUE_DAYS);
+  const corteDate = corteMuyVencidos ? parseDateKey(corteMuyVencidos) : null;
+
+  const base = {
+    clinicId: params.clinicId,
+    outreachOptOut: false,
+    notificationsOff: false,
+    // Chat de pruebas: a un paciente de prueba no se le escribe.
+    NOT: SANDBOX_PATIENT_FILTER,
+    nextVisitOutreachSentAt: null,
+    // Sin ninguna cita confirmada de aquí en adelante.
+    appointments: { none: { status: "confirmado" as const, startTime: { gte: now } } },
+  };
+  const select = {
+    id: true,
+    phone: true,
+    name: true,
+    firstName: true,
+    suggestedNextVisitDate: true,
+    suggestedNextVisitNote: true,
+  } as const;
+
+  // 1) A quienes les toca ahora (su fecha no está muy vencida): primero y con el tope normal de la corrida.
+  const recientes = await prisma.patient.findMany({
+    where: { ...base, suggestedNextVisitDate: { not: null, lte: limiteDate, ...(corteDate ? { gte: corteDate } : {}) } },
     orderBy: [{ suggestedNextVisitDate: "asc" }, { createdAt: "asc" }],
-    take: params.limit ?? MAX_OUTREACH_PER_RUN,
-    select: {
-      id: true,
-      phone: true,
-      name: true,
-      firstName: true,
-      suggestedNextVisitDate: true,
-      suggestedNextVisitNote: true,
-    },
+    take: tope,
+    select,
   });
-  return rows as DuePatient[];
+
+  // 2) Los muy vencidos, con lo que sobre de la corrida y SIN pasar del tope diario de la clínica.
+  let muyVencidos: typeof recientes = [];
+  const lugar = tope - recientes.length;
+  if (lugar > 0 && corteDate) {
+    const inicioDelDia = clinicWallTimeToUtc(hoy, "00:00", params.timezone) ?? new Date(now.getTime() - 24 * 3600_000);
+    const yaHoy = await prisma.patient.count({
+      where: { clinicId: params.clinicId, nextVisitOutreachSentAt: { gte: inicioDelDia }, suggestedNextVisitDate: { lt: corteDate } },
+    });
+    const restan = Math.min(lugar, MAX_DORMANT_PER_DAY - yaHoy);
+    if (restan > 0) {
+      muyVencidos = await prisma.patient.findMany({
+        where: { ...base, suggestedNextVisitDate: { not: null, lt: corteDate } },
+        orderBy: [{ suggestedNextVisitDate: "desc" }, { createdAt: "asc" }],
+        take: restan,
+        select,
+      });
+    }
+  }
+
+  return [...recientes, ...muyVencidos] as DuePatient[];
 }
 
 /**

@@ -315,3 +315,36 @@ describe("el proceso de contacto", () => {
     expect(llamadas).toHaveLength(0);
   });
 });
+
+describe("los muy vencidos se contactan de a poco", () => {
+  it("quien le toca ahora va primero, y los muy vencidos (más de 180 días) no pasan de 15 por día", async () => {
+    const c = await clinica();
+    const reciente = await paciente(c, { fecha: "2030-06-10" });
+    // 40 pacientes cuya fecha venció hace mucho (más de un año sin venir con «última visita + 6 meses»).
+    for (let i = 0; i < 40; i++) await paciente(c, { fecha: "2029-01-15" });
+
+    const primera = await due(c);
+    expect(primera[0].id).toBe(reciente.id);
+    expect(primera).toHaveLength(1 + 15);
+
+    // Ya se les escribió hoy a 10 de los muy vencidos: solo quedan 5 del tope diario.
+    const yaHoy = await prisma.patient.findMany({ where: { clinicId: c.id, suggestedNextVisitDate: new Date("2029-01-15T00:00:00Z") }, take: 10 });
+    await prisma.patient.updateMany({ where: { id: { in: yaHoy.map((p) => p.id) } }, data: { nextVisitOutreachSentAt: AHORA } });
+    const segunda = await due(c);
+    expect(segunda.filter((p) => p.id !== reciente.id)).toHaveLength(5);
+
+    // Al día siguiente el tope se renueva.
+    const manana = new Date(AHORA.getTime() + 24 * 3600_000);
+    expect((await due(c, manana)).length).toBe(1 + 15);
+  });
+
+  it("el job manda 15 de los muy vencidos por día y nunca repite a nadie", async () => {
+    const c = await clinica();
+    for (let i = 0; i < 30; i++) await paciente(c, { fecha: "2029-01-15" });
+    const { deps, llamadas } = fakeSend();
+    expect(await runNextVisitOutreach(AHORA, deps, { clinicIds: [c.id] })).toBe(15);
+    // Otra pasada el mismo día: ya está el tope.
+    expect(await runNextVisitOutreach(new Date(AHORA.getTime() + 3600_000), deps, { clinicIds: [c.id] })).toBe(0);
+    expect(new Set(llamadas.map((l) => l.to)).size).toBe(15);
+  });
+});

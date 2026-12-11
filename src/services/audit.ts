@@ -272,6 +272,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "patient.privacy_notice_sent": "Se le mandó por WhatsApp el link al aviso de privacidad de la clínica",
   "patient.import_rollback": "Deshizo una importación de pacientes",
   "patient.outreach_sent": "Se le escribió a un paciente por su próxima cita",
+  "patient.next_visit_backfill": "Se cargó la próxima cita sugerida de los pacientes migrados (última visita + N meses)",
   "waitlist.add": "Anotó a una persona en la lista de espera",
   "waitlist.update": "Editó una espera de la lista de espera",
   "waitlist.cancel": "Quitó a una persona de la lista de espera",

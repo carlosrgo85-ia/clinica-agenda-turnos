@@ -50,6 +50,12 @@ Qué hace y qué no:
 - Deja una entrada de auditoría (`patient.import`, origen `sistema`) con cantidades y nombres de columnas, nunca datos.
 - No importa observaciones ni historia clínica (el asistente las lee y se envían al modelo): decisión de la clínica, aparte.
 
+## Reactivar a los pacientes que no vienen (después de importar)
+Para que el contacto por próxima cita les escriba cuando les toca: `npx tsx scripts/suggest-next-visits.ts --clinic <id>` (simulación) y luego `--apply`. Carga
+«última visita + 6 meses» (`--months N` para otro intervalo) solo a quien no tiene ninguna sugerencia ni ninguna cita en el sistema. **No manda nada**: el contacto sigue apagado
+hasta que el super-admin lo prenda (plan Plus y plantilla `proximo_control` aprobada). Los que llevan más de un año sin venir se contactan de a poco (15 por día) y después de los
+que les toca ahora. Conviene prender primero en una clínica y mirar las respuestas y Monitoreo.
+
 ## Rollback: si algo falla en la instalación
 Del más liviano al más drástico. Cada paso es independiente.
 
