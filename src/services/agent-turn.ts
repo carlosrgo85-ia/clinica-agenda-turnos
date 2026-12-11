@@ -945,7 +945,7 @@ export async function runAgentTurn(
           const partes: string[] = [];
           if (dueno?.name?.trim()) partes.push(`La cita quedó a nombre de ${dueno.name.trim()}. Si hay algún error, indíquemelo y lo corrijo.`);
           const preguntoPorCorreo = /correo|e-?mail/i.test(agentResponse.respuesta_al_paciente);
-          if (!dueno?.email && !patient.email && !preguntoPorCorreo && !cambioDeCorreo) {
+          if (!dueno?.email && !patient.email && !preguntoPorCorreo && !cambioDeCorreo && !patient.notificationsOff) {
             partes.push("Si gusta, indíqueme su correo electrónico y también le enviaremos por ahí el recordatorio de su cita.");
           }
           mensajeDeConfirmacion = partes.length > 0 ? partes.join(" ") : null;

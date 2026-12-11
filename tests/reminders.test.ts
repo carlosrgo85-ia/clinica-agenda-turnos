@@ -170,6 +170,21 @@ describe("la ventana: quién recibe el recordatorio", () => {
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
   });
 
+  it("con «sin notificaciones» en la ficha no sale NADA: ni WhatsApp ni correo; a los demás sí", async () => {
+    const c = await crearClinica();
+    const t = new Date(BASE + 23.5 * HORA);
+    const silenciado = await cita(c, t, { email: "silencio@example.com" });
+    await prisma.patient.update({ where: { id: silenciado.patientId }, data: { notificationsOff: true } });
+    const normal = await cita(c, t, { email: "normal@example.com" });
+    const r = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA, {
+      clinicName: "Clínica", clinicEmail: "c@example.com", clinicAddress: null,
+    });
+    expect(r).toEqual({ sent: 1, failed: 0 });
+    expect(enviadosA()).toEqual([normal.patient.phone]);
+    expect(sendPatientReminderEmail).toHaveBeenCalledTimes(1);
+    expect(sendPatientReminderEmail.mock.calls[0][0].to).toBe("normal@example.com");
+  });
+
   it("solo las confirmadas: ni las canceladas ni las ya atendidas", async () => {
     const c = await crearClinica();
     const t = new Date(BASE + 23.5 * HORA);

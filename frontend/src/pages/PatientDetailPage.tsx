@@ -54,6 +54,7 @@ export function PatientDetailPage() {
   const [fecha, setFecha] = useState("");
   const [nota, setNota] = useState("");
   const [noContactar, setNoContactar] = useState(false);
+  const [sinNotificaciones, setSinNotificaciones] = useState(false);
   const [autorizados, setAutorizados] = useState("");
   const [correo, setCorreo] = useState("");
   const [instagram, setInstagram] = useState("");
@@ -73,6 +74,7 @@ export function PatientDetailPage() {
       setFecha(d.paciente.suggestedNextVisitDate ?? "");
       setNota(d.paciente.suggestedNextVisitNote ?? "");
       setNoContactar(d.paciente.outreachOptOut);
+      setSinNotificaciones(d.paciente.notificationsOff ?? false);
       setAutorizados(d.paciente.authorizedPhones.join(", "));
       setCorreo(d.paciente.email ?? "");
       setInstagram(d.paciente.instagramHandle ?? "");
@@ -107,6 +109,7 @@ export function PatientDetailPage() {
     fecha !== (paciente.suggestedNextVisitDate ?? "") ||
     nota !== (paciente.suggestedNextVisitNote ?? "") ||
     noContactar !== paciente.outreachOptOut ||
+    sinNotificaciones !== (paciente.notificationsOff ?? false) ||
     correo.trim() !== (paciente.email ?? "") ||
     instagram.trim() !== (paciente.instagramHandle ?? "") ||
     facebook.trim() !== (paciente.facebookProfile ?? "") ||
@@ -126,6 +129,7 @@ export function PatientDetailPage() {
         suggestedNextVisitDate: fecha || null,
         suggestedNextVisitNote: nota.trim() || null,
         outreachOptOut: noContactar,
+        notificationsOff: sinNotificaciones,
         // Vacío = se borra el correo.
         email: correo.trim() || null,
         instagram: instagram.trim() || null,
@@ -256,6 +260,21 @@ export function PatientDetailPage() {
           />
           <Label htmlFor="ficha-nocontactar">No contactar por iniciativa de la clínica (pidió que no le escribamos)</Label>
         </div>
+        <div className="checkbox-field" style={{ marginTop: 8 }}>
+          <Checkbox
+            id="ficha-sinnotificaciones"
+            disabled={!puedeEditar}
+            checked={sinNotificaciones}
+            onCheckedChange={(v) => setSinNotificaciones(v === true)}
+          />
+          <Label htmlFor="ficha-sinnotificaciones">Sin notificaciones de ningún tipo (WhatsApp ni correo)</Label>
+        </div>
+        <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 0" }}>
+          Con esta opción prendida no se le manda nada por iniciativa de la clínica: ni recordatorios de su cita, ni avisos de que se
+          cambió o canceló, ni seguimientos, ni contacto por su próxima cita, ni avisos de lista de espera, ni correos. El asistente sí le
+          sigue contestando cuando la persona escribe. Al cambiar o cancelar su cita desde la Agenda, la pantalla avisará que hay que
+          comunicárselo por otro medio.
+        </p>
 
         <h2>Números autorizados</h2>
         <div className="field">

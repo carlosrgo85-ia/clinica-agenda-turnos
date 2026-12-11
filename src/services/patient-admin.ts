@@ -158,6 +158,8 @@ export interface PatientRow {
   suggestedNextVisitDate: string | null;
   suggestedNextVisitNote: string | null;
   outreachOptOut: boolean;
+  /** Sin notificaciones: no se le manda nada por iniciativa de la clínica (recordatorios, avisos de cambios, seguimientos, correos). */
+  notificationsOff: boolean;
   /** Otros WhatsApp autorizados a consultar sus citas. */
   authorizedPhones: string[];
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
@@ -197,6 +199,7 @@ function toRow(
     suggestedNextVisitDate: dateKeyOf(p.suggestedNextVisitDate),
     suggestedNextVisitNote: p.suggestedNextVisitNote,
     outreachOptOut: p.outreachOptOut,
+    notificationsOff: p.notificationsOff,
     authorizedPhones: p.authorizedPhones,
     email: p.email,
     instagramHandle: p.instagramHandle,
@@ -422,6 +425,7 @@ export interface PatientChanges {
   suggestedNextVisitDate?: unknown;
   suggestedNextVisitNote?: unknown;
   outreachOptOut?: unknown;
+  notificationsOff?: unknown;
   /** Lista de números (dígitos con código de país). Se reemplaza entera. */
   authorizedPhones?: unknown;
   /** Un correo válido, o null / "" para quitarlo. */
@@ -508,6 +512,11 @@ export async function updatePatient(params: {
       data.outreachOptOut = changes.outreachOptOut;
     }
 
+    if (changes.notificationsOff !== undefined) {
+      if (typeof changes.notificationsOff !== "boolean") return fail("datos_invalidos");
+      data.notificationsOff = changes.notificationsOff;
+    }
+
     if (changes.email !== undefined) {
       if (changes.email === null || changes.email === "") {
         data.email = null;
@@ -565,6 +574,7 @@ export async function updatePatient(params: {
     "suggestedNextVisitDate",
     "suggestedNextVisitNote",
     "outreachOptOut",
+    "notificationsOff",
     "email",
     "instagramHandle",
     "facebookProfile",

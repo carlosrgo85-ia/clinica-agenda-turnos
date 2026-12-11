@@ -544,7 +544,7 @@ export async function onSlotFreed(
         status: "activa",
         validUntil: { gte: dateKeyToUtcMidnight(hoy)! },
         patientId: { notIn: params.excludePatientIds ?? [] },
-        patient: { outreachOptOut: false, NOT: SANDBOX_PATIENT_FILTER },
+        patient: { outreachOptOut: false, notificationsOff: false, NOT: SANDBOX_PATIENT_FILTER },
         OR: [{ professionalId: null }, { professionalId: params.professionalId }],
         // Ya se le avisó de este mismo lugar, o tiene un aviso pendiente que se pisa con él (no se le manda uno por cada hueco de un bloqueo largo).
         AND: [

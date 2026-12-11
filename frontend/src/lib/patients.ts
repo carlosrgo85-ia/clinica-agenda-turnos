@@ -14,6 +14,8 @@ export interface PacienteFila {
   suggestedNextVisitDate: string | null;
   suggestedNextVisitNote: string | null;
   outreachOptOut: boolean;
+  /** Sin notificaciones de ningún tipo (recordatorios, avisos de cambios, seguimientos, correos). */
+  notificationsOff?: boolean;
   /** Otros WhatsApp autorizados a consultar sus citas. */
   authorizedPhones: string[];
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */

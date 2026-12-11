@@ -29,7 +29,7 @@ function fechaCorta(instant: Date, timezone: string): string {
 
 export async function notifyPatientOfChange(params: {
   clinic: Pick<Clinic, "id" | "name" | "country" | "timezone" | "whatsappTokenEncrypted" | "whatsappPhoneNumberId">;
-  patient: Pick<Patient, "name" | "phone">;
+  patient: Pick<Patient, "name" | "phone"> & Partial<Pick<Patient, "notificationsOff">>;
   kind: "modificada" | "cancelada";
   service: string;
   /** La hora VIGENTE: la nueva si se movió, la original si se canceló. */
@@ -37,6 +37,10 @@ export async function notifyPatientOfChange(params: {
   professionalName: string;
 }): Promise<PatientNoticeResult> {
   const { clinic, patient } = params;
+  // Sin notificaciones: no sale nada. Se le dice a quien lo pidió desde la Agenda para que se lo comunique por otro medio.
+  if (patient.notificationsOff) {
+    return { enviado: false, motivo: "Este paciente tiene las notificaciones apagadas en su ficha: no se le mandó ningún aviso. Comuníqueselo por otro medio." };
+  }
   const nombre = patient.name ?? "";
   const fecha = fechaCorta(params.startTime, clinic.timezone);
   const hora = formatWallTime(params.startTime, clinic.timezone);

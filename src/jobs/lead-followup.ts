@@ -107,7 +107,7 @@ async function sendForClinic(
 
     const personas = await prisma.patient.findMany({ where: { clinicId: clinic.id, phone }, orderBy: { createdAt: "asc" } });
     const titular = personas[0];
-    if (!titular || personas.some((p) => p.outreachOptOut)) continue;
+    if (!titular || personas.some((p) => p.outreachOptOut || p.notificationsOff)) continue;
     if (titular.stage !== "nuevo_contacto" && titular.stage !== "interesado") continue;
 
     const state = { lastInboundAt: info.lastInboundAt, count: titular.leadFollowUpCount, lastFollowUpAt: titular.leadFollowUpAt };

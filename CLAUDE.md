@@ -908,6 +908,10 @@ pasaba y el asistente atendía a quien ya vino como a un desconocido.
   que el historial no dice. Es probabilístico: ningún test prueba que el modelo
   obedezca, solo que la regla le llega.
 
+### Sin notificaciones (2026-12-11)
+
+`Patient.notificationsOff` (casilla «Sin notificaciones de ningún tipo» en la ficha, permiso `pacientes.editar`, etiqueta en la lista). **Prendida, no se le manda nada por iniciativa de la clínica, por ningún canal**: ni recordatorios de 24 h / 2 h (WhatsApp y correo: `sendRemindersForWindow()`), ni el aviso de que se cambió o canceló su cita (`notifyPatientOfChange()` devuelve «no enviado» con un motivo y la Agenda se lo muestra a quien cambió la cita para que se lo comunique por otro medio), ni el seguimiento post-visita (igual se da por atendida), ni el contacto por próxima cita, el seguimiento de campañas, el de interesados o los avisos de lista de espera. **Es más fuerte que `outreachOptOut`** («no contactar»: frena lo que ofrece la clínica pero deja pasar los recordatorios de lo ya agendado). **El asistente SÍ contesta cuando la persona escribe** (no es una notificación) y la confirmación de una cita no le ofrece el correo. Un job nuevo que le escriba a un paciente tiene que respetarla, igual que `outreachOptOut` y los teléfonos `prueba:`. No cancela citas. Pruebas: `tests/reminders.test.ts`, `tests/patient-notifications-off.test.ts`. **Privacidad (regla 3):** es un control a favor de la persona; no cambia datos ni envíos a terceros.
+
 ### Contactar a quien se le acerca la próxima cita
 
 `jobs/next-visit-outreach.ts` (`next-visit-outreach`, cada hora) le escribe por

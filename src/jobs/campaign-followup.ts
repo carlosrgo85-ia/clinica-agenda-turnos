@@ -155,7 +155,7 @@ async function sendFollowUpsForClinic(
       orderBy: { createdAt: "asc" },
     });
     // Pidió que no lo contacten: se cierra, no se le escribe.
-    if (personas.some((p) => p.outreachOptOut)) {
+    if (personas.some((p) => p.outreachOptOut || p.notificationsOff)) {
       await closeLead({ clinicId: clinic.id, leadId: lead.id, reason: "solicitud_del_paciente", now });
       continue;
     }

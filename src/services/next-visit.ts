@@ -53,6 +53,7 @@ export async function findPatientsDueForOutreach(params: {
     where: {
       clinicId: params.clinicId,
       outreachOptOut: false,
+      notificationsOff: false,
       // Chat de pruebas: a un paciente de prueba no se le escribe.
       NOT: SANDBOX_PATIENT_FILTER,
       nextVisitOutreachSentAt: null,

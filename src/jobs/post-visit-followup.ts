@@ -79,7 +79,8 @@ export async function runPostVisitFollowUp(
           });
           await updatePatientStage(appt.patientId, "atendido", { origin: "sistema", motivo: "seguimiento_automatico" });
 
-          if (clinic.plan?.features.includes(PLAN_FEATURES.POST_VISIT_FOLLOWUP)) {
+          // Sin notificaciones (ficha del paciente): igual se da por atendido, pero no se le escribe.
+          if (clinic.plan?.features.includes(PLAN_FEATURES.POST_VISIT_FOLLOWUP) && !appt.patient.notificationsOff) {
             try {
               const parametros = [appt.patient.name ?? "paciente", clinic.name];
               await sendTemplateMessage(clinicWhatsAppCreds(clinic), appt.patient.phone, FOLLOW_UP_TEMPLATE_NAME, "es", parametros);

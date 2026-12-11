@@ -183,7 +183,9 @@ export function PatientsPage() {
                         {p.suggestedNextVisitNote && (
                           <div className="muted" style={{ fontSize: "0.85em" }}>{p.suggestedNextVisitNote}</div>
                         )}
-                        {p.outreachOptOut ? (
+                        {p.notificationsOff ? (
+                          <Badge variant="outline">Sin notificaciones</Badge>
+                        ) : p.outreachOptOut ? (
                           <Badge variant="outline">No contactar</Badge>
                         ) : p.outreachSentAt ? (
                           <Badge variant="secondary">Ya se le escribió</Badge>

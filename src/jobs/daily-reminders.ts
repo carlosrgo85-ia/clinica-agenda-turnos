@@ -135,6 +135,8 @@ export async function sendRemindersForWindow(
   let failed = 0;
   for (const appt of appointments) {
     if (!appt.patient.phone) continue;
+    // Sin notificaciones (ficha del paciente): no se le manda nada, ni por WhatsApp ni por correo.
+    if (appt.patient.notificationsOff) continue;
     // Ya salió (una pasada anterior, o la otra instancia): no se repite.
     if (appt[marca] !== null) continue;
 
