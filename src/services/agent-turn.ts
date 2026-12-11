@@ -638,6 +638,37 @@ export async function runAgentTurn(
   }
 
   /**
+   * Pidió dejar de recibir TODAS las notificaciones (o volver a recibirlas): se cambia `notificationsOff` en las fichas de este número.
+   * Es más fuerte que "no contactar": también frena los recordatorios de las citas que ya tenga. La frase que se le dice la arma el
+   * código. Queda auditado (origen `whatsapp`, solo el nombre del campo). Nunca puede tumbar el turno.
+   */
+  let mensajeDeNotificaciones: string | null = null;
+  if (primera.notificaciones === "apagar" || primera.notificaciones === "prender") {
+    try {
+      const apagar = primera.notificaciones === "apagar";
+      const { count } = await prisma.patient.updateMany({
+        where: { clinicId: clinic.id, phone: from },
+        data: apagar ? { notificationsOff: true } : { notificationsOff: false },
+      });
+      if (count > 0) {
+        await recordSystemAudit({
+          origin: "whatsapp",
+          clinicId: clinic.id,
+          action: apagar ? "patient.notifications_off" : "patient.notifications_on",
+          resourceType: "patients",
+          resourceId: patient.id,
+          details: { camposModificados: ["notificationsOff"], fichas: count },
+        });
+        mensajeDeNotificaciones = apagar
+          ? "Listo, quedó anotado: ya no le enviaremos notificaciones ni recordatorios, tampoco de sus citas agendadas. Si más adelante quiere volver a recibirlos, solo escríbanos."
+          : "Listo, volverá a recibir los recordatorios y avisos de sus citas.";
+      }
+    } catch (error) {
+      console.error(`No se pudo cambiar las notificaciones de la ficha (clínica ${clinic.id}):`, error);
+    }
+  }
+
+  /**
    * De quién es el turno. Se resuelve ANTES de buscar huecos, no al agendar:
    * si el turno es para una persona nueva, la regla de primera vez la manda
    * con el profesional principal, y los horarios que se ofrecen tienen que
@@ -1291,7 +1322,7 @@ export async function runAgentTurn(
   const avisoDePrivacidad = await reclamarAvisoDePrivacidad({ clinic, patient, from, deps });
   // La dirección también va en la misma respuesta (2026-11-26: salía como un segundo mensaje y molestaba igual): detrás de la
   // confirmación, que es lo que el paciente espera leer, y antes del aviso de privacidad.
-  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeConfirmacion, mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
+  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeNotificaciones, mensajeDeConfirmacion, mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
     .filter((parte): parte is string => Boolean(parte))
     .join("\n\n");
 

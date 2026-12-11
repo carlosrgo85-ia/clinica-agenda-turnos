@@ -44,6 +44,12 @@ export interface ClaudeAgentResponse {
    */
   dejar_de_contactar?: boolean;
   /**
+   * `"apagar"` si la persona pide dejar de recibir las notificaciones, los recordatorios o TODOS los mensajes que le mandamos por
+   * iniciativa nuestra; `"prender"` si pide volver a recibirlos. El código cambia `Patient.notificationsOff` en las fichas de ese número.
+   * Opcional: que falte significa que no pidió nada.
+   */
+  notificaciones?: "apagar" | "prender" | null;
+  /**
    * A nombre de QUIÉN es el turno, si no es para quien escribe. Un mismo
    * WhatsApp suele ser de una familia; sin esto, el turno de la hija queda
    * a nombre del padre (pasó el 2026-09-14).

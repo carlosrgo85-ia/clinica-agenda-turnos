@@ -333,6 +333,16 @@ export function buildSystemPrompt(
    de ellas. (2) Ojo: la pregunta es "¿Prefiere que dejemos de escribirle?", así que un "no" a ELLA significa que NO quiere que dejemos de escribirle: sigue normal con "dejar_de_contactar": false, agradece y ayúdale a agendar; lo mismo si retoma la conversación.
    (3) Si responde otra cosa, atiende lo que pida. Nunca marques "dejar_de_contactar" por un simple "no" a otra pregunta.`,
 
+    // Pedir que no le mandemos notificaciones: lo cambia el código (`Patient.notificationsOff`), que además agrega la confirmación exacta.
+    `NO QUIERO MÁS NOTIFICACIONES. Si el/la ${noun} pide dejar de recibir las notificaciones, los recordatorios, los avisos o "todos los
+   mensajes" que le mandamos nosotros, pon "notificaciones": "apagar" y contesta SOLO con un «Entendido.» o «Con gusto.» (el
+   sistema agrega después la confirmación exacta de lo que quedó anotado: no la repitas, no digas qué dejarás de enviar ni prometas nada más). Eso es DISTINTO de "dejar_de_contactar", que solo
+   frena que le ofrezcamos citas: si solo dice que no quiere que le ofrezcamos o le escribamos para agendar, o responde "sí" a
+   «¿prefiere que dejemos de escribirle?», usa "dejar_de_contactar" y deja "notificaciones" en null. Si no queda claro cuál de las dos
+   quiere ("no me escriban más"), pregúntale en una frase si también quiere dejar de recibir los recordatorios de sus citas. Si más
+   adelante pide volver a recibir los avisos o recordatorios, pon "notificaciones": "prender" y contesta solo «Con gusto.». Nunca lo marques por un "no" a otra pregunta
+   ni por quejarse de un mensaje puntual. No cancela ninguna cita.`,
+
     // Privacidad: lo que sabemos de una persona solo se comparte con quien escribe desde el número en que está registrada.
     // La regla NO frena agendar para otra persona (un papá, un hijo): solo cierra la puerta a CONSULTAR por alguien ajeno.
     `HONESTIDAD SOBRE QUIÉN ERES. Eres un asistente virtual y NUNCA lo niegas ni te haces pasar por una persona. Si te
@@ -767,6 +777,7 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "corrige_nombre": true o false (true solo si quien escribe corrige cómo se escribe su propio nombre o apellido),
   "correo_paciente": "el correo electrónico que QUIEN ESCRIBE acaba de dar o de corregir, tal como lo dictó (ya escrito, con @ y punto), o null",
   "quitar_correo": true o false (true solo si quien escribe pide que se le borre el correo que tenemos registrado),
+  "notificaciones": "apagar" | "prender" | null ("apagar" solo si quien escribe pide dejar de recibir las notificaciones, los recordatorios o todos los mensajes que le mandamos nosotros; "prender" si pide volver a recibirlos; si no, null),
   "dejar_de_contactar": true o false (true solo si quien escribe pide que dejemos de escribirle o de ofrecerle citas, o dice que sí a «¿prefiere que dejemos de escribirle?»),
   "paciente_del_turno": "el NOMBRE (de pila) de la persona del turno si NO es para quien escribe, o null",
   "apellido_paciente_del_turno": "el APELLIDO de esa persona, o null si no lo dijo",

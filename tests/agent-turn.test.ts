@@ -2167,3 +2167,34 @@ describe("la confirmación de una cita nueva la completa el código", () => {
     expect(b.llamadas.enviados[0]).not.toContain("indíqueme su correo");
   });
 });
+
+describe("el paciente pide dejar de recibir notificaciones", () => {
+  it("«apagar» marca todas las fichas de ese número, deja auditoría sin datos y agrega la confirmación exacta; «prender» lo revierte", async () => {
+    const { clinic, patient } = await crearClinica();
+    const otra = await prisma.patient.create({ data: { clinicId: clinic.id, phone: patient.phone, name: "Hijo Prueba" } });
+    const ajena = await prisma.patient.create({ data: { clinicId: clinic.id, phone: "5215500009999", name: "Otro Número" } });
+
+    const a = fakeDeps({ respuestas: [respuesta({ notificaciones: "apagar", respuesta_al_paciente: "Entendido." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "ya no quiero notificaciones" }, a.deps);
+    expect(a.llamadas.enviados[0]).toContain("Entendido.");
+    expect(a.llamadas.enviados[0]).toContain("tampoco de sus citas agendadas");
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).notificationsOff).toBe(true);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: otra.id } })).notificationsOff).toBe(true);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: ajena.id } })).notificationsOff).toBe(false);
+    const filas = await prisma.auditLog.findMany({ where: { clinicId: clinic.id, action: "patient.notifications_off" } });
+    expect(filas).toHaveLength(1);
+    expect(JSON.stringify(filas[0])).not.toContain(patient.phone);
+
+    const b = fakeDeps({ respuestas: [respuesta({ notificaciones: "prender", respuesta_al_paciente: "Con gusto." })] });
+    await runAgentTurn({ clinic, patient: await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } }), from: patient.phone, text: "vuelvan a avisarme" }, b.deps);
+    expect(b.llamadas.enviados[0]).toContain("volverá a recibir");
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).notificationsOff).toBe(false);
+  });
+
+  it("sin la marca no se toca nada", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps } = fakeDeps({ respuestas: [respuesta({ respuesta_al_paciente: "Claro." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "no gracias" }, deps);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).notificationsOff).toBe(false);
+  });
+});

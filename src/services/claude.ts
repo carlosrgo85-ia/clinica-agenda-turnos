@@ -117,6 +117,8 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
 
   // `dejar_de_contactar` es opcional: que falte significa que no pidió nada. Solo `true` cuenta.
   candidate.dejar_de_contactar = candidate.dejar_de_contactar === true;
+  // `notificaciones` también: solo «apagar» o «prender» cuentan; cualquier otro valor es «no pidió nada».
+  candidate.notificaciones = candidate.notificaciones === "apagar" || candidate.notificaciones === "prender" ? candidate.notificaciones : null;
 
   // Los teléfonos son opcionales: que falten significa "el mismo número, ninguno adicional". Se normalizan acá y un valor
   // que no parece un número se descarta (nunca se confía en lo que escribe el modelo).
