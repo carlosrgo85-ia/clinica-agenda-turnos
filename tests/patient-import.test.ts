@@ -6,6 +6,9 @@ import {
   analyzeRows, applyImport, interpretTable, parseCsv, parseVisitDate, rollbackImport,
 } from "../src/services/patient-import";
 import { purgeAuditForClinics } from "./helpers/audit";
+import { isNoWhatsAppPhone } from "../src/services/no-whatsapp";
+import { updatePatient } from "../src/services/patient-admin";
+import { sendTemplateMessage, sendTextMessage } from "../src/services/whatsapp";
 
 /**
  * Importación inicial de pacientes (2026-11-20). Lo que importa: no inventar datos, no pisar a
@@ -197,5 +200,62 @@ describe("cargar y deshacer", () => {
     const r = await applyImport(a, await analyzeRows(a, rows, { now: NOW }), { columnas: [] });
     expect(await rollbackImport(b, r.batchId)).toEqual({ deleted: 0, kept: 0 });
     expect(await prisma.patient.count({ where: { clinicId: a } })).toBe(2);
+  });
+});
+
+describe("pacientes sin WhatsApp", () => {
+  const row = (n: number, name: string, phone: string, lastVisit = "") => ({ rowNumber: n, name, firstName: "", lastName: "", phone, lastVisit });
+  it("una fila sin ningún número entra como «sin WhatsApp»; una con dígitos que no alcanzan se sigue omitiendo", async () => {
+    const clinicId = await crearClinica();
+    const a = await analyzeRows(clinicId, [
+      row(2, "Ana Pérez", ""),
+      row(3, "Luis Gómez", "N/A"),
+      row(4, "Ana  PÉREZ", "-"), // la misma persona sin número, escrita distinto
+      row(5, "Sofía Ruiz", "123"), // dígitos que no alcanzan: probable error de tipeo
+      row(6, "Mario Díaz", "5215511112222"),
+    ], { now: NOW });
+    expect(a.valid.map((r) => [r.rowNumber, Boolean(r.sinWhatsapp)])).toEqual([[2, true], [3, true], [6, false]]);
+    expect(a.skipped).toEqual([{ rowNumber: 4, reason: "duplicado_en_archivo" }, { rowNumber: 5, reason: "telefono_invalido" }]);
+    expect(a.totals.sinWhatsapp).toBe(2);
+    expect(a.warnings.filter((w) => w.warning === "sin_whatsapp").map((w) => w.rowNumber)).toEqual([2, 3]);
+  });
+
+  it("al cargar: teléfono interno, notificaciones apagadas y sin tocar a los que sí traen número; correrlo de nuevo no duplica", async () => {
+    const clinicId = await crearClinica();
+    const a = await analyzeRows(clinicId, [row(2, "Ana Pérez", ""), row(3, "Mario Díaz", "5215511112222")], { now: NOW });
+    await applyImport(clinicId, a, { columnas: ["Nombre", "Teléfono"] });
+    const sin = await prisma.patient.findFirstOrThrow({ where: { clinicId, name: "Ana Pérez" } });
+    expect(isNoWhatsAppPhone(sin.phone)).toBe(true);
+    expect(sin.notificationsOff).toBe(true);
+    expect(sin.priorHistory).toBe(true);
+    const con = await prisma.patient.findFirstOrThrow({ where: { clinicId, name: "Mario Díaz" } });
+    expect(con).toMatchObject({ phone: "5215511112222", notificationsOff: false });
+
+    const otra = await analyzeRows(clinicId, [row(2, "ana pérez", "")], { now: NOW });
+    expect(otra.valid).toHaveLength(0);
+    expect(otra.skipped).toEqual([{ rowNumber: 2, reason: "ya_existe" }]);
+  });
+
+  it("no se le puede mandar ningún mensaje (red de seguridad)", async () => {
+    const creds = { token: "t", phoneNumberId: "p" } as never;
+    await expect(sendTextMessage(creds, "sin-whatsapp:abc", "hola")).rejects.toThrow(/no tiene WhatsApp/);
+    await expect(sendTemplateMessage(creds, "sin-whatsapp:abc", "recordatorio_turno", "es", [])).rejects.toThrow(/no tiene WhatsApp/);
+  });
+
+  it("al ponerle el número real deja de ser «sin WhatsApp» y se le prenden las notificaciones; en una ficha con número no se puede cambiar", async () => {
+    const clinicId = await crearClinica();
+    await applyImport(clinicId, await analyzeRows(clinicId, [row(2, "Ana Pérez", ""), row(3, "Mario Díaz", "5215511112222")], { now: NOW }), { columnas: [] });
+    const sin = await prisma.patient.findFirstOrThrow({ where: { clinicId, name: "Ana Pérez" } });
+    const con = await prisma.patient.findFirstOrThrow({ where: { clinicId, name: "Mario Díaz" } });
+
+    expect(await updatePatient({ clinicId, patientId: con.id, changes: { phone: "5215599999999" } })).toMatchObject({ ok: false, reason: "datos_invalidos" });
+    expect(await updatePatient({ clinicId, patientId: sin.id, changes: { phone: "123" } })).toMatchObject({ ok: false });
+
+    const r = await updatePatient({ clinicId, patientId: sin.id, changes: { phone: "+52 1 55 1234 5678" } });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.changedFields).toContain("phone");
+    const despues = await prisma.patient.findUniqueOrThrow({ where: { id: sin.id } });
+    expect(despues.phone).toBe("5215512345678");
+    expect(despues.notificationsOff).toBe(false);
   });
 });

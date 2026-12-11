@@ -1,3 +1,4 @@
+import { isNoWhatsAppPhone, newNoWhatsAppPhone } from "./no-whatsapp";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -217,14 +218,16 @@ export interface ImportOptions {
 }
 
 export type SkipReason = "sin_nombre" | "telefono_invalido" | "duplicado_en_archivo" | "ya_existe";
-export type WarningKind = "sin_codigo_de_pais" | "fecha_descartada" | "fecha_futura" | "nombre_sin_apellido";
+export type WarningKind = "sin_whatsapp" | "sin_codigo_de_pais" | "fecha_descartada" | "fecha_futura" | "nombre_sin_apellido";
 
 export interface ValidRow {
   rowNumber: number;
   name: string;
   firstName: string | null;
   lastName: string | null;
+  /** Vacío si la fila no trae ningún número: entra como ficha «sin WhatsApp». */
   phone: string;
+  sinWhatsapp?: boolean;
   priorLastVisitOn: string | null;
 }
 
@@ -232,7 +235,7 @@ export interface Analysis {
   valid: ValidRow[];
   skipped: Array<{ rowNumber: number; reason: SkipReason }>;
   warnings: Array<{ rowNumber: number; warning: WarningKind }>;
-  totals: { leidas: number; aCargar: number; omitidas: number; avisos: number };
+  totals: { leidas: number; aCargar: number; omitidas: number; avisos: number; sinWhatsapp: number };
 }
 
 const keyOf = (phone: string, name: string) => `${phone}|${norm(name)}`;
@@ -242,7 +245,7 @@ export async function analyzeRows(clinicId: string, rows: RawRow[], opts: Import
   const now = opts.now ?? new Date();
   const hoy = now.toISOString().slice(0, 10);
   const existing = await prisma.patient.findMany({ where: { clinicId }, select: { phone: true, name: true } });
-  const yaExisten = new Set(existing.map((p) => keyOf(p.phone, p.name ?? "")));
+  const yaExisten = new Set(existing.map((p) => (isNoWhatsAppPhone(p.phone) ? `sin-whatsapp|${norm(p.name ?? "")}` : keyOf(p.phone, p.name ?? ""))));
 
   const valid: ValidRow[] = [];
   const skipped: Analysis["skipped"] = [];
@@ -254,14 +257,17 @@ export async function analyzeRows(clinicId: string, rows: RawRow[], opts: Import
       skipped.push({ rowNumber: r.rowNumber, reason: "sin_nombre" });
       continue;
     }
-    let phone = normalizeWhatsAppNumber(r.phone);
-    if (!phone) { skipped.push({ rowNumber: r.rowNumber, reason: "telefono_invalido" }); continue; }
-    if (phone.length <= 10) {
+    // Una celda sin ningún dígito («», «-», «N/A», «sin celular») es un paciente SIN WhatsApp: entra igual, sin número. Una celda con
+    // dígitos pero que no alcanza para un teléfono («123») sí se omite: es más probable un error de tipeo que un dato ausente.
+    const sinNumero = !/\d/.test(r.phone);
+    let phone = sinNumero ? "" : normalizeWhatsAppNumber(r.phone);
+    if (phone === null) { skipped.push({ rowNumber: r.rowNumber, reason: "telefono_invalido" }); continue; }
+    if (!sinNumero && phone.length <= 10) {
       if (opts.defaultCountryCode) phone = opts.defaultCountryCode.replace(/\D/g, "") + phone;
       else warnings.push({ rowNumber: r.rowNumber, warning: "sin_codigo_de_pais" });
     }
 
-    const k = keyOf(phone, r.name);
+    const k = sinNumero ? `sin-whatsapp|${norm(r.name)}` : keyOf(phone, r.name);
     if (vistos.has(k)) { skipped.push({ rowNumber: r.rowNumber, reason: "duplicado_en_archivo" }); continue; }
     vistos.add(k);
     if (yaExisten.has(k)) { skipped.push({ rowNumber: r.rowNumber, reason: "ya_existe" }); continue; }
@@ -276,18 +282,26 @@ export async function analyzeRows(clinicId: string, rows: RawRow[], opts: Import
       warnings.push({ rowNumber: r.rowNumber, warning: "nombre_sin_apellido" });
     }
 
+    if (sinNumero) warnings.push({ rowNumber: r.rowNumber, warning: "sin_whatsapp" });
     valid.push({
       rowNumber: r.rowNumber,
       name: r.name,
       firstName: r.firstName || null,
       lastName: r.lastName || null,
       phone,
+      sinWhatsapp: sinNumero,
       priorLastVisitOn: visit,
     });
   }
   return {
     valid, skipped, warnings,
-    totals: { leidas: rows.length, aCargar: valid.length, omitidas: skipped.length, avisos: warnings.length },
+    totals: {
+      leidas: rows.length,
+      aCargar: valid.length,
+      omitidas: skipped.length,
+      avisos: warnings.length,
+      sinWhatsapp: valid.filter((v) => v.sinWhatsapp).length,
+    },
   };
 }
 
@@ -310,7 +324,9 @@ export async function applyImport(
     const { count } = await tx.patient.createMany({
       data: analysis.valid.map((r) => ({
         clinicId,
-        phone: r.phone,
+        // Sin número: teléfono interno y notificaciones apagadas (ver `services/no-whatsapp.ts`).
+        phone: r.sinWhatsapp ? newNoWhatsAppPhone() : r.phone,
+        ...(r.sinWhatsapp ? { notificationsOff: true } : {}),
         name: r.name,
         firstName: r.firstName,
         lastName: r.lastName,
@@ -333,6 +349,7 @@ export async function applyImport(
       lote: batchId,
       leidas: analysis.totals.leidas,
       creados: created,
+      sinWhatsapp: analysis.totals.sinWhatsapp,
       omitidas: analysis.totals.omitidas,
       avisos: analysis.totals.avisos,
       columnas: meta.columnas,

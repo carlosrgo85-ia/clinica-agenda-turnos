@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { formatDate } from "../lib/format";
 import { cuandoToca, nombreDelPaciente, type PacienteFila } from "../lib/patients";
 import { isoADisplay } from "../lib/date-format";
+import { mostrarTelefono } from "../lib/phone-display";
 
 interface ListaDePacientes {
   pacientes: PacienteFila[];
@@ -172,7 +173,7 @@ export function PatientsPage() {
                       </div>
                     )}
                   </TableCell>
-                  <TableCell>{p.phone}</TableCell>
+                  <TableCell>{mostrarTelefono(p.phone)}</TableCell>
                   <TableCell>{p.lastVisitAt ? formatDate(p.lastVisitAt) : "—"}</TableCell>
                   <TableCell>{p.nextAppointmentAt ? formatDate(p.nextAppointmentAt) : "—"}</TableCell>
                   <TableCell>

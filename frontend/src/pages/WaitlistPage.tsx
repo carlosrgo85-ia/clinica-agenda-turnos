@@ -17,6 +17,7 @@ import { PageSkeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { formatDateKey, formatDateTime } from "../lib/format";
 import { DIAS_CORTOS, ESTADO_ESPERA, MOTIVO_DE_CIERRE, describirDias, describirFranja, type EsperaFila } from "../lib/waitlist";
+import { mostrarTelefono } from "../lib/phone-display";
 
 interface PacienteHallado {
   id: string;
@@ -336,7 +337,7 @@ function FormularioEspera({
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <span>
               <strong>{paciente.name ?? "Sin nombre"}</strong>
-              <span className="muted"> · {paciente.phone}</span>
+              <span className="muted"> · {mostrarTelefono(paciente.phone)}</span>
             </span>
             {!editar && (
               <Button type="button" variant="outline" size="sm" onClick={() => setPaciente(null)}>
@@ -358,7 +359,7 @@ function FormularioEspera({
                 {hallados.map((p) => (
                   <li key={p.id}>
                     <button type="button" onClick={() => setPaciente(p)}>
-                      {p.name ?? "Sin nombre"} <span className="muted">· {p.phone}</span>
+                      {p.name ?? "Sin nombre"} <span className="muted">· {mostrarTelefono(p.phone)}</span>
                     </button>
                   </li>
                 ))}

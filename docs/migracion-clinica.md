@@ -34,6 +34,14 @@ Pedirle a la clínica un Excel (.xlsx) o CSV con tres columnas: **nombre, teléf
    `nombre_sin_apellido`. Fechas `03/14/2025` (mes/día): `--date-order mdy`.
 3. **Cargar:** repetir con `--apply`. Entra todo el lote en una transacción (o nada) y devuelve el **id del lote**.
 
+**Pacientes sin número de WhatsApp (2026-12-11).** Si en el archivo la celda del teléfono viene **sin ningún dígito** (vacía, «-», «N/A», «sin celular»),
+la persona se importa igual como ficha **«Sin WhatsApp»**: lleva un teléfono interno (`sin-whatsapp:…`, que no se muestra), nace con las **notificaciones apagadas** y
+**no recibe ningún mensaje** (ni los jobs, ni los avisos de la Agenda; además `sendTextMessage()` / `sendTemplateMessage()` se niegan a escribirle). Se le puede dar cita desde la
+Agenda y aparece en Pacientes, citas y reportes con «Sin WhatsApp» en lugar del teléfono. Cuando la clínica consiga el número, se escribe en la ficha («WhatsApp (todavía sin
+número)», con código de país): desde ahí funciona como cualquier otra persona y se le prenden las notificaciones. **No hay reconocimiento automático** cuando alguien escribe desde un
+número nuevo (queda como una persona nueva): vincularla es manual. Una celda con dígitos que no alcanzan para un teléfono («123») se sigue **omitiendo** (probable error de tipeo).
+El resumen de la simulación trae `sinWhatsapp` (cuántas) y el aviso `sin_whatsapp` por fila.
+
 Qué hace y qué no:
 - Crea las fichas con `priorHistory = true`: **no son "de primera vez"** aunque no tengan citas. Guarda la última visita
   informada como dato (`priorLastVisitOn`) sin crear citas, así no se ensucian reportes ni ocupación.

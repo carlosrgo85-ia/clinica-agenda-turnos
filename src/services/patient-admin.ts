@@ -2,6 +2,7 @@ import type { Patient, Prisma } from "@prisma/client";
 import { prisma } from "../db/client";
 import { MAX_AUTHORIZED_PHONES, normalizarNombre } from "../repositories/patients.repository";
 import { normalizeWhatsAppNumber, validateWhatsAppNumber } from "./phone";
+import { isNoWhatsAppPhone } from "./no-whatsapp";
 import { parseFacebookProfile, parseInstagramHandle } from "./social-handles";
 import { parseEmail } from "./email-address";
 import { listPackages, type PackageView } from "./packages";
@@ -426,6 +427,8 @@ export interface PatientChanges {
   suggestedNextVisitNote?: unknown;
   outreachOptOut?: unknown;
   notificationsOff?: unknown;
+  /** Solo para una ficha «sin WhatsApp»: el número real, con código de país. En una ficha que ya tiene número no se puede cambiar. */
+  phone?: unknown;
   /** Lista de números (dígitos con código de país). Se reemplaza entera. */
   authorizedPhones?: unknown;
   /** Un correo válido, o null / "" para quitarlo. */
@@ -486,6 +489,21 @@ export async function updatePatient(params: {
       data.name = name;
       data.firstName = first.trim();
       data.lastName = last.trim() || null;
+    }
+
+    // El número de una ficha «sin WhatsApp» (migrada sin teléfono): se le pone el real. Es lo único que se puede cambiar del teléfono (es la clave
+    // de la conversación: reescribirlo en una ficha que ya lo tiene la separaría de su historial). Al ponerlo, deja de estar «sin WhatsApp» y se
+    // le prenden las notificaciones, que la importación le había apagado (la clínica puede volver a apagarlas en el mismo guardado).
+    if (changes.phone !== undefined && changes.phone !== null && changes.phone !== "") {
+      if (!isNoWhatsAppPhone(actual.phone)) return fail("datos_invalidos");
+      if (typeof changes.phone !== "string") return fail("datos_invalidos");
+      const revisado = validateWhatsAppNumber(changes.phone);
+      if (!revisado.ok) return fail(revisado.reason === "formato" ? "telefono_formato" : "telefono_invalido");
+      const nombre = (data.name as string | undefined) ?? actual.name ?? "";
+      const mismas = await prisma.patient.findMany({ where: { clinicId: params.clinicId, phone: revisado.digits, id: { not: actual.id } } });
+      if (mismas.some((h) => h.name && normalizarNombre(h.name) === normalizarNombre(nombre))) return fail("nombre_duplicado");
+      data.phone = revisado.digits;
+      if (changes.notificationsOff === undefined) data.notificationsOff = false;
     }
 
     const obs = textoOpcional(changes.observations, MAX_OBSERVATIONS);
@@ -575,6 +593,7 @@ export async function updatePatient(params: {
     "suggestedNextVisitNote",
     "outreachOptOut",
     "notificationsOff",
+    "phone",
     "email",
     "instagramHandle",
     "facebookProfile",

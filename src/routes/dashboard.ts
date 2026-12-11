@@ -2982,6 +2982,7 @@ dashboardRouter.put(
         suggestedNextVisitNote: b.suggestedNextVisitNote,
         outreachOptOut: b.outreachOptOut,
         notificationsOff: b.notificationsOff,
+        phone: b.phone,
         authorizedPhones: b.authorizedPhones,
         email: b.email,
         instagram: b.instagram,

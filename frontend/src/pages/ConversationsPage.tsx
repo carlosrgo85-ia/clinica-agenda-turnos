@@ -10,6 +10,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton, Skeleton } from "../components/ui/skeleton";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { formatDateTime } from "../lib/format";
+import { mostrarTelefono } from "../lib/phone-display";
 
 interface PatientRow {
   id: string;
@@ -84,7 +85,7 @@ export function ConversationsPage() {
             {patients.map((p) => (
               <TableRow key={p.id} style={{ cursor: "pointer" }} onClick={() => setSelected(p)}>
                 <TableCell>{p.name || "—"}</TableCell>
-                <TableCell>{p.phone}</TableCell>
+                <TableCell>{mostrarTelefono(p.phone)}</TableCell>
                 <TableCell>
                   <StatusBadge status={p.stage as Status} />
                 </TableCell>

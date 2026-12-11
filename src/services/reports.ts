@@ -4,6 +4,7 @@ import { toCsv, type CsvCell } from "./csv";
 import { parseDateKey } from "./patient-admin";
 import { campaignStats, campaignStatus } from "./campaigns";
 import { getEffectiveIntervalsForRange, intersectIntervals, intervalsKey } from "./working-hours";
+import { displayPhone } from "./no-whatsapp";
 import {
   addDaysToDateKey,
   clinicDateKey,
@@ -951,7 +952,7 @@ async function pacientes(ctx: Contexto): Promise<ReportResult> {
     const p = porId.get(s.patientId);
     return [
       p?.name ?? "Sin nombre",
-      p?.phone ?? "",
+      displayPhone(p?.phone),
       clinicDateKey(s.ultima, clinic.timezone),
       s.dias,
       tramo(s.dias),
@@ -1520,7 +1521,7 @@ async function listaDeEspera(ctx: Contexto): Promise<ReportResult> {
       entradas.map((e) => [
         cuando(e.createdAt, clinic.timezone),
         e.patient.name ?? "Sin nombre",
-        e.patient.phone,
+        displayPhone(e.patient.phone),
         e.serviceName,
         e.source === "asistente" ? "Asistente (WhatsApp)" : "Clínica (panel)",
         pidioAdelanto(e) ? "Sí" : "No",

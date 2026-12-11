@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { formatDate } from "../lib/format";
 import { resumenDeSesiones, type PaqueteView, type PlantillaDePaquete } from "../lib/packages";
+import { mostrarTelefono } from "../lib/phone-display";
 
 interface PacienteHallado {
   id: string;
@@ -207,7 +208,7 @@ function Asignados({
               <TableRow key={p.id}>
                 <TableCell>
                   <Link to={`/patients/${p.patientId}`}>{p.patient.name || "—"}</Link>
-                  <div className="muted">{p.patient.phone}</div>
+                  <div className="muted">{mostrarTelefono(p.patient.phone)}</div>
                 </TableCell>
                 <TableCell>
                   {p.name ?? p.serviceName}
@@ -347,7 +348,7 @@ function AsignarPaquete({
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span>
                   <strong>{paciente.name ?? "Sin nombre"}</strong>
-                  <span className="muted"> · {paciente.phone}</span>
+                  <span className="muted"> · {mostrarTelefono(paciente.phone)}</span>
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => setPaciente(null)}>
                   Cambiar
@@ -367,7 +368,7 @@ function AsignarPaquete({
                     {hallados.map((p) => (
                       <li key={p.id}>
                         <button type="button" onClick={() => setPaciente(p)}>
-                          {p.name ?? "Sin nombre"} <span className="muted">· {p.phone}</span>
+                          {p.name ?? "Sin nombre"} <span className="muted">· {mostrarTelefono(p.phone)}</span>
                         </button>
                       </li>
                     ))}

@@ -30,6 +30,7 @@ import {
 } from "../../lib/agenda-rules";
 import type { CitaEnGrilla } from "./CalendarGrid";
 import { avisarSiFallo } from "./avisos";
+import { mostrarTelefono } from "../../lib/phone-display";
 
 /** Radix no admite "" como valor: "elegir solo" necesita uno propio. */
 const AUTO = "__auto__";
@@ -331,7 +332,7 @@ export function AppointmentDialog(props: Props) {
             {modo === "editar" ? (
               <p style={{ marginTop: 0 }}>
                 <strong>{cita!.patient.name ?? cita!.patient.phone}</strong>
-                <span className="muted"> · {cita!.patient.phone}</span>
+                <span className="muted"> · {mostrarTelefono(cita!.patient.phone)}</span>
               </p>
             ) : (
               <div className="field">
@@ -340,7 +341,7 @@ export function AppointmentDialog(props: Props) {
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <span>
                       <strong>{paciente.name ?? "Sin nombre"}</strong>
-                      <span className="muted"> · {paciente.phone}</span>
+                      <span className="muted"> · {mostrarTelefono(paciente.phone)}</span>
                     </span>
                     <Button type="button" variant="outline" size="sm" onClick={() => setPaciente(null)}>
                       Cambiar
@@ -399,7 +400,7 @@ export function AppointmentDialog(props: Props) {
                         {hallados.map((p) => (
                           <li key={p.id}>
                             <button type="button" onClick={() => setPaciente(p)}>
-                              {p.name ?? "Sin nombre"} <span className="muted">· {p.phone}</span>
+                              {p.name ?? "Sin nombre"} <span className="muted">· {mostrarTelefono(p.phone)}</span>
                             </button>
                           </li>
                         ))}

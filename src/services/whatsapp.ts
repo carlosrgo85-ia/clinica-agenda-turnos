@@ -1,3 +1,4 @@
+import { isNoWhatsAppPhone } from "./no-whatsapp";
 import { decryptToken } from "./crypto";
 import { recordWhatsAppSend } from "./costs";
 import { redactTokens } from "./whatsapp-token";
@@ -115,11 +116,17 @@ export async function downloadMedia(
 }
 
 /** Envía un mensaje de texto libre (solo válido dentro de la ventana de 24hs). */
+/** Un paciente «sin WhatsApp» no tiene número: no se le puede mandar nada (red de seguridad; los jobs ya lo respetan por `notificationsOff`). */
+function assertHasWhatsApp(to: string): void {
+  if (isNoWhatsAppPhone(to)) throw new Error("Este paciente no tiene WhatsApp cargado: no se le puede enviar ningún mensaje.");
+}
+
 export async function sendTextMessage(
   creds: ClinicWhatsAppCreds,
   to: string,
   body: string
 ): Promise<void> {
+  assertHasWhatsApp(to);
   await postMessage(creds, {
     messaging_product: "whatsapp",
     to: normalizeRecipient(to),
@@ -142,6 +149,7 @@ export async function sendTemplateMessage(
   languageCode: string,
   parameters: string[]
 ): Promise<void> {
+  assertHasWhatsApp(to);
   await postMessage(creds, {
     messaging_product: "whatsapp",
     to: normalizeRecipient(to),

@@ -16,6 +16,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
 import { formatDateTime } from "../lib/format";
 import { PendingPackagesPanel } from "../components/packages/PendingPackagesPanel";
+import { mostrarTelefono } from "../lib/phone-display";
 
 interface AppointmentRow {
   id: string;
@@ -249,7 +250,7 @@ export function AppointmentsPage() {
                 <TableCell>{formatDateTime(a.startTime)}</TableCell>
                 <TableCell>
                   {a.patient.name || "—"}
-                  <div className="muted">{a.patient.phone}</div>
+                  <div className="muted">{mostrarTelefono(a.patient.phone)}</div>
                 </TableCell>
                 <TableCell>
                   {a.service}

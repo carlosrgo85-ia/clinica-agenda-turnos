@@ -19,6 +19,7 @@ import { Textarea } from "../components/ui/textarea";
 import { formatDate, formatDateTime } from "../lib/format";
 import { cuandoToca, nombreDelPaciente, type PacienteDetalle } from "../lib/patients";
 import { resumenDeSesiones } from "../lib/packages";
+import { mostrarTelefono, sinWhatsapp } from "../lib/phone-display";
 
 interface PlantillaOpcion {
   id: string;
@@ -57,6 +58,7 @@ export function PatientDetailPage() {
   const [sinNotificaciones, setSinNotificaciones] = useState(false);
   const [autorizados, setAutorizados] = useState("");
   const [correo, setCorreo] = useState("");
+  const [telefonoNuevo, setTelefonoNuevo] = useState("");
   const [instagram, setInstagram] = useState("");
   const [facebook, setFacebook] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -110,6 +112,7 @@ export function PatientDetailPage() {
     nota !== (paciente.suggestedNextVisitNote ?? "") ||
     noContactar !== paciente.outreachOptOut ||
     sinNotificaciones !== (paciente.notificationsOff ?? false) ||
+    telefonoNuevo.trim() !== "" ||
     correo.trim() !== (paciente.email ?? "") ||
     instagram.trim() !== (paciente.instagramHandle ?? "") ||
     facebook.trim() !== (paciente.facebookProfile ?? "") ||
@@ -130,6 +133,8 @@ export function PatientDetailPage() {
         suggestedNextVisitNote: nota.trim() || null,
         outreachOptOut: noContactar,
         notificationsOff: sinNotificaciones,
+        // Solo en una ficha «Sin WhatsApp»: el número real, con código de país.
+        ...(telefonoNuevo.trim() ? { phone: telefonoNuevo.trim() } : {}),
         // Vacío = se borra el correo.
         email: correo.trim() || null,
         instagram: instagram.trim() || null,
@@ -140,6 +145,7 @@ export function PatientDetailPage() {
           .filter(Boolean),
       });
       toast.success("Ficha guardada.");
+      setTelefonoNuevo("");
       await cargar();
     } catch (err) {
       setErrorGuardar(err instanceof ApiError ? err.message : "No se pudo guardar la ficha");
@@ -155,7 +161,7 @@ export function PatientDetailPage() {
       </p>
       <h1 style={{ marginTop: 8 }}>{nombreDelPaciente(paciente)}</h1>
       <p className="muted" style={{ marginTop: 0 }}>
-        {paciente.phone} · alta el {formatDate(paciente.createdAt)}
+        {mostrarTelefono(paciente.phone)} · alta el {formatDate(paciente.createdAt)}
       </p>
 
       <form className="card" style={{ marginBottom: 24 }} onSubmit={guardar}>
@@ -170,6 +176,27 @@ export function PatientDetailPage() {
             <Input id="ficha-apellido" disabled={!puedeEditar} value={apellido} onChange={(e) => setApellido(e.target.value)} />
           </div>
         </div>
+        {sinWhatsapp(paciente.phone) && (
+          <div className="field" style={{ maxWidth: 420 }}>
+            <Label htmlFor="ficha-telefono">WhatsApp (todavía sin número)</Label>
+            <Input
+              id="ficha-telefono"
+              disabled={!puedeEditar}
+              placeholder="Ej. 5215512345678 (con código de país)"
+              value={telefonoNuevo}
+              onChange={(e) => {
+                // Al poner el número, las notificaciones que la importación había apagado se prenden (se pueden volver a apagar).
+                if (!telefonoNuevo.trim() && e.target.value.trim()) setSinNotificaciones(false);
+                setTelefonoNuevo(e.target.value);
+              }}
+            />
+            <p className="muted" style={{ margin: "4px 0 0" }}>
+              Esta ficha se migró sin número y por eso no recibe ningún mensaje. Cuando consigas su WhatsApp, escríbelo acá: la persona pasa a
+              funcionar como cualquier otra y se le prenden las notificaciones (puedes volver a apagarlas abajo en el mismo guardado). Una vez
+              puesto, el número ya no se cambia desde acá.
+            </p>
+          </div>
+        )}
         <div className="field" style={{ maxWidth: 420 }}>
           <Label htmlFor="ficha-correo">Correo electrónico</Label>
           <Input
