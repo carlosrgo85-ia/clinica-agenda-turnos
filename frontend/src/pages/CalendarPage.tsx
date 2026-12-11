@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Plus, Ban } from "lucide-react";
+import { CalendarDays, CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Plus, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, useEffectiveClinicId } from "../auth/AuthContext";
 import { ClinicScopeRequired } from "../components/shell/ClinicScopeRequired";
@@ -18,6 +18,7 @@ import {
 import { AppointmentDialog } from "../components/calendar/AppointmentDialog";
 import { avisarSiFallo } from "../components/calendar/avisos";
 import { BlockDialog } from "../components/calendar/BlockDialog";
+import { VisitDialog } from "../components/calendar/VisitDialog";
 import { RulesConfirmDialog } from "../components/calendar/RulesConfirmDialog";
 import type { AgendaOpciones, Violacion } from "../lib/agenda-rules";
 import { fechaYHoraEnZona } from "../lib/wall-time";
@@ -97,6 +98,7 @@ export function CalendarPage() {
   const [opciones, setOpciones] = useState<AgendaOpciones | null>(null);
   const [dialogoCita, setDialogoCita] = useState<DialogoCita | null>(null);
   const [dialogoBloqueo, setDialogoBloqueo] = useState<DialogoBloqueo | null>(null);
+  const [dialogoVisita, setDialogoVisita] = useState<{ professionalId?: string; date: string } | null>(null);
   const [confirmacion, setConfirmacion] = useState<ConfirmacionDeReglas | null>(null);
 
   // En vista semana el rango es la semana de la fecha ancla; en día, el día.
@@ -375,6 +377,20 @@ export function CalendarPage() {
             >
               <Ban size={16} /> Bloquear horario
             </Button>
+            {opciones?.profesionales.some((p) => p.visitingOnly) && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setDialogoVisita({
+                    professionalId: profesionalId !== TODOS ? profesionalId : undefined,
+                    date: desde,
+                  })
+                }
+              >
+                <CalendarPlus size={16} /> Agregar visita
+              </Button>
+            )}
           </div>
         )}
 
@@ -484,6 +500,19 @@ export function CalendarPage() {
           }
           onGuardado={() => {
             setDialogoCita(null);
+            recargar();
+          }}
+        />
+      )}
+
+      {dialogoVisita && opciones && (
+        <VisitDialog
+          clinicId={clinicId}
+          opciones={opciones}
+          inicial={dialogoVisita}
+          hoy={hoyEnZona(timezone)}
+          onCerrar={() => setDialogoVisita(null)}
+          onGuardado={() => {
             recargar();
           }}
         />

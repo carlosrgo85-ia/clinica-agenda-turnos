@@ -2962,6 +2962,19 @@ Dos cosas que no son obvias:
 API: `GET/PUT /dashboard/clinics/:id/schedule-exceptions` y
 `DELETE .../schedule-exceptions/:dateKey?professionalId=`.
 
+### Profesionales visitantes (2026-12-11)
+
+Hay doctores que no están fijos: atienden en varias clínicas y van cuando se los necesita, en **fechas sueltas**. `Professional.visitingOnly` (default `false`: nada cambia para los demás) los marca desde Recursos → Editar → «Profesional visitante».
+
+- **Una visita es una `ScheduleException` suya con tramos** (misma tabla de los feriados), así que la Agenda (bandas de «cerrado»), los reportes, las reservas y el asistente la ven sin código aparte. **La regla vive en un solo lugar: `resolveDayIntervals()`** (`working-hours.ts`): un visitante **nunca hereda** el horario de la clínica ni usa uno semanal; sin visita ese día está cerrado (sin motivo, para no llenar la Agenda de rótulos) y con visita rige su tramo. Sigue intersectándose con el horario de la clínica (lo propio no habilita nada fuera de él). **Trampa que esto evita:** un profesional sin ningún tramo propio hereda el horario completo de la clínica; cargar a un visitante «sin horario» lo habría dejado disponible todos los días.
+- **Los que vienen días fijos no necesitan la marca**: basta su horario semanal propio (ya funcionaba).
+- **Programarlas** (`services/visits.ts`, rutas `GET .../visits`, `PUT/DELETE .../professionals/:pid/visits[/:dateKey]`, permiso `citas.gestionar`, auditoría `visit.save` / `visit.delete`): botón **«Agregar visita»** en la Agenda (aparece si hay algún visitante; `VisitDialog`), con uno o dos tramos y un **espacio preferido** (`ScheduleException.preferredRoomId`; preferencia como la del habitual, manda sobre `Professional.preferredRoomId` ese día; `visitRoomForDay()` lo usan `booking.ts` y `appointment-admin.ts`). Solo fechas desde hoy.
+- **Reemplazar, acortar o quitar una visita con citas agendadas** devuelve 409 `requiereConfirmacion` con cuántas quedarían fuera; con confirmación **no cancela nada**: las citas se tratan una por una desde la Agenda (cancelar/mover con «Avisar al paciente»).
+- **Crear una visita avisa a la lista de espera** (`onSlotFreed()` por tramo), como al borrar un bloqueo.
+- **El asistente**: el prompt recibe `profesionalesVisitantes` (regla «Profesionales visitantes»): solo ofrece lo que figure en «Horarios disponibles»; si piden a uno sin visitas explica que atiende algunos días y ofrece a los demás o la lista de espera. Regla de prompt (probabilística): los tests prueban que llega, **no se midió con el modelo real**.
+- **Calendario del visitante**: puede conectar su calendario personal (`blockSyncEnabled`) y así lo que tiene en otras clínicas se importa como bloqueo (sin título) y evita dobles reservas.
+- **Lo que no cubre**: visitas recurrentes o por rango de fechas cargadas de una vez, copiar la semana anterior, resumen «tus citas de mañana» al doctor, ni avisar si al marcar a un profesional existente como visitante ya tiene citas (la pantalla lo advierte; no se cancelan). Pruebas: `tests/visiting-professionals.test.ts`.
+
 ### Feriados nacionales precargados
 
 El catálogo de países y sus reglas de feriados vive en las tablas

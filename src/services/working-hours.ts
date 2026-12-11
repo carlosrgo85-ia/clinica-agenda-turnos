@@ -18,7 +18,9 @@ import {
  *    tienen que permitir el turno. Un profesional no puede recibir gente
  *    con la clínica cerrada, incluso si su horario propio dice que sí.
  * 2. Si un profesional no tiene NINGÚN tramo propio, hereda el de la
- *    clínica completo. La herencia es todo o nada.
+ *    clínica completo. La herencia es todo o nada. **Excepción: el profesional
+ *    VISITANTE (`visitingOnly`) nunca hereda**: solo atiende en las fechas que
+ *    se le programan (sus excepciones con tramos).
  * 3. El horario de comida es el hueco entre dos tramos del mismo día. Un
  *    turno tiene que entrar completo dentro de UN tramo: si empieza antes
  *    del corte y termina después, se rechaza.
@@ -91,11 +93,17 @@ export async function getEffectiveIntervals(
       })
     : [];
 
+  const profesional = await db.professional.findUnique({
+    where: { id: params.professionalId },
+    select: { visitingOnly: true },
+  });
+
   return resolveDayIntervals({
     weeklyRows,
     exceptions,
     professionalId: params.professionalId,
     weekday: params.weekday,
+    visitingOnly: profesional?.visitingOnly ?? false,
   });
 }
 
@@ -114,6 +122,8 @@ function resolveDayIntervals(args: {
   exceptions: ScheduleException[];
   professionalId: string;
   weekday: Weekday;
+  /** Profesional visitante: solo atiende en las visitas programadas (sus excepciones con tramos). */
+  visitingOnly?: boolean;
 }): { clinic: DayIntervals; professional: DayIntervals; heredado: boolean } {
   const clinicWeekly = args.weeklyRows
     .filter((r) => r.professionalId === null && r.weekday === args.weekday)
@@ -134,6 +144,18 @@ function resolveDayIntervals(args: {
   );
 
   const propias = args.exceptions.filter((e) => e.professionalId === args.professionalId);
+
+  // VISITANTE (2026-12-11): ni hereda el horario de la clínica ni usa uno semanal. Atiende solo donde tenga una visita (una
+  // excepción propia con tramos); sin ella, ese día está cerrado. Sin motivo a propósito: una columna entera de «no atiende» en
+  // la Agenda sería ruido. Sigue intersectándose con el horario de la clínica, como cualquiera (lo propio no habilita nada fuera de él).
+  if (args.visitingOnly) {
+    const visita = applyExceptions([], propias);
+    return {
+      clinic: clinicDay,
+      professional: propias.length > 0 ? visita : { intervals: [], exceptionReason: null },
+      heredado: false,
+    };
+  }
 
   let professionalDay: DayIntervals;
   if (propias.length > 0) {
@@ -199,6 +221,15 @@ export async function getEffectiveIntervalsForRange(
     },
   });
 
+  const visitantes = new Set(
+    (
+      await db.professional.findMany({
+        where: { id: { in: params.professionalIds }, visitingOnly: true },
+        select: { id: true },
+      })
+    ).map((p) => p.id)
+  );
+
   for (const day of params.days) {
     const date = dateKeyToUtcMidnight(day.dateKey);
     const delDia = date
@@ -217,6 +248,7 @@ export async function getEffectiveIntervalsForRange(
         ),
         professionalId,
         weekday: day.weekday,
+        visitingOnly: visitantes.has(professionalId),
       });
       resultado.set(intervalsKey(day.dateKey, professionalId), { clinic, professional });
     }
@@ -578,6 +610,8 @@ export interface ScheduleExceptionInput {
    * horario de ese día, reemplazando el semanal (media jornada).
    */
   tramos?: Array<{ startMinute: number; endMinute: number }>;
+  /** Solo para la visita de un profesional: el espacio que va a usar ese día (preferencia). */
+  preferredRoomId?: string | null;
 }
 
 /**
@@ -646,6 +680,7 @@ export async function upsertScheduleException(params: {
           reason: input.reason.trim(),
           startMinute: tramo.startMinute,
           endMinute: tramo.endMinute,
+          preferredRoomId: input.preferredRoomId ?? null,
         })),
       });
     }

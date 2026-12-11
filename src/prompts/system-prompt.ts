@@ -68,6 +68,8 @@ export function buildSystemPrompt(
      * copia el modelo `profesional_solicitado`.
      */
     profesionales?: string[];
+    /** Los profesionales VISITANTES (subconjunto de `profesionales`): solo atienden en las fechas que se les programan. */
+    profesionalesVisitantes?: string[];
     /**
      * Qué servicios realiza cada profesional ("Dra. Gómez: Limpieza,
      * Blanqueamiento"). No todos hacen todo. Sin la lista (clínica sin
@@ -663,6 +665,16 @@ export function buildSystemPrompt(
    profesional indica otra cosa, lo ajustamos". Si quedó solo la evaluación, suma una frase corta:
    el tratamiento se define después con el profesional. Si más adelante pide mover la evaluación, pregúntale
    también qué hacer con la cita del tratamiento que quedó a continuación.`
+    );
+  }
+
+  if ((context.profesionalesVisitantes ?? []).length > 0) {
+    reglas.push(
+      `Profesionales visitantes: ${context.profesionalesVisitantes!.join(", ")}. No están fijos en la clínica: solo atienden en las
+   fechas que les programó el equipo, y esas fechas son EXACTAMENTE las que figuran en "Horarios disponibles". Nunca ofrezcas ni
+   prometas un día con ellos que no figure ahí. Si el/la ${noun} pide a uno de ellos y no aparece en los horarios, explícale con
+   amabilidad que atiende solo algunos días y que por ahora no hay fechas programadas, y ofrece los horarios de los demás
+   profesionales o anotarle en la lista de espera. No inventes cuándo vuelve.`
     );
   }
 

@@ -235,6 +235,8 @@ interface InterpretParams {
    * `profesional_solicitado`; sin la lista no tiene cómo escribirlo bien.
    */
   profesionales?: string[];
+  /** Cuáles de ellos son VISITANTES (no están fijos: solo atienden en las fechas programadas). Subconjunto de `profesionales`. */
+  profesionalesVisitantes?: string[];
   /** "Dra. Gómez: Limpieza, Blanqueamiento" — qué realiza cada uno. */
   serviciosPorProfesional?: string[];
   /** Nombre del servicio de primera vez de la clínica, si marcó uno. */
@@ -316,6 +318,7 @@ ${params.patientMessage}
     workingHours: params.workingHours,
     seguros: params.seguros,
     profesionales: params.profesionales,
+    profesionalesVisitantes: params.profesionalesVisitantes,
     serviciosPorProfesional: params.serviciosPorProfesional,
     servicioPrimeraVez: params.servicioPrimeraVez,
   });

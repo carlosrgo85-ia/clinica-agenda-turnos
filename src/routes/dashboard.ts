@@ -142,6 +142,7 @@ import { isValidEventColorId } from "../services/block-attribution";
 import { authenticate } from "../middleware/authenticate";
 import { requirePermission } from "../middleware/authorize";
 
+import { listVisits, removeVisit, saveVisit } from "../services/visits";
 import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, updateWaitlistEntry, type WaitlistFailure } from "../services/waitlist";
 
 export const dashboardRouter = Router();
@@ -562,7 +563,7 @@ dashboardRouter.get(
       prisma.professional.findMany({
         where: { clinicId, active: true },
         orderBy: { name: "asc" },
-        select: { id: true, name: true, title: { select: { name: true } } },
+        select: { id: true, name: true, visitingOnly: true, title: { select: { name: true } } },
       }),
       prisma.room.findMany({
         where: { clinicId, active: true },
@@ -583,6 +584,7 @@ dashboardRouter.get(
         id: p.id,
         name: p.name,
         title: p.title?.name ?? null,
+        visitingOnly: p.visitingOnly,
       })),
       espacios,
     });
@@ -771,6 +773,77 @@ dashboardRouter.post(
     if (motivo) enrichAudit(res, { details: { motivo } });
 
     res.json({ ok: true, avisoAlPaciente: result.patientNotice });
+  }
+);
+
+/**
+ * Visitas de los profesionales visitantes (`Professional.visitingOnly`): las fechas y horarios en que atienden. Una visita es una
+ * excepción de fecha del profesional con tramos (`services/visits.ts`), así que la Agenda, las reservas y el asistente la ven sola.
+ * Quitar o acortar una visita con citas agendadas ese día pide confirmación (`force`) y nunca las cancela.
+ */
+dashboardRouter.get(
+  "/clinics/:clinicId/visits",
+  requirePermission(PERMISSIONS.TURNOS_VER),
+  async (req, res) => {
+    const visitas = await listVisits({
+      clinicId: req.params.clinicId,
+      desde: typeof req.query.desde === "string" ? req.query.desde : undefined,
+      hasta: typeof req.query.hasta === "string" ? req.query.hasta : undefined,
+      professionalId: typeof req.query.professionalId === "string" ? req.query.professionalId : undefined,
+    });
+    res.json({ visitas });
+  }
+);
+
+dashboardRouter.put(
+  "/clinics/:clinicId/professionals/:professionalId/visits",
+  requirePermission(PERMISSIONS.CITAS_GESTIONAR),
+  async (req, res) => {
+    const { clinicId, professionalId } = req.params;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { timezone: true } });
+    if (!clinic) return res.status(404).json({ error: "Clínica no encontrada" });
+    if (typeof b.dateKey !== "string") return res.status(400).json({ error: "Hace falta `dateKey` en formato YYYY-MM-DD." });
+
+    const tramos: Array<{ startMinute: number; endMinute: number }> = [];
+    for (const raw of Array.isArray(b.tramos) ? b.tramos : []) {
+      const t = raw as { desde?: unknown; hasta?: unknown };
+      const d = typeof t.desde === "string" ? /^(\d{1,2}):(\d{2})$/.exec(t.desde.trim()) : null;
+      const h = typeof t.hasta === "string" ? /^(\d{1,2}):(\d{2})$/.exec(t.hasta.trim()) : null;
+      if (!d || !h) return res.status(400).json({ error: "Cada tramo necesita `desde` y `hasta` en formato HH:MM." });
+      tramos.push({ startMinute: Number(d[1]) * 60 + Number(d[2]), endMinute: Number(h[1]) * 60 + Number(h[2]) });
+    }
+
+    const result = await saveVisit({
+      clinicId,
+      professionalId,
+      dateKey: b.dateKey,
+      tramos,
+      roomId: typeof b.roomId === "string" && b.roomId ? b.roomId : null,
+      force: b.force === true,
+      timezone: clinic.timezone,
+    });
+    if (result.ok) return res.json({ ok: true, dateKey: result.dateKey });
+    if (result.reason === "requiere_confirmacion") {
+      return res.status(409).json({ requiereConfirmacion: true, citasAfectadas: result.citasAfectadas, error: result.message });
+    }
+    return res.status(result.reason === "profesional_no_visitante" ? 404 : 400).json({ error: result.message });
+  }
+);
+
+dashboardRouter.delete(
+  "/clinics/:clinicId/professionals/:professionalId/visits/:dateKey",
+  requirePermission(PERMISSIONS.CITAS_GESTIONAR),
+  async (req, res) => {
+    const { clinicId, professionalId, dateKey } = req.params;
+    const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { timezone: true } });
+    if (!clinic) return res.status(404).json({ error: "Clínica no encontrada" });
+    const result = await removeVisit({ clinicId, professionalId, dateKey, timezone: clinic.timezone, force: req.query.force === "true" });
+    if (result.ok) return res.json({ ok: true });
+    if (result.reason === "requiere_confirmacion") {
+      return res.status(409).json({ requiereConfirmacion: true, citasAfectadas: result.citasAfectadas, error: result.message });
+    }
+    return res.status(404).json({ error: result.message });
   }
 );
 
@@ -2202,6 +2275,7 @@ dashboardRouter.get(
         notifyOnChange: p.notifyOnChange,
         notifyOnCancel: p.notifyOnCancel,
         calendarColorId: p.calendarColorId,
+        visitingOnly: p.visitingOnly,
         servicios: p.services.map((x) => ({ id: x.id, name: x.name, active: x.active })),
         turnosFuturos: turnos.professionals.get(p.id) ?? 0,
       })),
@@ -2276,6 +2350,7 @@ function contactoDelBody(b: Record<string, unknown>) {
     notifyOnChange?: boolean;
     notifyOnCancel?: boolean;
     calendarColorId?: string | null;
+    visitingOnly?: boolean;
   } = {};
 
   if (b.contactEmail !== undefined) data.contactEmail = textoOpcional(b.contactEmail) ?? null;
@@ -2285,6 +2360,7 @@ function contactoDelBody(b: Record<string, unknown>) {
   if (typeof b.notifyOnCreate === "boolean") data.notifyOnCreate = b.notifyOnCreate;
   if (typeof b.notifyOnChange === "boolean") data.notifyOnChange = b.notifyOnChange;
   if (typeof b.notifyOnCancel === "boolean") data.notifyOnCancel = b.notifyOnCancel;
+  if (typeof b.visitingOnly === "boolean") data.visitingOnly = b.visitingOnly;
   // Color en el calendario compartido: solo los 11 de Google; null/"" lo quita. Un valor raro se ignora.
   if (b.calendarColorId === null || b.calendarColorId === "") data.calendarColorId = null;
   else if (isValidEventColorId(b.calendarColorId)) data.calendarColorId = b.calendarColorId;

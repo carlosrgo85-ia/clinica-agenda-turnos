@@ -262,10 +262,13 @@ export async function runAgentTurn(
     .findMany({
       where: { clinicId: clinic.id, active: true },
       orderBy: { id: "asc" },
-      select: { id: true, name: true, title: { select: { name: true } } },
+      select: { id: true, name: true, visitingOnly: true, title: { select: { name: true } } },
     })
-    .then((rows) => rows.map((p) => ({ id: p.id, name: p.name, title: p.title?.name ?? null })));
+    .then((rows) => rows.map((p) => ({ id: p.id, name: p.name, title: p.title?.name ?? null, visitingOnly: p.visitingOnly })));
   const profesionales = profesionalesActivos.map((p) => describeProfessionalLabel(p.name, p.title));
+  const profesionalesVisitantes = profesionalesActivos
+    .filter((p) => p.visitingOnly)
+    .map((p) => describeProfessionalLabel(p.name, p.title));
 
   /**
    * Quién hace qué. Solo cuando la clínica tiene catálogo: sin él no hay
@@ -460,6 +463,7 @@ export async function runAgentTurn(
       workingHours,
       seguros,
       profesionales,
+      profesionalesVisitantes,
       serviciosPorProfesional,
       servicioPrimeraVez,
     });
@@ -712,6 +716,7 @@ export async function runAgentTurn(
         workingHours,
         seguros,
         profesionales,
+        profesionalesVisitantes,
         serviciosPorProfesional,
         servicioPrimeraVez,
       });
@@ -1062,6 +1067,7 @@ export async function runAgentTurn(
           workingHours,
           seguros,
           profesionales,
+          profesionalesVisitantes,
           serviciosPorProfesional,
           servicioPrimeraVez,
         });

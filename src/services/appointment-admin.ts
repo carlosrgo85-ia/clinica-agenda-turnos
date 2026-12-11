@@ -29,6 +29,7 @@ import {
   formatWallTime,
 } from "./time";
 import { checkClinicHours, checkWorkingHours, hasStructuredHours } from "./working-hours";
+import { visitRoomForDay } from "./visits";
 
 /**
  * Crear, mover, editar y cancelar citas —y cargar bloqueos— desde la Agenda de
@@ -315,6 +316,10 @@ async function evaluateSlot(tx: Tx, ctx: SlotContext): Promise<SlotVerdict> {
 
   // Dura: el espacio. Si pidió uno puntual tiene que estar libre; si no, se
   // elige uno — el que ya tenía, o el habitual del profesional, primero.
+  // Para un visitante, el de su visita de ese día (si la programaron con uno) manda sobre el habitual.
+  const habitual =
+    (await visitRoomForDay({ clinicId: clinic.id, professionalId: ctx.professional.id, start, timezone: clinic.timezone, db: tx })) ??
+    ctx.professional.preferredRoomId;
   let roomId: string;
   if (ctx.roomId) {
     const room = await tx.room.findFirst({
@@ -341,7 +346,7 @@ async function evaluateSlot(tx: Tx, ctx: SlotContext): Promise<SlotVerdict> {
       start,
       end,
       tx,
-      ctx.currentRoomId ?? ctx.professional.preferredRoomId,
+      ctx.currentRoomId ?? habitual,
       ctx.excludeAppointmentId
     );
     if (!elegido) throw new HardError("sin_espacios");
@@ -373,7 +378,6 @@ async function evaluateSlot(tx: Tx, ctx: SlotContext): Promise<SlotVerdict> {
     }
   }
 
-  const habitual = ctx.professional.preferredRoomId;
   return {
     violations,
     roomId,

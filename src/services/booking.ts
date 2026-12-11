@@ -24,6 +24,7 @@ import {
 } from "./calendar";
 import { addMinutes, clinicWallTimeToUtc } from "./time";
 import { checkClinicHours, checkWorkingHours, hasStructuredHours } from "./working-hours";
+import { visitRoomForDay } from "./visits";
 
 /**
  * Creación de turnos: la pieza que conecta lo que interpretó Claude con un
@@ -353,7 +354,10 @@ export async function createAppointmentFromRequest(params: {
           start,
           end,
           requiredResourceType: service?.requiredResourceType ?? null,
-          preferredRoomId: professional.preferredRoomId,
+          // Si es visitante y su visita de ese día trae un espacio, ese manda sobre el habitual.
+          preferredRoomId:
+            (await visitRoomForDay({ clinicId: clinic.id, professionalId, start, timezone: clinic.timezone, db: tx })) ??
+            professional.preferredRoomId,
           db: tx,
         });
 

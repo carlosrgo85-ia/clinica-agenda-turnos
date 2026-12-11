@@ -30,7 +30,7 @@ export interface AgendaOpciones {
     /** Quiénes lo realizan. */
     professionalIds: string[];
   }>;
-  profesionales: Array<{ id: string; name: string; title: string | null }>;
+  profesionales: Array<{ id: string; name: string; title: string | null; visitingOnly?: boolean }>;
   espacios: Array<{ id: string; name: string }>;
 }
 

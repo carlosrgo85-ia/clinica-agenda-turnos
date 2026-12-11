@@ -1258,3 +1258,15 @@ cambia su cobertura a **Auto**.
 | LF-04 | Responder «no» al segundo, o escribir cualquier otra cosa. | Sigue la conversación normal, sin marcar «no contactar». Si vuelve a quedar en silencio, el conteo arranca de cero. |
 | LF-05 | Cambiar en el detalle de la clínica intentos a 0. | No se manda ningún seguimiento. Con valores fuera de rango (6 intentos, 10 minutos) el guardado se rechaza. |
 | LF-06 | Agendar una cita antes de que llegue el seguimiento; o tener una derivación pendiente; o escribir desde el Chat de pruebas. | No se manda seguimiento. Pasadas ~23 h 30 min del último mensaje, tampoco (la ventana de WhatsApp se cierra). |
+
+
+## Profesionales visitantes (PV)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| PV-01 | Recursos → editar un profesional → marcar «Profesional visitante» | Aparece la etiqueta «Visitante»; en la Agenda su columna queda cerrada y el asistente no le ofrece citas |
+| PV-02 | Agenda → «Agregar visita»: jueves de 10 a 14 con un espacio | El toast confirma; la Agenda muestra abierto solo ese tramo; el asistente ofrece horarios con él solo ese jueves |
+| PV-03 | Agendar una cita con el visitante dentro y fuera de su visita (Agenda) | Dentro sí; fuera: regla blanda «fuera de horario del profesional» pide confirmar |
+| PV-04 | Acortar o quitar una visita que tiene una cita | 409 con cuántas citas; con confirmar no se cancela ninguna |
+| PV-05 | Chat de pruebas: pedir cita con el visitante sin visitas | El asistente explica que atiende solo algunos días y ofrece a los demás o la lista de espera |
+| PV-06 | Profesional fijo (sin marca) | Se comporta exactamente igual que antes (horario propio o heredado) |

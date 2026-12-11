@@ -515,6 +515,12 @@ model ScheduleException {
   startMinute Int?
   endMinute   Int?
 
+  /// Solo en la VISITA de un profesional (2026-12-11): el espacio que va a usar ese día. Es una PREFERENCIA, igual que
+  /// `Professional.preferredRoomId` (si está ocupado se asigna otro libre) y tiene prioridad sobre ella ese día. Si se borra
+  /// el espacio queda en null.
+  preferredRoomId String?
+  preferredRoom   Room?   @relation("ScheduleExceptionPreferredRoom", fields: [preferredRoomId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
 
   @@index([clinicId, date])
@@ -693,6 +699,12 @@ model Professional {
   preferredRoomId String?
   preferredRoom   Room?   @relation("ProfessionalPreferredRoom", fields: [preferredRoomId], references: [id])
 
+  /// Profesional VISITANTE (2026-12-11): no está fijo en la clínica, va cuando se lo necesita. Solo se le ofrece y se le agenda en las
+  /// fechas que el personal le programa (una `ScheduleException` suya con tramos = una visita). **Nunca hereda el horario de la
+  /// clínica ni usa uno semanal**: sin visita ese día está cerrado. Default false = todos los profesionales existentes quedan igual.
+  /// La regla vive en un solo lugar: `resolveDayIntervals()` (services/working-hours.ts).
+  visitingOnly Boolean @default(false)
+
   // Contacto del profesional, para avisarle cuando le asignan un turno.
   // Distinto del calendario: el espejo en Google es pasivo —hay que mirarlo—
   // y esto es un aviso que le llega.
@@ -853,6 +865,7 @@ model Room {
 
   appointments Appointment[]
   preferredBy  Professional[] @relation("ProfessionalPreferredRoom")
+  visitsHere   ScheduleException[] @relation("ScheduleExceptionPreferredRoom")
 
   @@index([clinicId])
 }

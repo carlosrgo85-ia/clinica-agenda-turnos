@@ -59,6 +59,8 @@ interface Profesional {
   notifyOnCancel: boolean;
   /** Color con el que marca sus citas en un calendario compartido (colorId de Google). */
   calendarColorId: string | null;
+  /** Visitante: no está fijo en la clínica; solo atiende en las visitas que se le programan desde la Agenda. */
+  visitingOnly: boolean;
   /** Los servicios que realiza. Vacío = no hace nada: no se le agenda. */
   servicios: Array<{ id: string; name: string; active: boolean }>;
   turnosFuturos: number;
@@ -327,7 +329,14 @@ export function ResourcesPage() {
               <TableBody>
                 {(data?.profesionales ?? []).map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell>{p.title ? `${p.title} ${p.name}` : p.name}</TableCell>
+                    <TableCell>
+                      {p.title ? `${p.title} ${p.name}` : p.name}
+                      {p.visitingOnly && (
+                        <Badge variant="outline" style={{ marginLeft: 6 }}>
+                          Visitante
+                        </Badge>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {p.servicios.length > 0 ? (
                         p.servicios.map((sv) => (
@@ -672,6 +681,7 @@ function EditarProfesional(props: {
     notifyOnChange: props.profesional.notifyOnChange,
     notifyOnCancel: props.profesional.notifyOnCancel,
     calendarColorId: props.profesional.calendarColorId ?? SIN_COLOR,
+    visitingOnly: props.profesional.visitingOnly,
   });
 
   function submit(e: FormEvent) {
@@ -694,6 +704,7 @@ function EditarProfesional(props: {
       notifyOnChange: form.notifyOnChange,
       notifyOnCancel: form.notifyOnCancel,
       calendarColorId: form.calendarColorId === SIN_COLOR ? null : form.calendarColorId,
+      visitingOnly: form.visitingOnly,
     });
   }
 
@@ -782,6 +793,24 @@ function EditarProfesional(props: {
               {errorServicios && <p className="error-text">{errorServicios}</p>}
             </div>
           )}
+
+          <div className="field">
+            <div className="checkbox-field">
+              <Checkbox
+                id="edit-visitante"
+                checked={form.visitingOnly}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, visitingOnly: v === true }))}
+              />
+              <Label htmlFor="edit-visitante">Profesional visitante (no está fijo en la clínica)</Label>
+            </div>
+            <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 0" }}>
+              Solo atiende en las fechas que le programes desde la Agenda («Agregar visita»); el resto del tiempo no se le
+              ofrece ni se le agenda nada. Si lo marcas, deja de seguir el horario semanal de la clínica.
+              {props.profesional.turnosFuturos > 0 && !props.profesional.visitingOnly
+                ? ` Ojo: ya tiene ${props.profesional.turnosFuturos} turnos por delante; no se cancelan, pero hay que programarle visitas para poder agendar más.`
+                : ""}
+            </p>
+          </div>
 
           <h4>Calendario compartido</h4>
           <div className="field">

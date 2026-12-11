@@ -40,6 +40,7 @@ export interface ProfessionalInput {
   notifyOnChange?: boolean;
   notifyOnCancel?: boolean;
   calendarColorId?: string | null;
+  visitingOnly?: boolean;
 }
 
 export function createProfessional(
