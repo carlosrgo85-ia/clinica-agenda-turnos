@@ -12,7 +12,7 @@ describe("la presentación del asistente", () => {
 describe("el mensaje del aviso de privacidad", () => {
   it("manda el link de la clínica con un tono amable, sin decir que es un asistente", () => {
     const m = buildPrivacyNoticeMessage({ name: "Clínica Sonrisa", privacyNoticeUrl: "https://sonrisa.mx/privacidad" });
-    expect(m).toBe("Mientras tanto, le dejamos el aviso de privacidad de Clínica Sonrisa: https://sonrisa.mx/privacidad");
+    expect(m).toBe("Le dejamos el aviso de privacidad de Clínica Sonrisa: https://sonrisa.mx/privacidad");
     expect(m).not.toMatch(/asistente|virtual|inteligencia/i);
   });
 

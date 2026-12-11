@@ -1309,8 +1309,8 @@ async function reclamarPresentacion(params: {
 }
 
 /**
- * El aviso de privacidad: el link al aviso de la clínica (`services/privacy-notice.ts`), una sola vez por persona, **a partir de
- * su segundo mensaje** y solo si la clínica cargó el link. Devuelve el texto que va al final de la respuesta, o null si no
+ * El aviso de privacidad: el link al aviso de la clínica (`services/privacy-notice.ts`), una sola vez por persona, **desde su
+ * primera respuesta** y solo si la clínica cargó el link. Devuelve el texto que va al final de la respuesta, o null si no
  * corresponde. Va en la MISMA respuesta (no es un mensaje aparte), igual que la presentación.
  *
  * **Una sola vez**: se RECLAMA la marca antes de mandar (UPDATE condicionado a null, así dos turnos a la vez no lo duplican) y
@@ -1327,15 +1327,15 @@ async function reclamarAvisoDePrivacidad(params: {
   const { clinic, patient, from, deps } = params;
   try {
     const mensaje = buildPrivacyNoticeMessage(clinic);
-    // Solo desde su segundo mensaje: el actual ya está en el historial, así que hay que contar al menos dos.
+    // Desde la PRIMERA respuesta (decidido el 2026-12-10): el primer mensaje ya puede traer datos de salud, y así el aviso nunca
+    // llega pegado a una respuesta de dolor o urgencia. La marca lo limita a una vez por persona.
     const mensajesDeLaPersona = await prisma.conversationMessage.count({
       where: { clinicId: clinic.id, patientPhone: from, role: "patient" },
     });
-    if (mensajesDeLaPersona < 2) return null;
     if (!mensaje) {
       // Sin link no hay qué mostrar, y la marca no se pone: lo recibirá cuando se cargue. En el chat de pruebas se avisa
       // POR QUÉ no salió (es la causa más común de "no me mandó el aviso"), una sola vez.
-      if (deps.sandbox && mensajesDeLaPersona === 2) {
+      if (deps.sandbox && mensajesDeLaPersona <= 1) {
         deps.sandbox.notas.push(
           "Al paciente real todavía no se le mandaría el aviso de privacidad: la clínica no cargó el link (detalle de la clínica → «Link del aviso de privacidad»)."
         );

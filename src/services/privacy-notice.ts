@@ -12,8 +12,8 @@ import type { Clinic } from "@prisma/client";
  *    está en código y no se puede apagar por clínica. Se mantiene breve y sin tono legal para no asustar a nadie.
  *
  * 2. **Aviso de privacidad** (`buildPrivacyNoticeMessage`): el link al aviso de la clínica (que es la responsable de los datos de
- *    sus pacientes), al final de la respuesta al SEGUNDO mensaje de la persona y no al primero (decidido el 2026-11-20, para no abrumar de entrada):
- *    "Mientras tanto, le dejamos el aviso de privacidad de {clínica}: {link}". Sin link cargado no se manda nada (no hay qué
+ *    sus pacientes), al final de la PRIMERA respuesta, junto a la presentación (decidido el 2026-12-10; antes iba en la segunda, y un aviso pegado a una respuesta de dolor o urgencia se sentía desacomodado):
+ *    "Le dejamos el aviso de privacidad de {clínica}: {link}". Sin link cargado no se manda nada (no hay qué
  *    mostrar) y la marca no se pone, así que cuando se cargue lo recibe quien todavía no lo tenía.
  *
  * Ninguno afirma que la persona "acepta" algo: informan y enlazan. Si alcanza para el consentimiento de datos de salud lo decide
@@ -29,7 +29,7 @@ export function buildAssistantIntroMessage(clinic: Pick<Clinic, "name"> & { assi
 export function buildPrivacyNoticeMessage(clinic: Pick<Clinic, "name" | "privacyNoticeUrl">): string | null {
   const url = clinic.privacyNoticeUrl?.trim();
   if (!url) return null;
-  return `Mientras tanto, le dejamos el aviso de privacidad de ${clinic.name}: ${url}`;
+  return `Le dejamos el aviso de privacidad de ${clinic.name}: ${url}`;
 }
 
 export const PRIVACY_NOTICE_URL_MAX_LENGTH = 500;

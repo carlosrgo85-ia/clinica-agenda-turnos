@@ -486,8 +486,8 @@ export function ClinicDetailPage() {
           <Label htmlFor="detail-privacy-url">Link del aviso de privacidad de la clínica</Label>
           <p className="muted" style={{ marginTop: 0, marginBottom: 6 }}>
             La clínica es la responsable de los datos de sus pacientes y tiene que tener su propio aviso de privacidad publicado
-            (que mencione al asistente virtual). El asistente manda este link una sola vez, en el segundo mensaje de cada persona
-            ("Mientras tanto, le dejamos el aviso de privacidad de la clínica…"). Tiene que ser https. Si lo dejas vacío, no se manda
+            (que mencione al asistente virtual). El asistente manda este link una sola vez, en la primera respuesta a cada persona
+            ("Le dejamos el aviso de privacidad de la clínica…"). Tiene que ser https. Si lo dejas vacío, no se manda
             ningún aviso.
           </p>
           <Input

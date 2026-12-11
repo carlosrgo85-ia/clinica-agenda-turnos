@@ -138,8 +138,10 @@ describe("hablar con el asistente desde el panel", () => {
     const r = await http(url(c.id), { method: "POST", cookie, body: { message: "Hola" } });
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ respuestas: ["Hola, ¿en qué te ayudo?"], citas: [] });
-    // La única nota es lo que se le mandaría al paciente real antes de la primera respuesta (nada sale de verdad).
-    expect(r.json.notas).toHaveLength(1);
+    // Las notas son lo que se le mandaría al paciente real en la primera respuesta: la presentación y, como esta clínica no cargó el
+    // link, por qué no sale el aviso de privacidad (nada sale de verdad).
+    expect(r.json.notas).toHaveLength(2);
+    expect(r.json.notas[1]).toMatch(/no se le mandaría el aviso de privacidad/);
     expect(r.json.notas[0]).toMatch(/Al paciente real se le mandaría, al comienzo de la primera respuesta: «Le atiende el asistente virtual/);
     expect(r.json.decisiones).toHaveLength(1);
     expect(r.json.decisiones[0]).toMatchObject({ intent: "otro", derivar: false });

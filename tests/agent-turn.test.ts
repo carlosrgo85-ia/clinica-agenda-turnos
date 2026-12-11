@@ -1012,23 +1012,17 @@ describe("presentación del asistente y aviso de privacidad", () => {
     return f.llamadas.enviados;
   };
 
-  it("el primer mensaje: UN solo mensaje, con quién lo atiende al comienzo y luego la respuesta; NO el link todavía", async () => {
+  it("la primera respuesta: UN solo mensaje, con quién lo atiende al comienzo, la respuesta y al final el aviso de privacidad; después, nada", async () => {
     const c = await fichaNueva(URL);
-    const enviados = await turno(c, "Hola", "Hola, ¿en qué le ayudo?");
-    expect(enviados).toHaveLength(1);
-    expect(enviados[0]).toBe(`Le atiende el asistente virtual de ${c.clinic.name}.\n\nHola, ¿en qué le ayudo?`);
-    expect(enviados.join(" ")).not.toContain(URL);
+    const primero = await turno(c, "Hola", "Hola, ¿en qué le ayudo?");
+    expect(primero).toHaveLength(1);
+    expect(primero[0]).toBe(
+      `Le atiende el asistente virtual de ${c.clinic.name}.\n\nHola, ¿en qué le ayudo?\n\nLe dejamos el aviso de privacidad de ${c.clinic.name}: ${URL}`
+    );
     const f = await prisma.patient.findUniqueOrThrow({ where: { id: c.patient.id } });
     expect(f.assistantIntroSentAt).not.toBeNull();
-    expect(f.privacyNoticeSentAt).toBeNull();
-  });
-
-  it("el segundo mensaje: UN solo mensaje, la respuesta y al final el aviso de privacidad; del tercero en adelante, nada", async () => {
-    const c = await fichaNueva(URL);
-    await turno(c, "Hola");
-    const segundo = await turno(c, "Quiero una cita", "Con gusto, reviso la agenda.");
-    expect(segundo).toHaveLength(1);
-    expect(segundo[0]).toBe(`Con gusto, reviso la agenda.\n\nMientras tanto, le dejamos el aviso de privacidad de ${c.clinic.name}: ${URL}`);
+    expect(f.privacyNoticeSentAt).not.toBeNull();
+    expect(await turno(c, "Quiero una cita", "Con gusto, reviso la agenda.")).toEqual(["Con gusto, reviso la agenda."]);
     expect(await turno(c, "Gracias")).toEqual(["Claro."]);
   });
 
@@ -1039,7 +1033,8 @@ describe("presentación del asistente y aviso de privacidad", () => {
     const hist = await prisma.conversationMessage.findMany({ where: { clinicId: c.clinic.id }, orderBy: { createdAt: "asc" } });
     expect(hist.map((m) => m.role)).toEqual(["patient", "assistant", "patient", "assistant"]);
     expect(hist[1].content).toMatch(/asistente virtual/);
-    expect(hist[3].content).toContain(URL);
+    expect(hist[1].content).toContain(URL);
+    expect(hist[3].content).not.toContain(URL);
 
     const filas = await prisma.auditLog.findMany({
       where: { clinicId: c.clinic.id, action: { in: ["patient.assistant_intro_sent", "patient.privacy_notice_sent"] } },
@@ -1079,7 +1074,8 @@ describe("presentación del asistente y aviso de privacidad", () => {
     const c = await fichaNueva(URL);
     await prisma.clinic.update({ where: { id: c.clinic.id }, data: { assistantDisclosedInProfile: true } });
     const conPerfil = { ...c, clinic: { ...c.clinic, assistantDisclosedInProfile: true } };
-    expect(await turno(conPerfil, "Hola", "Hola, ¿en qué le ayudo?")).toEqual(["Hola, ¿en qué le ayudo?"]);
+    const sinPresentacion = await turno(conPerfil, "Hola", "Hola, ¿en qué le ayudo?");
+    expect(sinPresentacion[0]).toBe(`Hola, ¿en qué le ayudo?\n\nLe dejamos el aviso de privacidad de ${c.clinic.name}: ${URL}`);
     // La marca no se reclamó: sigue pendiente.
     expect((await prisma.patient.findUniqueOrThrow({ where: { id: c.patient.id } })).assistantIntroSentAt).toBeNull();
     // Se apaga el interruptor: la próxima respuesta la lleva.

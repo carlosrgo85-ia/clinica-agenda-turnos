@@ -294,7 +294,7 @@ Escrito el 2026-11-27. Los requisitos de Meta salen de guías de terceros: **con
 ### Checklist en Pontic (por clínica)
 
 - [ ] Cargar en el detalle de la clínica el **identificador del número** (`phone_number_id`) del número nuevo, el WABA ID y el token. Sin cambiar el identificador los mensajes no llegan a la clínica correcta.
-- [ ] **Enlace del aviso de privacidad** de la clínica cargado (el asistente lo manda en el segundo mensaje).
+- [ ] **Enlace del aviso de privacidad** de la clínica cargado (el asistente lo manda en la primera respuesta).
 - [ ] **Destinatario de urgencias** (`urgencyNotifyEmail` o `email`) y número interno de avisos (`adminPhone`) cargados; sin ellos las derivaciones no avisan a nadie.
 - [ ] Horario, profesionales, servicios y espacios cargados; calendario conectado.
 - [ ] Interruptores de **próxima cita** y de **seguimiento de campañas** apagados (son Marketing; requieren plan Plus y confirmar la plantilla).
