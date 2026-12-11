@@ -74,6 +74,10 @@ export interface NotificacionDeTurno {
   patientName: string;
   roomName: string | null;
   preferredRoomUnavailable: boolean;
+  /** Solo en `cancelada`: el motivo, si se sabe (va en el correo; la plantilla de WhatsApp no tiene dónde ponerlo). */
+  motivo?: string | null;
+  /** El aviso solo cuenta el motivo, que llegó después de avisar la cancelación: solo por correo, sin repetir el WhatsApp. */
+  soloMotivo?: boolean;
 }
 
 export async function notifyProfessionalOfAppointment(
@@ -114,6 +118,8 @@ export async function notifyProfessionalOfAppointment(
         preferredRoomUnavailable: params.preferredRoomUnavailable,
         evento,
         reasignada: params.reasignada,
+        motivo: params.motivo ?? null,
+        soloMotivo: params.soloMotivo,
       });
     } catch (error) {
       console.error(
@@ -129,7 +135,7 @@ export async function notifyProfessionalOfAppointment(
     }
   }
 
-  if (professional.notifyByWhatsapp && professional.whatsappPhone) {
+  if (!params.soloMotivo && professional.notifyByWhatsapp && professional.whatsappPhone) {
     try {
       /**
        * Va por PLANTILLA y no por texto libre: el profesional no le escribió

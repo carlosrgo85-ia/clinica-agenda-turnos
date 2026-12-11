@@ -211,7 +211,9 @@ describe("agendar en el chat de pruebas: la cita se crea, pero nada sale a la ca
     const m = modelo(reservar);
     const r = await runSandboxTurn({ clinicId: f.clinic.id, userId: "u1", text: "El lunes a las 10", deps: m.deps });
 
-    expect(r.respuestas).toEqual(["Listo, quedó agendado."]);
+    expect(r.respuestas).toHaveLength(1);
+    expect(r.respuestas[0]).toMatch(/^Listo, quedó agendado\./);
+    expect(r.respuestas[0]).toContain("La cita quedó a nombre de Ana Pérez.");
     expect(r.citas).toHaveLength(1);
     expect(r.citas[0]).toMatchObject({ service: "Limpieza", professional: "Gómez", room: "Sala 1", cuando: `${LUNES} 10:00`, status: "confirmado" });
     expect(r.citas[0].patient).toBe("Ana Pérez"); // el nombre que dio en ese turno

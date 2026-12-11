@@ -54,8 +54,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     descripcion: "Recordatorio de cita al paciente (24hs antes, y 2hs en el plan Plus)",
     // jobs/daily-reminders.ts → [nombre, fecha, hora, servicio]
     body:
-      "Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}} para {{4}}. " +
-      "Si no puedes asistir, responde este mensaje y lo reprogramamos.",
+      "Hola {{1}}, le recordamos su cita del {{2}} a las {{3}} para {{4}}. " +
+      "Si no puede asistir, responda este mensaje y se la reprogramamos.",
     ejemplos: ["María", "18/09/2026", "09:30", "consulta"],
   },
   {
@@ -64,8 +64,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     descripcion: "Seguimiento al día siguiente de la visita (plan Plus)",
     // jobs/post-visit-followup.ts → [nombre, nombre de la clínica]
     body:
-      "Hola {{1}}, ¿cómo te sentís después de tu visita a {{2}}? " +
-      "Si necesitas algo, responde este mensaje y te contactamos.",
+      "Hola {{1}}, ¿cómo se siente después de su visita a {{2}}? " +
+      "Si necesita algo, responda este mensaje y nos ponemos en contacto con usted.",
     ejemplos: ["María", "Clínica Demo"],
   },
   {
@@ -111,8 +111,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // services/patient-notifications.ts → [nombre del paciente, servicio,
     // fecha, hora, nombre del profesional]
     body:
-      "Hola {{1}}, tu cita de {{2}} cambió: ahora es el {{3}} a las {{4}} con {{5}}. " +
-      "Si no te sirve, responde este mensaje y buscamos otro horario.",
+      "Hola {{1}}, su cita de {{2}} cambió: ahora es el {{3}} a las {{4}} con {{5}}. " +
+      "Si no le sirve, responda este mensaje y buscamos otro horario.",
     ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Dra. Gómez"],
   },
   {
@@ -122,8 +122,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // services/patient-notifications.ts → [nombre del paciente, servicio,
     // fecha, hora, nombre de la clínica]
     body:
-      "Hola {{1}}, tu cita de {{2}} del {{3}} a las {{4}} en {{5}} fue cancelada. " +
-      "Responde este mensaje y te ayudamos a agendar otra.",
+      "Hola {{1}}, su cita de {{2}} del {{3}} a las {{4}} en {{5}} fue cancelada. " +
+      "Responda este mensaje y le ayudamos a agendar otra.",
     ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Clínica Demo"],
   },
   {
@@ -138,8 +138,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // de una oferta, y no lleva cortesías de más. Si Meta igual la marca como
     // marketing, se pide la revisión de categoría en el WhatsApp Manager.
     body:
-      "Hola {{1}}, te escribimos de {{2}}. Según tu última visita, ya corresponde que agendes tu próximo {{3}}. " +
-      "Si quieres, responde este mensaje y te proponemos horarios para tu cita.",
+      "Hola {{1}}, le escribimos de {{2}}. Según su última visita, ya corresponde que agende su próximo {{3}}. " +
+      "Si gusta, responda este mensaje y le proponemos horarios para su cita.",
     ejemplos: ["María", "Clínica Demo", "control"],
   },
   {
@@ -151,8 +151,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // reclasificarla como MARKETING (pasó con `aviso_configuracion`): si pasa, actualizar `categoria` acá para que Costos
     // registre la tarifa correcta y pedir la revisión de categoría en el WhatsApp Manager. Sin ofertas ni cortesías de más.
     body:
-      "Hola {{1}}, te escribimos porque pediste que te avisáramos si se liberaba un lugar. Hay uno disponible para {{2}} " +
-      "el {{3}} a las {{4}} en {{5}}. Si te sirve, responde este mensaje y te lo reservamos: se asigna a quien confirme primero.",
+      "Hola {{1}}, le escribimos porque pidió que le avisáramos si se liberaba un lugar. Hay uno disponible para {{2}} " +
+      "el {{3}} a las {{4}} en {{5}}. Si le sirve, responda este mensaje y se lo reservamos: se asigna a quien confirme primero.",
     ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Clínica Demo"],
   },
   {
@@ -164,8 +164,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // eso el texto habla de lo que la persona consultó y de ayudarla a elegir día y horario, sin ofertas
     // ni urgencias. Si igual la marca, se pide la revisión de categoría en el WhatsApp Manager.
     body:
-      "Hola {{1}}, te escribimos de {{2}}. Hace unos días consultaste por {{3}} y todavía no agendaste tu cita. " +
-      "Si sigues interesado, responde este mensaje y te ayudamos a elegir día y horario.",
+      "Hola {{1}}, le escribimos de {{2}}. Hace unos días consultó por {{3}} y todavía no agendó su cita. " +
+      "Si sigue interesado, responda este mensaje y le ayudamos a elegir día y horario.",
     ejemplos: ["María", "Clínica Demo", "la limpieza de verano"],
   },
   {

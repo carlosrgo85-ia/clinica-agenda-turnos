@@ -21,7 +21,7 @@ import { formatAvailableSlots } from "../prompts/availability-context";
 import { describePeople, type PersonForPrompt } from "../prompts/appointments-context";
 import { buildLocationMessage } from "./location";
 import { mensajeDeCorreo } from "./email-confirmation";
-import { notifyProfessionalOfAppointment } from "./professional-notifications";
+import { notifyProfessionalOfAppointment, PROFESSIONAL_NOTIFY_SELECT } from "./professional-notifications";
 import { buildAssistantIntroMessage, buildPrivacyNoticeMessage } from "./privacy-notice";
 import { recordSystemAudit } from "./audit";
 import {
@@ -773,6 +773,8 @@ export async function runAgentTurn(
    * El texto y el link los arma el código y no el modelo: una URL
    * reescrita es una URL que puede salir mal.
    */
+  /** Frases fijas al confirmar una cita NUEVA: a nombre de quién quedó y, si falta, la oferta del correo. Las arma el código, no el modelo. */
+  let mensajeDeConfirmacion: string | null = null;
   let mensajeDeUbicacion: string | null = agentResponse.pidio_ubicacion
     ? buildLocationMessage(clinic)
     : null;
@@ -930,6 +932,28 @@ export async function runAgentTurn(
       // `??=`: si ya lo pidió explícitamente, no se calcula de nuevo ni se
       // manda dos veces.
       if (esPrimeraVez) mensajeDeUbicacion ??= buildLocationMessage(clinic);
+
+      // Cita NUEVA (no una que se movió): se repite a nombre de quién quedó, tal como está guardado —después de idas y vueltas para
+      // conseguir el apellido es cuando más probable es que se haya guardado mal, y la persona puede corregirlo—, y si no hay un
+      // correo registrado se ofrece en la misma confirmación (siempre, sin depender de que el modelo se acuerde; opcional).
+      if (!turnoAMover) {
+        try {
+          const dueno = await prisma.patient.findUnique({
+            where: { id: booking.appointment.patientId ?? pacienteDelTurno.id },
+            select: { name: true, email: true },
+          });
+          const partes: string[] = [];
+          if (dueno?.name?.trim()) partes.push(`La cita quedó a nombre de ${dueno.name.trim()}. Si hay algún error, indíquemelo y lo corrijo.`);
+          const preguntoPorCorreo = /correo|e-?mail/i.test(agentResponse.respuesta_al_paciente);
+          if (!dueno?.email && !patient.email && !preguntoPorCorreo && !cambioDeCorreo) {
+            partes.push("Si gusta, indíqueme su correo electrónico y también le enviaremos por ahí el recordatorio de su cita.");
+          }
+          mensajeDeConfirmacion = partes.length > 0 ? partes.join(" ") : null;
+        } catch (error) {
+          // Una frase de cortesía no puede tumbar la confirmación de una cita ya creada.
+          console.error(`No se pudo armar la frase de confirmación de la cita ${booking.appointment.id}:`, error);
+        }
+      }
 
       if (booking.mirrorError) {
         // El turno existe y es válido; lo que falló es que aparezca en la
@@ -1181,6 +1205,7 @@ export async function runAgentTurn(
             patientName: persona?.name ?? from,
             roomName: sala?.name ?? null,
             preferredRoomUnavailable: false,
+            motivo,
           });
         } catch (error) {
           console.error(`No se pudo avisarle al profesional de la cancelación ${appointment.id}:`, error);
@@ -1204,6 +1229,32 @@ export async function runAgentTurn(
       console.warn(
         `El modelo pidió ponerle motivo a la cancelación ${agentResponse.turno_cancelado}, que no es una cancelación reciente de este número (clínica ${clinic.id})`
       );
+    } else if (!deps.sandbox) {
+      // El profesional ya se enteró de la baja sin motivo: se le cuenta ahora, solo por correo. Nunca tumba el turno.
+      try {
+        const cita = await prisma.appointment.findFirst({
+          where: { id: agentResponse.turno_cancelado, clinicId: clinic.id },
+          include: { professional: { select: PROFESSIONAL_NOTIFY_SELECT }, patient: true, room: { select: { name: true } } },
+        });
+        if (cita) {
+          await notifyProfessionalOfAppointment({
+            clinic,
+            professional: cita.professional,
+            evento: "cancelada",
+            appointmentId: cita.id,
+            startTime: cita.startTime,
+            endTime: cita.endTime,
+            service: cita.service,
+            patientName: cita.patient.name ?? from,
+            roomName: cita.room?.name ?? null,
+            preferredRoomUnavailable: false,
+            motivo: cleanCancelReason(agentResponse.motivo_cancelacion),
+            soloMotivo: true,
+          });
+        }
+      } catch (error) {
+        console.error(`No se pudo avisarle al profesional el motivo de la cancelación ${agentResponse.turno_cancelado}:`, error);
+      }
     }
   }
 
@@ -1240,7 +1291,7 @@ export async function runAgentTurn(
   const avisoDePrivacidad = await reclamarAvisoDePrivacidad({ clinic, patient, from, deps });
   // La dirección también va en la misma respuesta (2026-11-26: salía como un segundo mensaje y molestaba igual): detrás de la
   // confirmación, que es lo que el paciente espera leer, y antes del aviso de privacidad.
-  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
+  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeConfirmacion, mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
     .filter((parte): parte is string => Boolean(parte))
     .join("\n\n");
 

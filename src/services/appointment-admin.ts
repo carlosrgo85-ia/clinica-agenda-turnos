@@ -996,6 +996,7 @@ export async function cancelAppointment(params: {
     patientName: actual.patient.name ?? actual.patient.phone,
     roomName: sala?.name ?? null,
     preferredRoomUnavailable: false,
+    motivo: reason,
   });
 
   let patientNotice: PatientNoticeResult | null = null;

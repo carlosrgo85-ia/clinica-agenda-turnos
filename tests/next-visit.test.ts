@@ -178,8 +178,8 @@ describe("el texto que se manda", () => {
 
   it("la plantilla se rellena con los parámetros en su lugar", () => {
     const t = renderTemplateBody("proximo_control", ["María", "Clínica Demo", "control"]);
-    expect(t).toContain("Hola María, te escribimos de Clínica Demo.");
-    expect(t).toContain("tu próximo control");
+    expect(t).toContain("Hola María, le escribimos de Clínica Demo.");
+    expect(t).toContain("su próximo control");
     expect(renderTemplateBody("no_existe", [])).toBeNull();
   });
 });
@@ -240,7 +240,7 @@ describe("el proceso de contacto", () => {
     const msgs = await prisma.conversationMessage.findMany({ where: { clinicId: c.id, patientPhone: p.phone } });
     expect(msgs).toHaveLength(1);
     expect(msgs[0].role).toBe("assistant");
-    expect(msgs[0].content).toContain("Hola María, te escribimos de");
+    expect(msgs[0].content).toContain("Hola María, le escribimos de");
   });
 
   it("un solo mensaje por sugerencia, aunque el proceso corra de nuevo", async () => {

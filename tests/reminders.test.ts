@@ -128,6 +128,16 @@ describe("la ventana: quién recibe el recordatorio", () => {
     expect(enviadosA()).toEqual([dentro.patient.phone]);
   });
 
+  it("una cita en punto recibe el de 2 h a exactamente 2 horas, no a 1", async () => {
+    const c = await crearClinica();
+    const enPunto = await cita(c, new Date(BASE + 2 * HORA)); // 12:00; la pasada de las 10:00 le avisa
+    const a = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 2, "UTC", AHORA);
+    const b = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 2, "UTC", new Date(BASE + HORA));
+    expect(a.sent).toBe(1);
+    expect(b.sent).toBe(0);
+    expect(enviadosA()).toEqual([enPunto.patient.phone]);
+  });
+
   it("el de 2 h avisa a quien tiene la cita entre 1 y 2 horas después", async () => {
     const c = await crearClinica();
     const dentro = await cita(c, new Date(BASE + 1.5 * HORA));
@@ -139,13 +149,14 @@ describe("la ventana: quién recibe el recordatorio", () => {
 
   it("dos pasadas seguidas empalman exacto: una cita en punto cae en UNA sola, sin hueco ni repetición", async () => {
     const c = await crearClinica();
-    const enElLimite = await cita(c, new Date(BASE + 24 * HORA)); // empieza justo en la hora en punto de la pasada siguiente
+    const enElLimite = await cita(c, new Date(BASE + 24 * HORA)); // empieza justo 24 h después de la hora en punto de la primera pasada
 
     const pasada1 = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", new Date(BASE + 5_000));
     const pasada2 = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", new Date(BASE + HORA + 40_000));
 
-    expect(pasada1.sent).toBe(0);
-    expect(pasada2.sent).toBe(1);
+    // Una cita en punto recibe el aviso a EXACTAMENTE 24 h (la ventana es (from, to]); la pasada siguiente ya no la ve.
+    expect(pasada1.sent).toBe(1);
+    expect(pasada2.sent).toBe(0);
     expect(enviadosA()).toEqual([enElLimite.patient.phone]);
   });
 

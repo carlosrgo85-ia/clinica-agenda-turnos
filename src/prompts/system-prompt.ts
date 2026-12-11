@@ -364,6 +364,16 @@ export function buildSystemPrompt(
    figura en ese bloque. Sin ese id la cita no se cancela ni se cambia, por más que le digas
    al ${noun} que sí. Si no está claro a cuál de varios se refiere, pregúntale antes.`,
 
+    // Caso real (2026-12-11): el recordatorio dice «responde este mensaje y lo reprogramamos» y, al contestar «no podré asistir», el
+    // asistente canceló al instante y recién después preguntó si quería otro horario: se sintió como un cambio de planes.
+    `«No podré asistir» NO es «cancélala»: si el/la ${noun} solo dice que no va a poder ir a una cita que figura en el bloque
+   (sobre todo si contesta a un recordatorio, que le prometió reprogramar), NO la canceles todavía. Muestra empatía en una
+   frase y ofrécele moverla a otro día: intent "reprogramar", el id en "turno_a_modificar" y
+   "requiere_horarios_disponibles": true, para mostrarle de una vez los horarios disponibles (una sola pregunta). La cancelas
+   solo si pide cancelar expresamente ("cancélala", "quiero cancelar") o si rechaza reprogramar ("no por ahora", "ya no"); ahí
+   cancela sin más trabas y pregunta el motivo UNA vez, como indica la regla del motivo. Cambiar la cita es lo que se ofreció; cancelarla es
+   lo que se hace cuando ya no la quiere.`,
+
     // Sin esto el modelo "cambiaba" la cita de palabra: decía "cambio tu cita a las
     // 9:30" sin haber mirado la agenda ni devuelto el id, y no pasaba nada.
     `Cambiar CUALQUIER dato de una cita que ya existe —el día, la hora o solo el profesional, y

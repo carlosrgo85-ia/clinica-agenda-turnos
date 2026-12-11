@@ -457,10 +457,16 @@ export async function sendProfessionalAppointmentEmail(params: {
   evento?: "agendada" | "modificada" | "cancelada";
   /** Solo en `cancelada`: la cita pasó a otro profesional (no se canceló, ya no es suya). */
   reasignada?: boolean;
+  /** Solo en `cancelada`: por qué se canceló, si se sabe (texto corto que dio el paciente o la clínica). */
+  motivo?: string | null;
+  /** El aviso es solo para contar el motivo, que llegó DESPUÉS de la cancelación. */
+  soloMotivo?: boolean;
 }): Promise<void> {
   const evento = params.evento ?? "agendada";
   const titulo = { agendada: "Cita nueva", modificada: "Cita modificada", cancelada: "Cita cancelada" }[evento];
-  const intro = {
+  const intro = params.soloMotivo
+    ? "el paciente contó por qué canceló esta cita de tu agenda:"
+    : {
     agendada: "te asignamos esta cita:",
     modificada: "esta cita de tu agenda cambió. Quedó así:",
     cancelada: params.reasignada
@@ -477,6 +483,11 @@ export async function sendProfessionalAppointmentEmail(params: {
       <tr><td><strong>Hora</strong></td><td>${escapeHtml(params.hora)}</td></tr>
       <tr><td><strong>Servicio</strong></td><td>${escapeHtml(params.service)}</td></tr>
       <tr><td><strong>Paciente</strong></td><td>${escapeHtml(params.patientName)}</td></tr>
+      ${
+        evento === "cancelada" && !params.reasignada && params.motivo
+          ? `<tr><td><strong>Motivo de la cancelación</strong></td><td>${escapeHtml(params.motivo)}</td></tr>`
+          : ""
+      }
       ${
         params.roomName
           ? `<tr><td><strong>Espacio</strong></td><td>${escapeHtml(params.roomName)}${

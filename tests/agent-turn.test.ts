@@ -1165,7 +1165,9 @@ describe("ubicación en el primer turno", () => {
 
     await runAgentTurn({ clinic: conDatos, patient, from: patient.phone, text: "Sí, las 9" }, deps);
 
-    expect(llamadas.enviados).toEqual(["Listo, quedó agendado."]);
+    expect(llamadas.enviados).toHaveLength(1);
+    expect(llamadas.enviados[0]).toContain("Listo, quedó agendado.");
+    expect(llamadas.enviados[0]).not.toContain("Siempreviva");
   });
 
   it("no la manda si el turno no se pudo crear", async () => {
@@ -2144,5 +2146,24 @@ describe("aviso de una derivación por WhatsApp al número de urgencias", () => 
     }) as never;
     await runAgentTurn({ clinic, patient, from: patient.phone, text: "me duele mucho" }, deps);
     expect(enviadas).toHaveLength(0);
+  });
+});
+
+describe("la confirmación de una cita nueva la completa el código", () => {
+  it("repite a nombre de quién quedó y, sin correo registrado, lo ofrece; con correo no lo ofrece", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.patient.update({ where: { id: patient.id }, data: { name: "Atenea Bernesa", firstName: "Atenea", lastName: "Bernesa", email: null } });
+    const sinCorreo = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
+    const a = fakeDeps({ bookOk: true, respuestas: [respuesta({ intent: "confirmar", confirmacion_explicita: true, fecha_solicitada: LUNES, hora_solicitada: "09:00", respuesta_al_paciente: "Listo, quedó agendada." })] });
+    await runAgentTurn({ clinic, patient: sinCorreo, from: sinCorreo.phone, text: "Sí, las 9" }, a.deps);
+    expect(a.llamadas.enviados[0]).toContain("La cita quedó a nombre de Atenea Bernesa.");
+    expect(a.llamadas.enviados[0]).toContain("indíqueme su correo electrónico");
+
+    await prisma.patient.update({ where: { id: patient.id }, data: { email: "atenea@example.com" } });
+    const conCorreo = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
+    const b = fakeDeps({ bookOk: true, respuestas: [respuesta({ intent: "confirmar", confirmacion_explicita: true, fecha_solicitada: LUNES, hora_solicitada: "09:00", respuesta_al_paciente: "Listo, quedó agendada." })] });
+    await runAgentTurn({ clinic, patient: conCorreo, from: conCorreo.phone, text: "Sí, las 9" }, b.deps);
+    expect(b.llamadas.enviados[0]).toContain("La cita quedó a nombre de Atenea Bernesa.");
+    expect(b.llamadas.enviados[0]).not.toContain("indíqueme su correo");
   });
 });

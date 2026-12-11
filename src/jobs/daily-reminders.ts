@@ -81,8 +81,8 @@ export function reminderDate(instant: Date, timezone: string): string {
 }
 
 /**
- * Manda el recordatorio a quienes tienen una cita confirmada que empieza entre `hoursAhead - 1` y
- * `hoursAhead` horas después del comienzo de la hora en curso.
+ * Manda el recordatorio a quienes tienen una cita confirmada que empieza después de `hoursAhead - 1` y hasta
+ * `hoursAhead` horas después del comienzo de la hora en curso (una cita en punto lo recibe a exactamente `hoursAhead` horas).
  *
  * **La ventana parte de la hora en punto, no del instante exacto**: con `new Date()` cada pasada
  * calculaba su ventana desde unos milisegundos distintos, y entre una pasada y la siguiente podía
@@ -117,7 +117,10 @@ export async function sendRemindersForWindow(
     where: {
       clinicId,
       status: "confirmado",
-      startTime: { gte: from, lt: to },
+      // (from, to]: abierto al principio y CERRADO al final, para que una cita en punto reciba el aviso a EXACTAMENTE `hoursAhead` horas
+      // (con [from, to) una cita de las 10:00 recibía el de «2 h» a las 09:00, o sea una hora antes: 2026-12-11). Las dos pasadas
+      // seguidas siguen empalmando sin hueco ni repetición.
+      startTime: { gt: from, lte: to },
       // Chat de pruebas: a un paciente de prueba no se le escribe.
       NOT: { patient: SANDBOX_PATIENT_FILTER },
     },
