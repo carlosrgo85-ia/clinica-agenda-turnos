@@ -260,6 +260,11 @@ model Clinic {
   /// Con cuántos días de anticipación a la fecha sugerida se le escribe. Un CHECK
   /// de la migración impone 0 a 90.
   nextVisitOutreachLeadDays Int               @default(14)
+  /// Reactivación de pacientes MIGRADOS (2026-12-11): cuántos meses después de su última visita (la del Excel) se les carga la próxima cita
+  /// sugerida. Lo usa `scripts/suggest-next-visits.ts` cuando no se le pasa `--months`. Un CHECK impone 1 a 60.
+  reactivationMonths        Int               @default(6)
+  /// Cuántos pacientes MUY vencidos (más de un año sin venir) se contactan como máximo por día en esta clínica. 0 = ninguno. Un CHECK impone 0 a 200.
+  maxDormantPerDay          Int               @default(15)
   nextVisitTemplateName     String            @default("proximo_control")
 
   /// Avisar por WhatsApp a quienes están en la lista de espera cuando se libera un lugar (`services/waitlist.ts`).

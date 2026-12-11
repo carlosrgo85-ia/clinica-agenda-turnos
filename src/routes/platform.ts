@@ -489,6 +489,16 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     res.status(400).json({ error: "`campaignFollowUpEnabled` tiene que ser booleano." });
     return;
   }
+  for (const [campo, min, max, texto] of [
+    ["reactivationMonths", 1, 60, "los meses de reactivación"],
+    ["maxDormantPerDay", 0, 200, "el tope diario de pacientes muy vencidos"],
+  ] as const) {
+    const v = b[campo];
+    if (v !== undefined && !(typeof v === "number" && Number.isInteger(v) && v >= min && v <= max)) {
+      res.status(400).json({ error: `\`${campo}\` (${texto}) tiene que ser un entero entre ${min} y ${max}.` });
+      return;
+    }
+  }
   if (
     b.nextVisitOutreachLeadDays !== undefined &&
     !(Number.isInteger(b.nextVisitOutreachLeadDays) &&
@@ -550,6 +560,8 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;
   if (b.assistantDisclosedInProfile !== undefined) data.assistantDisclosedInProfile = b.assistantDisclosedInProfile;
   if (b.nextVisitOutreachLeadDays !== undefined) data.nextVisitOutreachLeadDays = b.nextVisitOutreachLeadDays;
+  if (b.reactivationMonths !== undefined) data.reactivationMonths = b.reactivationMonths;
+  if (b.maxDormantPerDay !== undefined) data.maxDormantPerDay = b.maxDormantPerDay;
   if (b.country !== undefined) data.country = b.country;
   if (b.whatsappPhoneNumberId !== undefined) data.whatsappPhoneNumberId = b.whatsappPhoneNumberId;
 

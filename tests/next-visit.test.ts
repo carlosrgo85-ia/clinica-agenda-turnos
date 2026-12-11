@@ -338,6 +338,14 @@ describe("los muy vencidos se contactan de a poco", () => {
     expect((await due(c, manana)).length).toBe(1 + 15);
   });
 
+  it("el tope diario es por clínica: con 3 salen 3, con 0 no sale ninguno", async () => {
+    const c = await clinica();
+    for (let i = 0; i < 10; i++) await paciente(c, { fecha: "2029-01-15" });
+    const con = (tope: number) => findPatientsDueForOutreach({ clinicId: c.id, timezone: c.timezone, leadDays: 14, now: AHORA, maxDormantPerDay: tope });
+    expect(await con(3)).toHaveLength(3);
+    expect(await con(0)).toHaveLength(0);
+  });
+
   it("el job manda 15 de los muy vencidos por día y nunca repite a nadie", async () => {
     const c = await clinica();
     for (let i = 0; i < 30; i++) await paciente(c, { fecha: "2029-01-15" });

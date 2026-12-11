@@ -49,6 +49,8 @@ export async function findPatientsDueForOutreach(params: {
   clinicId: string;
   timezone: string;
   leadDays: number;
+  /** Tope diario de los muy vencidos de ESTA clínica (`Clinic.maxDormantPerDay`). Sin esto rige el valor por defecto. */
+  maxDormantPerDay?: number;
   now?: Date;
   limit?: number;
 }): Promise<DuePatient[]> {
@@ -97,7 +99,7 @@ export async function findPatientsDueForOutreach(params: {
     const yaHoy = await prisma.patient.count({
       where: { clinicId: params.clinicId, nextVisitOutreachSentAt: { gte: inicioDelDia }, suggestedNextVisitDate: { lt: corteDate } },
     });
-    const restan = Math.min(lugar, MAX_DORMANT_PER_DAY - yaHoy);
+    const restan = Math.min(lugar, (params.maxDormantPerDay ?? MAX_DORMANT_PER_DAY) - yaHoy);
     if (restan > 0) {
       muyVencidos = await prisma.patient.findMany({
         where: { ...base, suggestedNextVisitDate: { not: null, lt: corteDate } },

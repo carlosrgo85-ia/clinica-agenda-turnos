@@ -71,6 +71,7 @@ export async function runNextVisitOutreach(
         clinicId: clinic.id,
         timezone: clinic.timezone,
         leadDays: clinic.nextVisitOutreachLeadDays,
+        maxDormantPerDay: clinic.maxDormantPerDay,
         now,
       });
 

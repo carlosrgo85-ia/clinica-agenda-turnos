@@ -52,6 +52,8 @@ interface ClinicDetail {
   campaignFollowUpEnabled: boolean;
   assistantDisclosedInProfile: boolean;
   nextVisitOutreachLeadDays: number;
+  reactivationMonths?: number;
+  maxDormantPerDay?: number;
   plan?: { name: string; features: string[] } | null;
   _count: { users: number; professionals: number; workingHours: number };
 }
@@ -203,6 +205,8 @@ export function ClinicDetailPage() {
     campaignFollowUpEnabled: false,
     assistantDisclosedInProfile: false,
     nextVisitOutreachLeadDays: "14",
+    reactivationMonths: "6",
+    maxDormantPerDay: "15",
   });
 
   /** ¿El plan de la clínica incluye esta funcionalidad? (Decide si se puede prender el interruptor.) */
@@ -266,6 +270,8 @@ export function ClinicDetailPage() {
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
         assistantDisclosedInProfile: clinicData.assistantDisclosedInProfile ?? false,
         nextVisitOutreachLeadDays: String(clinicData.nextVisitOutreachLeadDays ?? 14),
+        reactivationMonths: String(clinicData.reactivationMonths ?? 6),
+        maxDormantPerDay: String(clinicData.maxDormantPerDay ?? 15),
       });
       // El token nunca se prefilla: la API no lo devuelve, y en blanco
       // significa "dejá el que ya está".
@@ -302,6 +308,16 @@ export function ClinicDetailPage() {
     const dias = Number(form.nextVisitOutreachLeadDays);
     if (form.nextVisitOutreachLeadDays.trim() === "" || !Number.isInteger(dias) || dias < 0 || dias > 90) {
       setFormError("Los días de anticipación del contacto tienen que ser un entero entre 0 y 90.");
+      return;
+    }
+    const meses = Number(form.reactivationMonths);
+    if (form.reactivationMonths.trim() === "" || !Number.isInteger(meses) || meses < 1 || meses > 60) {
+      setFormError("El intervalo de reactivación tiene que ser un entero de meses, entre 1 y 60.");
+      return;
+    }
+    const topeMuyVencidos = Number(form.maxDormantPerDay);
+    if (form.maxDormantPerDay.trim() === "" || !Number.isInteger(topeMuyVencidos) || topeMuyVencidos < 0 || topeMuyVencidos > 200) {
+      setFormError("El tope diario de pacientes muy vencidos tiene que ser un entero entre 0 y 200.");
       return;
     }
     const intentos = Number(form.leadFollowUpMaxAttempts);
@@ -370,6 +386,8 @@ export function ClinicDetailPage() {
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
         assistantDisclosedInProfile: form.assistantDisclosedInProfile,
         nextVisitOutreachLeadDays: dias,
+        reactivationMonths: meses,
+        maxDormantPerDay: topeMuyVencidos,
       });
       toast.success(
         waForm.whatsappToken.trim()
@@ -1041,6 +1059,40 @@ export function ClinicDetailPage() {
             onChange={(e) => setForm((f) => ({ ...f, nextVisitOutreachLeadDays: e.target.value }))}
             style={{ maxWidth: 140 }}
           />
+
+          <h4 style={{ marginTop: 16 }}>Reactivación de pacientes migrados</h4>
+          <Label htmlFor="detail-reactivacion-meses">Meses después de su última visita para sugerirles la próxima cita</Label>
+          <Input
+            id="detail-reactivacion-meses"
+            type="number"
+            min={1}
+            max={60}
+            step={1}
+            disabled={!canEdit}
+            value={form.reactivationMonths}
+            onChange={(e) => setForm((f) => ({ ...f, reactivationMonths: e.target.value }))}
+            style={{ maxWidth: 140 }}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 8px" }}>
+            Solo para la carga de pacientes migrados (<code>scripts/suggest-next-visits.ts</code>): última visita + estos meses. Cada rubro tiene su
+            ritmo (un control dental, 6; un tratamiento mensual, 1). No cambia a los pacientes que se atienden de aquí en adelante.
+          </p>
+          <Label htmlFor="detail-reactivacion-tope">Pacientes «muy vencidos» (más de un año sin venir) que se contactan por día, como máximo</Label>
+          <Input
+            id="detail-reactivacion-tope"
+            type="number"
+            min={0}
+            max={200}
+            step={1}
+            disabled={!canEdit}
+            value={form.maxDormantPerDay}
+            onChange={(e) => setForm((f) => ({ ...f, maxDormantPerDay: e.target.value }))}
+            style={{ maxWidth: 140 }}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 0" }}>
+            Van después de a quienes les toca ahora. Empieza bajo (15) y súbelo si responden bien y Meta no baja la calidad del número. 0 = no se les
+            escribe.
+          </p>
         </div>
 
         <div className="field" style={{ marginTop: 12 }}>
