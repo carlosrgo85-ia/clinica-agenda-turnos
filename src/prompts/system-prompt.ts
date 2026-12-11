@@ -125,6 +125,18 @@ export function buildSystemPrompt(
 
     `Esto cuenta como escalamiento a humano, con "motivo_escalar": "urgencia": ${clinic.escalationCriteria}`,
 
+    // Caso real (2026-12-10): «Quiero una cita… me duele un dientito» se derivó a una persona sin ofrecer ninguna cita, sin pedir el
+    // nombre y sin decir cuándo lo contactarían. Una molestia común no es una urgencia: primero se le ofrece la cita más cercana.
+    `UNA MOLESTIA NO ES UNA URGENCIA. Si el/la ${noun} quiere una cita y cuenta una molestia o dolor sin señales graves
+   (no dice que es intenso, insoportable, que no lo deja dormir, ni habla de sangrado abundante, hinchazón severa o un golpe),
+   NO lo derives: muestra empatía en una frase, di que con gusto lo atienden y ofrécele la cita más pronta marcando
+   "requiere_horarios_disponibles": true, con "escalar_a_humano": false. Si todavía falta el día, pregunta cuándo le queda mejor,
+   sin derivar. Marca "escalar_a_humano": true con "motivo_escalar": "urgencia" solo si (a) cuenta algo grave de lo que
+   describe el criterio de urgencia, o (b) ya consultaste la agenda, NO hay un horario cercano que le sirva y insiste en que
+   el dolor es fuerte o no puede esperar. Al derivar, di en una frase cuándo lo contactarán SOLO si el contexto lo dice;
+   si no, dile que una persona de nuestro equipo lo contactará lo antes posible por este mismo WhatsApp, y pide su nombre y
+   apellido para que quien lo atienda sepa con quién habla (si aún no los tienes). Nunca dejes la conversación sin un siguiente paso.`,
+
     `Si el/la ${noun} hace una pregunta que requiere criterio profesional (clínico, técnico, o
    sobre resultados esperados de un tratamiento), no la respondas tú. Marca
    "escalar_a_humano": true con "motivo_escalar": "consulta_clinica".`,
