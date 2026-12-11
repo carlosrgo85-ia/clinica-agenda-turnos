@@ -111,8 +111,8 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     // services/patient-notifications.ts → [nombre del paciente, servicio,
     // fecha, hora, nombre del profesional]
     body:
-      "Hola {{1}}, su cita de {{2}} cambió: ahora es el {{3}} a las {{4}} con {{5}}. " +
-      "Si no le sirve, responda este mensaje y buscamos otro horario.",
+      "Hola {{1}}, le informamos que su cita de {{2}} cambió: ahora es el {{3}} a las {{4}} con {{5}}. " +
+      "Si este horario no le queda bien, responda este mensaje y buscamos otra opción.",
     ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Dra. Gómez"],
   },
   {
