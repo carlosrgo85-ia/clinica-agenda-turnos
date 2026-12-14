@@ -190,6 +190,7 @@ export const ROUTE_ACTIONS: Record<string, string> = {
   "DELETE /dashboard/clinics/:clinicId/appointments/:appointmentId/attended": "appointment.unmark_attended",
   "POST /dashboard/clinics/:clinicId/appointments/:appointmentId/no-show": "appointment.mark_no_show",
   "DELETE /dashboard/clinics/:clinicId/appointments/:appointmentId/no-show": "appointment.unmark_no_show",
+  "POST /dashboard/clinics/:clinicId/appointments/:appointmentId/no-show-notice": "appointment.no_show_notice",
 
   "GET /dashboard/clinics/:clinicId/patients/:patientId": "patient.view",
   "GET /dashboard/clinics/:clinicId/conversations": "conversation.view",
@@ -257,6 +258,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "appointment.unmark_attended": "Deshizo una asistencia",
   "appointment.mark_no_show": "Marcó que el paciente no asistió a una cita",
   "appointment.unmark_no_show": "Deshizo un «no asistió»",
+  "appointment.no_show_notice": "Le avisó al paciente que no asistió (ofreciendo reagendar)",
   "patient.view": "Vio la ficha de un paciente",
   "conversation.view": "Vio una conversación",
   "audit.view": "Consultó la auditoría",

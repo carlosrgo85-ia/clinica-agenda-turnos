@@ -144,6 +144,7 @@ import { requirePermission } from "../middleware/authorize";
 
 import { listVisits, removeVisit, saveVisit } from "../services/visits";
 import { markAppointmentNoShow, unmarkAppointmentNoShow } from "../services/no-show";
+import { notifyPatientOfNoShow } from "../services/patient-notifications";
 import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, updateWaitlistEntry, type WaitlistFailure } from "../services/waitlist";
 
 export const dashboardRouter = Router();
@@ -421,6 +422,7 @@ dashboardRouter.get(
           // Para el selector de paquete y el "atendida" del diálogo de la Agenda.
           packageId: true,
           attendedAt: true,
+          noShowNoticeSentAt: true,
           package: { select: { serviceName: true, totalSessions: true, usedSessions: true } },
           patient: { select: { id: true, name: true, phone: true } },
           room: { select: { id: true, name: true } },
@@ -2815,7 +2817,30 @@ dashboardRouter.post(
       userId: req.user!.id,
     });
     if (!result.ok) return res.status(result.reason === "no_encontrado" ? 404 : 409).json({ error: result.message, motivo: result.reason });
-    res.json({ cita: result.appointment, yaEstabaMarcada: result.yaEstabaMarcada });
+
+    // Si la clínica lo tiene automático (preferencia de la clínica), se le avisa al paciente que no asistió y se le ofrece reagendar.
+    // Nunca falla el marcado: el resultado del aviso viaja aparte para mostrarlo.
+    let avisoAlPaciente: Awaited<ReturnType<typeof notifyPatientOfNoShow>> | null = null;
+    if (!result.yaEstabaMarcada) {
+      const clinic = await prisma.clinic.findUnique({ where: { id: req.params.clinicId } });
+      if (clinic?.noShowAutoContact) {
+        avisoAlPaciente = await notifyPatientOfNoShow({ clinic, appointmentId: req.params.appointmentId });
+      }
+    }
+    res.json({ cita: result.appointment, yaEstabaMarcada: result.yaEstabaMarcada, avisoAlPaciente });
+  }
+);
+
+/** El botón «Avisar al paciente» de una cita marcada «No asistió» (cuando la clínica no lo tiene automático, o si falló). Un solo aviso por cita. */
+dashboardRouter.post(
+  "/clinics/:clinicId/appointments/:appointmentId/no-show-notice",
+  requirePermission(PERMISSIONS.CITAS_GESTIONAR),
+  async (req, res) => {
+    const clinic = await prisma.clinic.findUnique({ where: { id: req.params.clinicId } });
+    if (!clinic) return res.status(404).json({ error: "Clínica no encontrada" });
+    const aviso = await notifyPatientOfNoShow({ clinic, appointmentId: req.params.appointmentId });
+    if (!aviso.enviado) return res.status(409).json({ error: aviso.motivo, avisoAlPaciente: aviso });
+    res.json({ avisoAlPaciente: aviso });
   }
 );
 

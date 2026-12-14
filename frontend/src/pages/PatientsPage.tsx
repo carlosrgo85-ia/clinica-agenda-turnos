@@ -167,6 +167,13 @@ export function PatientsPage() {
                     <Link to={`/patients/${p.id}`}>
                       <strong>{nombreDelPaciente(p)}</strong>
                     </Link>
+                    {(p.noShows ?? 0) > 0 && (
+                      <div style={{ fontSize: "0.85em" }}>
+                        <Badge variant="outline">
+                          {p.noShows} falta{p.noShows === 1 ? "" : "s"}
+                        </Badge>
+                      </div>
+                    )}
                     {p.activePackages > 0 && (
                       <div className="muted" style={{ fontSize: "0.85em" }}>
                         {p.activePackages} paquete{p.activePackages === 1 ? "" : "s"} activo{p.activePackages === 1 ? "" : "s"}

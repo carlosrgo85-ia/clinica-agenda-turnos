@@ -277,11 +277,34 @@ export function AppointmentDialog(props: Props) {
   async function marcarNoAsistio() {
     setMarcando(true);
     try {
-      await api.post(`/dashboard/clinics/${clinicId}/appointments/${cita!.id}/no-show`);
-      toast.success("Listo: quedó registrado que el paciente no asistió. No se descontó ninguna sesión.");
+      const r = await api.post<{ avisoAlPaciente: { enviado: boolean; motivo?: string } | null }>(
+        `/dashboard/clinics/${clinicId}/appointments/${cita!.id}/no-show`
+      );
+      toast.success(
+        r.avisoAlPaciente?.enviado
+          ? "Listo: quedó registrado que el paciente no asistió y se le avisó por WhatsApp para que reagende. No se descontó ninguna sesión."
+          : "Listo: quedó registrado que el paciente no asistió. No se descontó ninguna sesión."
+      );
+      // Si la clínica lo tiene automático y no pudo salir, se dice por qué (si no es automático, `avisoAlPaciente` es null).
+      if (r.avisoAlPaciente && !r.avisoAlPaciente.enviado) {
+        toast.warning(`No se pudo avisar al paciente: ${r.avisoAlPaciente.motivo ?? "error al enviar"}. Puedes reintentarlo con «Avisar al paciente».`);
+      }
       props.onGuardado();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo marcar la cita");
+    } finally {
+      setMarcando(false);
+    }
+  }
+
+  async function avisarNoAsistio() {
+    setMarcando(true);
+    try {
+      await api.post(`/dashboard/clinics/${clinicId}/appointments/${cita!.id}/no-show-notice`);
+      toast.success("Se le avisó al paciente por WhatsApp y se le ofreció reagendar.");
+      props.onGuardado();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo avisar al paciente");
     } finally {
       setMarcando(false);
     }
@@ -602,6 +625,15 @@ export function AppointmentDialog(props: Props) {
                   <button type="button" className="link-button" disabled={marcando} onClick={deshacerNoAsistio}>
                     Deshacer
                   </button>
+                </p>
+                <p style={{ margin: "8px 0 0" }}>
+                  {cita.noShowNoticeSentAt ? (
+                    <span className="muted">Ya se le avisó al paciente y se le ofreció reagendar.</span>
+                  ) : (
+                    <Button type="button" variant="outline" disabled={marcando} onClick={avisarNoAsistio}>
+                      Avisar al paciente y ofrecerle reagendar
+                    </Button>
+                  )}
                 </p>
               </div>
             )}

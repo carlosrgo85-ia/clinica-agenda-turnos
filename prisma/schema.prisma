@@ -266,6 +266,9 @@ model Clinic {
   /// Cuántos pacientes MUY vencidos (más de un año sin venir) se contactan como máximo por día en esta clínica. 0 = ninguno. Un CHECK impone 0 a 200.
   maxDormantPerDay          Int               @default(15)
   nextVisitTemplateName     String            @default("proximo_control")
+  /// Al marcar «No asistió» en una cita, se le avisa al paciente SOLO (plantilla `cita_no_asistida`: «¿quiere reagendar?»). Apagado por defecto: con
+  /// esto apagado el personal lo hace con el botón «Avisar al paciente» de cada cita. Lo prende el super-admin cuando la plantilla está aprobada.
+  noShowAutoContact         Boolean           @default(false)
 
   /// Avisar por WhatsApp a quienes están en la lista de espera cuando se libera un lugar (`services/waitlist.ts`).
   /// **Arranca encendido** (decidido el 2026-12-09): solo le escribe a quien pidió que le avisaran. Va por la plantilla
@@ -1280,6 +1283,8 @@ model Appointment {
   // ver al doctor en un consultorio que no es el suyo parece un error de
   // carga y no lo que es — que el suyo ya estaba tomado.
   preferredRoomUnavailable Boolean  @default(false)
+  /// Cuándo se le avisó al paciente que no asistió (plantilla `cita_no_asistida`). Un solo aviso por cita; null = no se le avisó.
+  noShowNoticeSentAt       DateTime?
   googleEventId            String?
   createdAt                DateTime @default(now())
 

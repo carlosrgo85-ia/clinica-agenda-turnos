@@ -40,6 +40,8 @@ export interface CitaEnGrilla {
   packageId?: string | null;
   /** Cuándo una persona confirmó que se cumplió (es lo que descuenta la sesión). */
   attendedAt?: string | null;
+  /** Cuándo se le avisó al paciente que no asistió (si se le avisó). */
+  noShowNoticeSentAt?: string | null;
   package?: { serviceName: string; totalSessions: number; usedSessions: number } | null;
   patient: { id?: string; name: string | null; phone: string };
   room: { id: string; name: string } | null;

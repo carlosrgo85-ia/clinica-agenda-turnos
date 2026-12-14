@@ -485,6 +485,10 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   }
   // El seguimiento de quienes llegaron por una campaña y no agendaron: también lo prende el super-admin,
   // por el mismo motivo (plantilla de Meta, y escribirle primero a alguien).
+  if (b.noShowAutoContact !== undefined && typeof b.noShowAutoContact !== "boolean") {
+    res.status(400).json({ error: "`noShowAutoContact` tiene que ser booleano." });
+    return;
+  }
   if (b.campaignFollowUpEnabled !== undefined && typeof b.campaignFollowUpEnabled !== "boolean") {
     res.status(400).json({ error: "`campaignFollowUpEnabled` tiene que ser booleano." });
     return;
@@ -558,6 +562,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.leadFollowUpAfterMinutes !== undefined) data.leadFollowUpAfterMinutes = b.leadFollowUpAfterMinutes;
   if (b.leadFollowUpIntervalMinutes !== undefined) data.leadFollowUpIntervalMinutes = b.leadFollowUpIntervalMinutes;
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;
+  if (b.noShowAutoContact !== undefined) data.noShowAutoContact = b.noShowAutoContact;
   if (b.assistantDisclosedInProfile !== undefined) data.assistantDisclosedInProfile = b.assistantDisclosedInProfile;
   if (b.nextVisitOutreachLeadDays !== undefined) data.nextVisitOutreachLeadDays = b.nextVisitOutreachLeadDays;
   if (b.reactivationMonths !== undefined) data.reactivationMonths = b.reactivationMonths;

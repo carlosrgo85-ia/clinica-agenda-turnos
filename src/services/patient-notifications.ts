@@ -1,4 +1,9 @@
 import type { Clinic, Patient } from "@prisma/client";
+import { prisma } from "../db/client";
+import { isNoWhatsAppPhone } from "./no-whatsapp";
+import { isSandboxPhone } from "./sandbox-phone";
+import { sanitizeTemplateParam } from "./next-visit";
+import { patientNameParts } from "./patient-admin";
 import { clinicWhatsAppCreds, sendTemplateMessage } from "./whatsapp";
 import { clinicDateKey, formatWallTime } from "./time";
 import { rememberTemplateSent } from "./template-history";
@@ -68,5 +73,61 @@ export async function notifyPatientOfChange(params: {
       enviado: false,
       motivo: error instanceof Error ? error.message : "No se pudo enviar el WhatsApp",
     };
+  }
+}
+
+/**
+ * Le avisa al paciente que **no asistió** a su cita y le ofrece reagendar (plantilla `cita_no_asistida`; 2026-12-14). Se llama al marcar «No asistió»
+ * (si la clínica lo tiene automático, `Clinic.noShowAutoContact`) o con el botón «Avisar al paciente» de la cita.
+ *
+ * - **Un solo aviso por cita**: se RECLAMA `Appointment.noShowNoticeSentAt` antes de mandar (UPDATE condicionado) y se libera si el envío falla.
+ * - Respeta **«Sin notificaciones»** y **«No contactar»** de la ficha, y no le escribe a un paciente sin WhatsApp ni de pruebas.
+ * - Lo mandado queda en el historial de la conversación: si responde, el asistente sabe a qué contesta y le ofrece horarios.
+ * - Nunca lanza: el resultado dice si salió y, si no, por qué (para mostrarlo en pantalla).
+ */
+export async function notifyPatientOfNoShow(params: {
+  clinic: Pick<Clinic, "id" | "name" | "country" | "timezone" | "whatsappTokenEncrypted" | "whatsappPhoneNumberId">;
+  appointmentId: string;
+  now?: Date;
+}): Promise<PatientNoticeResult> {
+  const { clinic } = params;
+  const cita = await prisma.appointment.findFirst({
+    where: { id: params.appointmentId, clinicId: clinic.id },
+    include: { patient: true },
+  });
+  if (!cita) return { enviado: false, motivo: "No se encontró la cita." };
+  if (cita.status !== "no_asistio") return { enviado: false, motivo: "La cita no está marcada como «no asistió»." };
+  const p = cita.patient;
+  if (p.notificationsOff) return { enviado: false, motivo: "Este paciente tiene las notificaciones apagadas en su ficha: no se le mandó ningún aviso." };
+  if (p.outreachOptOut) return { enviado: false, motivo: "Este paciente pidió que no lo contactemos: no se le mandó el aviso." };
+  if (isNoWhatsAppPhone(p.phone) || isSandboxPhone(p.phone)) return { enviado: false, motivo: "Este paciente no tiene un WhatsApp al que avisarle." };
+
+  // Reclamo: dos clics (o el automático y el botón) no le escriben dos veces.
+  const { count } = await prisma.appointment.updateMany({
+    where: { id: cita.id, noShowNoticeSentAt: null },
+    data: { noShowNoticeSentAt: params.now ?? new Date() },
+  });
+  if (count === 0) return { enviado: false, motivo: "Ya se le avisó a este paciente por esta cita." };
+
+  const parametros = [
+    sanitizeTemplateParam(p.firstName ?? patientNameParts({ name: p.name, firstName: null, lastName: null }).firstName, "paciente"),
+    sanitizeTemplateParam(cita.service, "su cita", 60),
+    fechaCorta(cita.startTime, clinic.timezone),
+    sanitizeTemplateParam(clinic.name, "la clínica", 80),
+  ];
+  try {
+    await sendTemplateMessage(clinicWhatsAppCreds(clinic), p.phone, "cita_no_asistida", "es", parametros);
+    await rememberTemplateSent({ clinicId: clinic.id, patientPhone: p.phone, templateName: "cita_no_asistida", parameters: parametros });
+    return { enviado: true };
+  } catch (error) {
+    // Se libera para poder reintentar con el botón.
+    await prisma.appointment.updateMany({ where: { id: cita.id }, data: { noShowNoticeSentAt: null } }).catch(() => undefined);
+    console.error(`No se pudo avisar al paciente que no asistió (clínica ${clinic.id}):`, error);
+    await recordSystemEvent({
+      kind: SYSTEM_EVENT_KINDS.WHATSAPP_ENVIO,
+      clinicId: clinic.id,
+      message: `Aviso de «no asistió» (plantilla cita_no_asistida): ${describeError(error).replace(/\d{8,}/g, "[teléfono]")}`,
+    });
+    return { enviado: false, motivo: error instanceof Error ? error.message : "No se pudo enviar el WhatsApp" };
   }
 }

@@ -50,6 +50,7 @@ interface ClinicDetail {
   leadFollowUpAfterMinutes?: number;
   leadFollowUpIntervalMinutes?: number;
   campaignFollowUpEnabled: boolean;
+  noShowAutoContact?: boolean;
   assistantDisclosedInProfile: boolean;
   nextVisitOutreachLeadDays: number;
   reactivationMonths?: number;
@@ -203,6 +204,7 @@ export function ClinicDetailPage() {
     leadFollowUpAfterMinutes: "90",
     leadFollowUpIntervalMinutes: "120",
     campaignFollowUpEnabled: false,
+    noShowAutoContact: false,
     assistantDisclosedInProfile: false,
     nextVisitOutreachLeadDays: "14",
     reactivationMonths: "6",
@@ -268,6 +270,7 @@ export function ClinicDetailPage() {
         leadFollowUpAfterMinutes: String(clinicData.leadFollowUpAfterMinutes ?? 90),
         leadFollowUpIntervalMinutes: String(clinicData.leadFollowUpIntervalMinutes ?? 120),
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
+        noShowAutoContact: clinicData.noShowAutoContact ?? false,
         assistantDisclosedInProfile: clinicData.assistantDisclosedInProfile ?? false,
         nextVisitOutreachLeadDays: String(clinicData.nextVisitOutreachLeadDays ?? 14),
         reactivationMonths: String(clinicData.reactivationMonths ?? 6),
@@ -384,6 +387,7 @@ export function ClinicDetailPage() {
         leadFollowUpAfterMinutes: seguimientoEspera,
         leadFollowUpIntervalMinutes: seguimientoIntervalo,
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
+        noShowAutoContact: form.noShowAutoContact,
         assistantDisclosedInProfile: form.assistantDisclosedInProfile,
         nextVisitOutreachLeadDays: dias,
         reactivationMonths: meses,
@@ -1119,6 +1123,25 @@ export function ClinicDetailPage() {
               Cambia el plan en la tarjeta de membresía para poder prenderlo.
             </p>
           )}
+        </div>
+
+        <div className="field" style={{ marginTop: 12 }}>
+          <div className="checkbox-field">
+            <Checkbox
+              id="detail-noshow-auto"
+              disabled={!canEdit}
+              checked={form.noShowAutoContact}
+              onCheckedChange={(v) => setForm((f) => ({ ...f, noShowAutoContact: v === true }))}
+            />
+            <Label htmlFor="detail-noshow-auto">
+              Al marcar «No asistió», avisarle al paciente solo y ofrecerle reagendar
+            </Label>
+          </div>
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 0" }}>
+            Apagado por defecto. Va por la plantilla <code>cita_no_asistida</code>, que Meta tiene que aprobar en el WABA de esta clínica
+            (revisa su estado en «Plantillas de WhatsApp» antes de prenderlo). Un solo aviso por cita; no se le escribe a quien tiene «Sin
+            notificaciones» o «No contactar». Con esto apagado, el personal lo hace con el botón «Avisar al paciente» de cada cita.
+          </p>
         </div>
 
         {formError && <p className="error-text">{formError}</p>}

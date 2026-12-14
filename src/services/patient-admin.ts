@@ -180,12 +180,14 @@ export interface PatientRow {
   /** La última que se cumplió. */
   lastVisitAt: string | null;
   activePackages: number;
+  /** Cuántas citas se marcaron «No asistió» (2026-12-14): para que el personal vea cuántas veces ha faltado. */
+  noShows: number;
 }
 
 function toRow(
   p: Patient & {
     appointments: Array<{ startTime: Date; status: string; attendedAt: Date | null }>;
-    _count: { packages: number };
+    _count: { packages: number; appointments: number };
   },
   now: Date
 ): PatientRow {
@@ -215,6 +217,7 @@ function toRow(
     nextAppointmentAt: futuras[0]?.startTime.toISOString() ?? null,
     lastVisitAt: cumplidas[0]?.startTime.toISOString() ?? null,
     activePackages: p._count.packages,
+    noShows: p._count.appointments,
   };
 }
 
@@ -272,7 +275,7 @@ export async function listPatients(params: {
       skip: offset,
       include: {
         appointments: { select: { startTime: true, status: true, attendedAt: true } },
-        _count: { select: { packages: { where: { active: true } } } },
+        _count: { select: { packages: { where: { active: true } }, appointments: { where: { status: "no_asistio" } } } },
       },
     }),
     prisma.patient.count({ where }),
@@ -319,7 +322,7 @@ export async function getPatientDetail(params: {
         },
       },
       comments: { orderBy: { createdAt: "desc" }, take: 200 },
-      _count: { select: { packages: { where: { active: true } } } },
+      _count: { select: { packages: { where: { active: true } }, appointments: { where: { status: "no_asistio" } } } },
     },
   });
   if (!p) return fail("no_encontrado");

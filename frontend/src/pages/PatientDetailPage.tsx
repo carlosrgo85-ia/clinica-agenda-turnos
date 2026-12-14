@@ -169,6 +169,12 @@ export function PatientDetailPage() {
       <h1 style={{ marginTop: 8 }}>{nombreDelPaciente(paciente)}</h1>
       <p className="muted" style={{ marginTop: 0 }}>
         {mostrarTelefono(paciente.phone)} · alta el {formatDate(paciente.createdAt)}
+        {(paciente.noShows ?? 0) > 0 && (
+          <>
+            {" "}
+            · <strong>No asistió a {paciente.noShows} cita{paciente.noShows === 1 ? "" : "s"}</strong>
+          </>
+        )}
       </p>
 
       <form className="card" style={{ marginBottom: 24 }} onSubmit={guardar}>

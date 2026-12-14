@@ -1281,3 +1281,8 @@ cambia su cobertura a **Auto**.
 | NA-04 | «Deshacer» el no asistió | La cita vuelve a «confirmada» y a reservar la sesión del paquete |
 | NA-05 | Cita con asistencia confirmada → «No asistió» | Se rechaza: primero hay que deshacer la asistencia |
 | NA-06 | Reportes → Resumen del período | «No asistieron», «Tasa de inasistencia» y «No asistieron por profesional» |
+| NA-07 | «No asistió» con el aviso automático apagado | No sale ningún mensaje; en el diálogo aparece «Avisar al paciente y ofrecerle reagendar» |
+| NA-08 | «No asistió» con el aviso automático prendido (y plantilla aprobada) | Se le avisa por WhatsApp una sola vez y el toast lo dice; si falla, el toast explica por qué y el botón permite reintentar |
+| NA-09 | Paciente con «Sin notificaciones» o «No contactar» | No se le avisa (ni solo ni con el botón); la pantalla explica por qué |
+| NA-10 | El paciente responde «sí quiero reagendar» | El asistente le ofrece horarios (ve el aviso en el historial) |
+| NA-11 | Ficha y lista de Pacientes | «No asistió a N citas» y la etiqueta «N faltas» |

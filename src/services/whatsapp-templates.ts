@@ -116,6 +116,17 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     ejemplos: ["María", "limpieza", "18/09/2026", "09:30", "Dra. Gómez"],
   },
   {
+    name: "cita_no_asistida",
+    categoria: "UTILITY",
+    descripcion: "Aviso al paciente que no asistió a su cita, para ofrecerle reagendar (apagado por defecto en cada clínica: se manda al marcar «No asistió»)",
+    // services/patient-notifications.ts → notifyPatientOfNoShow() → [nombre del paciente, servicio, fecha dd/mm/aaaa, nombre de la clínica]
+    // Es sobre SU cita (Utilidad), sin ofertas ni cortesías de más para que Meta no la tome por Marketing.
+    body:
+      "Hola {{1}}, notamos que no pudo asistir a su cita de {{2}} del {{3}} en {{4}}. " +
+      "Si desea reagendarla, responda este mensaje y le ayudamos a elegir otro horario.",
+    ejemplos: ["María", "limpieza", "18/09/2026", "Clínica Demo"],
+  },
+  {
     name: "cita_cancelada",
     categoria: "UTILITY",
     descripcion: "Aviso al paciente cuando la clínica cancela su cita",
