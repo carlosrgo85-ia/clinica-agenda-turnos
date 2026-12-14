@@ -238,6 +238,7 @@ function NuevoPaciente({
   const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
   const [correo, setCorreo] = useState("");
+  const [nacimiento, setNacimiento] = useState("");
   const [instagram, setInstagram] = useState("");
   const [facebook, setFacebook] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -254,6 +255,7 @@ function NuevoPaciente({
         phone: telefono.trim(),
         // Opcionales: vacío = no se carga; con valor, el servidor los valida y explica si no sirven.
         email: correo.trim() || undefined,
+        birthDate: nacimiento || undefined,
         instagram: instagram.trim() || undefined,
         facebook: facebook.trim() || undefined,
       });
@@ -292,6 +294,10 @@ function NuevoPaciente({
         </div>
       </div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <div className="field" style={{ flex: "1 1 220px" }}>
+          <Label htmlFor="nuevo-nacimiento">Fecha de nacimiento (opcional)</Label>
+          <DateField id="nuevo-nacimiento" value={nacimiento} onChange={setNacimiento} />
+        </div>
         <div className="field" style={{ flex: "1 1 220px" }}>
           <Label htmlFor="nuevo-correo">Correo electrónico (opcional)</Label>
           <Input

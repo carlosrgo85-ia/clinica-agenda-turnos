@@ -18,6 +18,8 @@ export interface PacienteFila {
   notificationsOff?: boolean;
   /** Otros WhatsApp autorizados a consultar sus citas. */
   authorizedPhones: string[];
+  /** Fecha de nacimiento (YYYY-MM-DD), si se cargó. */
+  birthDate?: string | null;
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
   email: string | null;
   /** Referencias para cuando se responda por esos canales (sin @; solo el usuario o el id). */

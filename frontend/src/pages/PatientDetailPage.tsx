@@ -20,6 +20,8 @@ import { formatDate, formatDateTime } from "../lib/format";
 import { cuandoToca, nombreDelPaciente, type PacienteDetalle } from "../lib/patients";
 import { resumenDeSesiones } from "../lib/packages";
 import { mostrarTelefono, sinWhatsapp } from "../lib/phone-display";
+import { textoDeEdad } from "../lib/birth-date";
+import { hoyEnZona } from "../lib/date-keys";
 
 interface PlantillaOpcion {
   id: string;
@@ -58,6 +60,7 @@ export function PatientDetailPage() {
   const [sinNotificaciones, setSinNotificaciones] = useState(false);
   const [autorizados, setAutorizados] = useState("");
   const [correo, setCorreo] = useState("");
+  const [nacimiento, setNacimiento] = useState("");
   const [telefonoNuevo, setTelefonoNuevo] = useState("");
   const [instagram, setInstagram] = useState("");
   const [facebook, setFacebook] = useState("");
@@ -79,6 +82,7 @@ export function PatientDetailPage() {
       setSinNotificaciones(d.paciente.notificationsOff ?? false);
       setAutorizados(d.paciente.authorizedPhones.join(", "));
       setCorreo(d.paciente.email ?? "");
+      setNacimiento(d.paciente.birthDate ?? "");
       setInstagram(d.paciente.instagramHandle ?? "");
       setFacebook(d.paciente.facebookProfile ?? "");
     } catch (err) {
@@ -113,6 +117,7 @@ export function PatientDetailPage() {
     noContactar !== paciente.outreachOptOut ||
     sinNotificaciones !== (paciente.notificationsOff ?? false) ||
     telefonoNuevo.trim() !== "" ||
+    nacimiento !== (paciente.birthDate ?? "") ||
     correo.trim() !== (paciente.email ?? "") ||
     instagram.trim() !== (paciente.instagramHandle ?? "") ||
     facebook.trim() !== (paciente.facebookProfile ?? "") ||
@@ -135,6 +140,8 @@ export function PatientDetailPage() {
         notificationsOff: sinNotificaciones,
         // Solo en una ficha «Sin WhatsApp»: el número real, con código de país.
         ...(telefonoNuevo.trim() ? { phone: telefonoNuevo.trim() } : {}),
+        // `DateField` entrega "" si está vacía o incompleta: se manda null (se borra la fecha).
+        birthDate: nacimiento || null,
         // Vacío = se borra el correo.
         email: correo.trim() || null,
         instagram: instagram.trim() || null,
@@ -197,6 +204,14 @@ export function PatientDetailPage() {
             </p>
           </div>
         )}
+        <div className="field" style={{ maxWidth: 420 }}>
+          <Label htmlFor="ficha-nacimiento">Fecha de nacimiento</Label>
+          <DateField id="ficha-nacimiento" disabled={!puedeEditar} value={nacimiento} onChange={setNacimiento} />
+          <p className="muted" style={{ margin: "4px 0 0" }}>
+            {nacimiento ? `Edad: ${textoDeEdad(nacimiento, hoyEnZona())}. ` : ""}
+            Opcional. Sirve para atender según la edad (menores, tratamientos). No se le manda al asistente de WhatsApp.
+          </p>
+        </div>
         <div className="field" style={{ maxWidth: 420 }}>
           <Label htmlFor="ficha-correo">Correo electrónico</Label>
           <Input

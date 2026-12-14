@@ -1,4 +1,5 @@
 import { isNoWhatsAppPhone, newNoWhatsAppPhone } from "./no-whatsapp";
+import { parseBirthDate } from "./birth-date";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,6 +38,8 @@ export interface RawRow {
   lastName: string;
   phone: string;
   lastVisit: string;
+  /** Fecha de nacimiento tal como viene en el archivo (opcional). */
+  birth?: string;
 }
 
 export interface Detected {
@@ -44,6 +47,7 @@ export interface Detected {
   apellido: string | null;
   telefono: string | null;
   ultimaVisita: string | null;
+  nacimiento?: string | null;
 }
 
 export interface ParsedFile {
@@ -54,7 +58,7 @@ export interface ParsedFile {
   errors: string[];
 }
 
-const NOTHING: Detected = { nombre: null, apellido: null, telefono: null, ultimaVisita: null };
+const NOTHING: Detected = { nombre: null, apellido: null, telefono: null, ultimaVisita: null, nacimiento: null };
 
 // --- Leer el archivo ---
 
@@ -68,6 +72,10 @@ const HEADERS = {
   ultimaVisita: [
     "ultima visita", "fecha ultima visita", "ultima cita", "fecha de ultima visita", "ultima atencion",
     "last visit", "fecha ultima cita", "ultima consulta", "ultimo turno",
+  ],
+  nacimiento: [
+    "fecha de nacimiento", "nacimiento", "fecha nacimiento", "fecha nac", "f nacimiento", "fecha de nac", "cumpleanos",
+    "birth date", "birthdate", "date of birth", "dob", "fec nac",
   ],
 };
 
@@ -135,6 +143,7 @@ export function interpretTable(table: string[][]): ParsedFile {
   const cLast = findColumn(headers, HEADERS.apellido);
   const cPhone = findColumn(headers, HEADERS.telefono);
   const cVisit = findColumn(headers, HEADERS.ultimaVisita);
+  const cBirth = findColumn(headers, HEADERS.nacimiento);
 
   const errors: string[] = [];
   if (cPhone < 0) errors.push("No encontré la columna del teléfono (por ejemplo: «Teléfono», «Celular» o «WhatsApp»).");
@@ -148,6 +157,7 @@ export function interpretTable(table: string[][]): ParsedFile {
     apellido: separadas ? headers[cLast] : null,
     telefono: headers[cPhone],
     ultimaVisita: cVisit >= 0 ? headers[cVisit] : null,
+    nacimiento: cBirth >= 0 ? headers[cBirth] : null,
   };
 
   const rows: RawRow[] = [];
@@ -158,7 +168,7 @@ export function interpretTable(table: string[][]): ParsedFile {
     const lastName = separadas ? get(cLast) : "";
     const name = separadas ? joinFullName(firstName, lastName) : get(cName >= 0 ? cName : cLast).replace(/\s+/g, " ");
     if (!name && !get(cPhone)) continue; // fila vacía
-    rows.push({ rowNumber: i + 1, name, firstName, lastName, phone: get(cPhone), lastVisit: get(cVisit) });
+    rows.push({ rowNumber: i + 1, name, firstName, lastName, phone: get(cPhone), lastVisit: get(cVisit), birth: get(cBirth) });
   }
   return { rows, detected, errors: [] };
 }
@@ -218,7 +228,7 @@ export interface ImportOptions {
 }
 
 export type SkipReason = "sin_nombre" | "telefono_invalido" | "duplicado_en_archivo" | "ya_existe";
-export type WarningKind = "sin_whatsapp" | "sin_codigo_de_pais" | "fecha_descartada" | "fecha_futura" | "nombre_sin_apellido";
+export type WarningKind = "sin_whatsapp" | "nacimiento_descartada" | "sin_codigo_de_pais" | "fecha_descartada" | "fecha_futura" | "nombre_sin_apellido";
 
 export interface ValidRow {
   rowNumber: number;
@@ -229,6 +239,8 @@ export interface ValidRow {
   phone: string;
   sinWhatsapp?: boolean;
   priorLastVisitOn: string | null;
+  /** YYYY-MM-DD; null si no venía o no era una fecha válida. */
+  birthDate?: string | null;
 }
 
 export interface Analysis {
@@ -278,6 +290,14 @@ export async function analyzeRows(clinicId: string, rows: RawRow[], opts: Import
       if (!visit) warnings.push({ rowNumber: r.rowNumber, warning: "fecha_descartada" });
       else if (visit > hoy) { warnings.push({ rowNumber: r.rowNumber, warning: "fecha_futura" }); visit = null; }
     }
+    // Fecha de nacimiento: opcional. Una fecha que no se puede leer, futura o anterior a 1900 se descarta con aviso (no se inventa nada).
+    let birth: string | null = null;
+    if (r.birth) {
+      const leida = parseVisitDate(r.birth, opts.dateOrder);
+      const valida = leida ? parseBirthDate(leida, hoy) : null;
+      if (valida) birth = leida;
+      else warnings.push({ rowNumber: r.rowNumber, warning: "nacimiento_descartada" });
+    }
     if (!r.firstName && !r.lastName && r.name.trim().split(/\s+/).length < 2) {
       warnings.push({ rowNumber: r.rowNumber, warning: "nombre_sin_apellido" });
     }
@@ -291,6 +311,7 @@ export async function analyzeRows(clinicId: string, rows: RawRow[], opts: Import
       phone,
       sinWhatsapp: sinNumero,
       priorLastVisitOn: visit,
+      birthDate: birth,
     });
   }
   return {
@@ -330,6 +351,7 @@ export async function applyImport(
         name: r.name,
         firstName: r.firstName,
         lastName: r.lastName,
+        birthDate: r.birthDate ? new Date(`${r.birthDate}T00:00:00.000Z`) : null,
         priorHistory: true,
         priorLastVisitOn: r.priorLastVisitOn ? new Date(`${r.priorLastVisitOn}T00:00:00.000Z`) : null,
         importBatchId: batchId,

@@ -1006,6 +1006,9 @@ model Patient {
   /// La persona pidió que no la contactemos por iniciativa de la clínica. El
   /// proceso de contacto lo respeta siempre.
   outreachOptOut          Boolean   @default(false)
+  /// Fecha de nacimiento (2026-12-11), opcional: la carga el personal, la trae la migración o se carga en el alta. Dato personal que la clínica
+  /// necesita para atender (edad, menores); NO se le manda al modelo de IA. Va como fecha sin hora (`parseBirthDate()`, services/birth-date.ts).
+  birthDate               DateTime? @db.Date
   /// SIN NOTIFICACIONES (2026-12-11): mientras esté prendida NO se le manda nada por iniciativa de la clínica, de ningún tipo ni por ningún
   /// canal: ni recordatorios de cita, ni avisos de que se cambió o canceló su cita, ni seguimientos, ni contacto por próxima cita, ni avisos de
   /// lista de espera, ni correos. Es más fuerte que `outreachOptOut` (que deja pasar los recordatorios de lo ya agendado). El asistente SÍ

@@ -52,7 +52,7 @@ describe("leer el archivo", () => {
       ["Ana Pérez", "55 1234 5678", "14/03/2025"],
     ]);
     expect(t.errors).toEqual([]);
-    expect(t.detected).toEqual({ nombre: "PACIENTE", apellido: null, telefono: "Teléfono Celular", ultimaVisita: "Fecha última visita" });
+    expect(t.detected).toEqual({ nombre: "PACIENTE", apellido: null, telefono: "Teléfono Celular", ultimaVisita: "Fecha última visita", nacimiento: null });
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0]).toMatchObject({ name: "Ana Pérez", rowNumber: 3 });
   });

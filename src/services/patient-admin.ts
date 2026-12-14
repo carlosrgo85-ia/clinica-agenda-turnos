@@ -3,6 +3,7 @@ import { prisma } from "../db/client";
 import { MAX_AUTHORIZED_PHONES, normalizarNombre } from "../repositories/patients.repository";
 import { normalizeWhatsAppNumber, validateWhatsAppNumber } from "./phone";
 import { isNoWhatsAppPhone } from "./no-whatsapp";
+import { parseBirthDate } from "./birth-date";
 import { parseFacebookProfile, parseInstagramHandle } from "./social-handles";
 import { parseEmail } from "./email-address";
 import { listPackages, type PackageView } from "./packages";
@@ -118,6 +119,7 @@ export type PatientFailure =
   | "correo_invalido"
   | "instagram_invalido"
   | "facebook_invalido"
+  | "fecha_nacimiento_invalida"
   | "nombre_duplicado";
 
 export const PATIENT_FAILURE_MESSAGE: Record<PatientFailure, string> = {
@@ -129,6 +131,7 @@ export const PATIENT_FAILURE_MESSAGE: Record<PatientFailure, string> = {
   correo_invalido: "El correo no tiene un formato válido (ej. nombre@dominio.com).",
   instagram_invalido: "El usuario de Instagram no es válido (letras, números, punto y guion bajo; hasta 30 caracteres).",
   facebook_invalido: "El perfil de Facebook no es válido (el nombre de usuario de 5 a 50 caracteres, o el link del perfil).",
+  fecha_nacimiento_invalida: "La fecha de nacimiento no es válida: tiene que ser una fecha real, de 1900 en adelante y que no sea futura.",
   nombre_duplicado:
     "Ya hay otra persona con ese nombre en ese mismo WhatsApp: el asistente no podría distinguirlas.",
 };
@@ -165,6 +168,8 @@ export interface PatientRow {
   authorizedPhones: string[];
   /** Su correo, si lo dio: se le manda también el recordatorio de su cita. */
   email: string | null;
+  /** YYYY-MM-DD, o null si no se cargó. */
+  birthDate: string | null;
   /** Referencias para cuando se responda por esos canales (no se usan todavía). Sin @, solo el usuario o el id. */
   instagramHandle: string | null;
   facebookProfile: string | null;
@@ -203,6 +208,7 @@ function toRow(
     notificationsOff: p.notificationsOff,
     authorizedPhones: p.authorizedPhones,
     email: p.email,
+    birthDate: dateKeyOf(p.birthDate),
     instagramHandle: p.instagramHandle,
     facebookProfile: p.facebookProfile,
     outreachSentAt: p.nextVisitOutreachSentAt?.toISOString() ?? null,
@@ -362,6 +368,10 @@ export async function createPatient(params: {
   email?: unknown;
   instagram?: unknown;
   facebook?: unknown;
+  /** "YYYY-MM-DD", opcional. */
+  birthDate?: unknown;
+  /** Hoy en la zona de la clínica ("YYYY-MM-DD"): para rechazar una fecha futura. Sin esto se usa la fecha UTC. */
+  today?: string;
 }): Promise<PatientResult<Patient>> {
   if (!parteValida(params.firstName)) return fail("datos_invalidos");
   const last =
@@ -396,6 +406,12 @@ export async function createPatient(params: {
     facebookProfile = f.value;
   }
 
+  let birthDate: Date | null = null;
+  if (!vacio(params.birthDate)) {
+    birthDate = parseBirthDate(params.birthDate, params.today ?? new Date().toISOString().slice(0, 10));
+    if (!birthDate) return fail("fecha_nacimiento_invalida");
+  }
+
   const name = joinFullName(params.firstName, last);
   // La misma persona en el mismo número ya está cargada: no se duplica.
   const mismas = await prisma.patient.findMany({ where: { clinicId: params.clinicId, phone } });
@@ -411,6 +427,7 @@ export async function createPatient(params: {
       firstName: params.firstName.trim(),
       lastName: last.trim() || null,
       email,
+      birthDate,
       instagramHandle,
       facebookProfile,
     },
@@ -433,6 +450,10 @@ export interface PatientChanges {
   authorizedPhones?: unknown;
   /** Un correo válido, o null / "" para quitarlo. */
   email?: unknown;
+  /** "YYYY-MM-DD", o null / "" para quitarla. */
+  birthDate?: unknown;
+  /** Hoy en la zona de la clínica ("YYYY-MM-DD"). */
+  today?: string;
   /** Usuario de Instagram / perfil de Facebook, o null / "" para quitarlo. */
   instagram?: unknown;
   facebook?: unknown;
@@ -535,6 +556,16 @@ export async function updatePatient(params: {
       data.notificationsOff = changes.notificationsOff;
     }
 
+    if (changes.birthDate !== undefined) {
+      if (changes.birthDate === null || changes.birthDate === "") {
+        data.birthDate = null;
+      } else {
+        const nac = parseBirthDate(changes.birthDate, changes.today ?? new Date().toISOString().slice(0, 10));
+        if (!nac) return fail("fecha_nacimiento_invalida");
+        data.birthDate = nac;
+      }
+    }
+
     if (changes.email !== undefined) {
       if (changes.email === null || changes.email === "") {
         data.email = null;
@@ -595,6 +626,7 @@ export async function updatePatient(params: {
     "notificationsOff",
     "phone",
     "email",
+    "birthDate",
     "instagramHandle",
     "facebookProfile",
   ] as const) {

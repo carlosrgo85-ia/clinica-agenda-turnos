@@ -22,8 +22,8 @@ Calendar** y además usa la plataforma: las dos agendas conviven sin chocar.
 3. **Pacientes existentes**, ver abajo.
 
 ## Importar los pacientes de la clínica
-Pedirle a la clínica un Excel (.xlsx) o CSV con tres columnas: **nombre, teléfono (con código de país) y fecha de la
-última visita**. Acepta títulos distintos ("Paciente", "Celular", "Última visita"…), una fila de título arriba y
+Pedirle a la clínica un Excel (.xlsx) o CSV con estas columnas: **nombre, teléfono (con código de país), fecha de la
+última visita** y, si la tiene, **fecha de nacimiento** (opcional; «Fecha de nacimiento», «Nacimiento», «Cumpleaños»…; una fecha que no se puede leer, futura o anterior a 1900 se descarta con aviso `nacimiento_descartada`). Acepta títulos distintos ("Paciente", "Celular", "Última visita"…), una fila de título arriba y
 «Nombre» y «Apellido» en columnas separadas o juntas.
 
 1. **Simulación** (no escribe nada):

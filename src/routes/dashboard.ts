@@ -2901,6 +2901,12 @@ dashboardRouter.delete(
   }
 );
 
+/** Hoy en la zona de la clínica ("YYYY-MM-DD"): para no aceptar una fecha de nacimiento futura. */
+async function hoyDeLaClinica(clinicId: string): Promise<string> {
+  const c = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { timezone: true } });
+  return clinicDateKey(new Date(), c?.timezone ?? "UTC");
+}
+
 function estadoDePaciente(reason: PatientFailure): number {
   if (reason === "no_encontrado") return 404;
   if (reason === "nombre_duplicado") return 409;
@@ -2943,6 +2949,8 @@ dashboardRouter.post(
       lastName: b.lastName,
       phone: b.phone,
       email: b.email,
+      birthDate: b.birthDate,
+      today: await hoyDeLaClinica(req.params.clinicId),
       instagram: b.instagram,
       facebook: b.facebook,
     });
@@ -2985,6 +2993,8 @@ dashboardRouter.put(
         phone: b.phone,
         authorizedPhones: b.authorizedPhones,
         email: b.email,
+        birthDate: b.birthDate,
+        today: await hoyDeLaClinica(req.params.clinicId),
         instagram: b.instagram,
         facebook: b.facebook,
       },
