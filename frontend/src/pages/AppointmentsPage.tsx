@@ -54,6 +54,7 @@ const ESTADO_LABELS: Record<string, string> = {
   confirmado: "Confirmado",
   cancelado: "Cancelado",
   atendido: "Cita cumplida (automático)",
+  no_asistio: "No asistió",
 };
 
 export function AppointmentsPage() {

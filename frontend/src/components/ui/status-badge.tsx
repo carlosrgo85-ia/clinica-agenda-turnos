@@ -8,6 +8,7 @@ export type Status =
   | "confirmado"
   | "cancelado"
   | "atendido"
+  | "no_asistio"
   // PatientStage
   | "nuevo_contacto"
   | "interesado"
@@ -24,6 +25,7 @@ const STATUS_CONFIG: Record<Status, { label: string; variant: BadgeVariant }> = 
   confirmado: { label: "Confirmado", variant: "default" },
   cancelado: { label: "Cancelado", variant: "destructive" },
   atendido: { label: "Cita cumplida (automático)", variant: "secondary" },
+  no_asistio: { label: "No asistió", variant: "destructive" },
 
   nuevo_contacto: { label: "Nuevo contacto", variant: "outline" },
   interesado: { label: "Interesado", variant: "secondary" },

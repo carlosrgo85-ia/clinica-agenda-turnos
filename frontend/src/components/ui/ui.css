@@ -806,6 +806,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* El paciente no fue: se distingue de las atendidas y sigue visible para revisarla. */
+.calendar-cita--no_asistio {
+  border-left-color: var(--destructive, #c0392b);
+  opacity: 0.6;
+  text-decoration: line-through;
+}
 /* Una cita ya atendida no compite visualmente con las que faltan. */
 .calendar-cita--atendido {
   border-left-color: var(--muted-foreground);

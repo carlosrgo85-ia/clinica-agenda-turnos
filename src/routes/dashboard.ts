@@ -143,6 +143,7 @@ import { authenticate } from "../middleware/authenticate";
 import { requirePermission } from "../middleware/authorize";
 
 import { listVisits, removeVisit, saveVisit } from "../services/visits";
+import { markAppointmentNoShow, unmarkAppointmentNoShow } from "../services/no-show";
 import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, updateWaitlistEntry, type WaitlistFailure } from "../services/waitlist";
 
 export const dashboardRouter = Router();
@@ -222,7 +223,7 @@ dashboardRouter.get(
 );
 
 /** Mismos valores que el enum `AppointmentStatus` de prisma/schema.prisma. */
-const ESTADOS_DE_TURNO: AppointmentStatus[] = ["confirmado", "cancelado", "atendido"];
+const ESTADOS_DE_TURNO: AppointmentStatus[] = ["confirmado", "cancelado", "atendido", "no_asistio"];
 
 /**
  * Buscador de turnos. Es la contraparte del evento espejo: en Google
@@ -2797,6 +2798,38 @@ dashboardRouter.delete(
       return res.status(status).json({ error: result.message, motivo: result.reason });
     }
     res.json({ cita: result.appointment, paquete: result.package });
+  }
+);
+
+/**
+ * «No asistió»: el paciente no fue a la cita. Solo desde su hora de inicio; no consume la sesión de un paquete; reversible. No toca saldos,
+ * así que va con `citas.gestionar` (marcar una asistencia sí toca el saldo y pide `paquetes.gestionar`).
+ */
+dashboardRouter.post(
+  "/clinics/:clinicId/appointments/:appointmentId/no-show",
+  requirePermission(PERMISSIONS.CITAS_GESTIONAR),
+  async (req, res) => {
+    const result = await markAppointmentNoShow({
+      clinicId: req.params.clinicId,
+      appointmentId: req.params.appointmentId,
+      userId: req.user!.id,
+    });
+    if (!result.ok) return res.status(result.reason === "no_encontrado" ? 404 : 409).json({ error: result.message, motivo: result.reason });
+    res.json({ cita: result.appointment, yaEstabaMarcada: result.yaEstabaMarcada });
+  }
+);
+
+dashboardRouter.delete(
+  "/clinics/:clinicId/appointments/:appointmentId/no-show",
+  requirePermission(PERMISSIONS.CITAS_GESTIONAR),
+  async (req, res) => {
+    const result = await unmarkAppointmentNoShow({
+      clinicId: req.params.clinicId,
+      appointmentId: req.params.appointmentId,
+      userId: req.user!.id,
+    });
+    if (!result.ok) return res.status(result.reason === "no_encontrado" ? 404 : 409).json({ error: result.message, motivo: result.reason });
+    res.json({ cita: result.appointment });
   }
 );
 

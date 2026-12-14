@@ -226,18 +226,25 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
   const { clinic, filters: f, now } = ctx;
   const citas = await prisma.appointment.findMany({
     where: { clinicId: clinic.id, startTime: { gte: f.from, lt: f.toExclusive }, ...scope(f), ...NO_ES_REPROGRAMACION },
-    select: { status: true, attendedAt: true, cancelledByKind: true, startTime: true },
+    select: { status: true, attendedAt: true, cancelledByKind: true, startTime: true, professionalId: true },
   });
 
   const futuras = citas.filter((c) => c.status === "confirmado" && c.startTime > now).length;
   const confirmadas = citas.filter((c) => c.status === "atendido" && c.attendedAt).length;
   const automaticas = citas.filter((c) => c.status === "atendido" && !c.attendedAt).length;
   const sinConfirmar = citas.filter((c) => c.status === "confirmado" && c.startTime <= now).length;
+  const noAsistieron = citas.filter((c) => c.status === "no_asistio");
   const canceladas = citas.filter((c) => c.status === "cancelado");
   const porPaciente = canceladas.filter((c) => c.cancelledByKind === "paciente").length;
   const porClinica = canceladas.filter((c) => c.cancelledByKind === "clinica").length;
   const total = citas.length;
   const yaOcurridas = total - futuras;
+  // Las que el paciente no atendió, por profesional: dónde se pierden más citas.
+  const profesionales = await prisma.professional.findMany({ where: { clinicId: clinic.id }, select: { id: true, name: true } });
+  const noAsistieronPorProfesional = profesionales
+    .map((p) => [p.name, noAsistieron.filter((c) => c.professionalId === p.id).length] as [string, number])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
 
   // Reagendadas: de los eventos, las de citas que caen en el período.
   const reagendadas = await prisma.appointmentEvent.count({
@@ -263,10 +270,12 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
       { clave: "atendidas_confirmadas", etiqueta: "Atendidas confirmadas", valor: confirmadas, formato: "numero", ayuda: "Una persona de la clínica marcó que el paciente vino." },
       { clave: "atendidas_automaticas", etiqueta: "Atendidas automáticas", valor: automaticas, formato: "numero", ayuda: "El sistema las dio por atendidas a las 24 horas sin que nadie las confirmara: no prueba que el paciente fue." },
       { clave: "canceladas", etiqueta: "Canceladas", valor: canceladas.length, formato: "numero" },
+      { clave: "no_asistieron", etiqueta: "No asistieron", valor: noAsistieron.length, formato: "numero", ayuda: "Citas a las que el paciente no fue, marcadas por una persona de la clínica («No asistió»). No consumen la sesión de un paquete." },
       { clave: "sin_confirmar", etiqueta: "Sin confirmar", valor: sinConfirmar, formato: "numero", ayuda: "Citas ya pasadas que nadie marcó como atendidas ni canceló." },
       { clave: "futuras", etiqueta: "Todavía por venir", valor: futuras, formato: "numero" },
       { clave: "reagendadas", etiqueta: "Reagendadas", valor: reagendadas, formato: "numero", ayuda: "Citas del período que se movieron de hora o de profesional. Solo cuenta desde que se registran los eventos." },
       { clave: "tasa_cancelacion", etiqueta: "Tasa de cancelación", valor: porcentaje(canceladas.length, total), formato: "porcentaje", ayuda: "Canceladas sobre todas las citas del período." },
+      { clave: "tasa_inasistencia", etiqueta: "Tasa de inasistencia", valor: porcentaje(noAsistieron.length, yaOcurridas - canceladas.length), formato: "porcentaje", ayuda: "No asistieron sobre las citas que ya pasaron y no se cancelaron. Solo cuenta lo que alguien marcó: una cita pasada sin marcar figura en «Sin confirmar»." },
       { clave: "tasa_atencion", etiqueta: "Tasa de atención", valor: porcentaje(confirmadas + automaticas, yaOcurridas), formato: "porcentaje", ayuda: "Atendidas sobre las citas que ya pasaron (no cuenta las que todavía no llegaron)." },
     ],
     tablas: [
@@ -281,6 +290,9 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
           ["Sin dato (anteriores al registro)", canceladas.length - porPaciente - porClinica],
         ],
       },
+      ...(noAsistieronPorProfesional.length > 0
+        ? [{ clave: "no_asistieron_por_profesional", visual: "barras" as const, titulo: "No asistieron por profesional", columnas: ["Profesional", "Cantidad"], filas: noAsistieronPorProfesional }]
+        : []),
       {
         clave: "pacientes_por_etapa",
         visual: "barras",

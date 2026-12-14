@@ -59,7 +59,8 @@ export async function packageCapacity(
   const reserved = await db.appointment.count({
     where: {
       packageId: pkg.id,
-      status: { not: "cancelado" },
+      // Una cita a la que el paciente no fue no reserva ninguna sesión (no se descontó ni se va a descontar).
+      status: { notIn: ["cancelado", "no_asistio"] },
       attendedAt: null,
       ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
     },
@@ -711,7 +712,7 @@ export async function listPendingPackageAppointments(params: {
       clinicId: params.clinicId,
       packageId: { not: null },
       attendedAt: null,
-      status: { not: "cancelado" },
+      status: { notIn: ["cancelado", "no_asistio"] },
       startTime: { lt: inicioManana },
     },
     orderBy: { startTime: "asc" },

@@ -1270,3 +1270,14 @@ cambia su cobertura a **Auto**.
 | PV-04 | Acortar o quitar una visita que tiene una cita | 409 con cuántas citas; con confirmar no se cancela ninguna |
 | PV-05 | Chat de pruebas: pedir cita con el visitante sin visitas | El asistente explica que atiende solo algunos días y ofrece a los demás o la lista de espera |
 | PV-06 | Profesional fijo (sin marca) | Se comporta exactamente igual que antes (horario propio o heredado) |
+
+## No asistió (NA)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| NA-01 | Agenda → abrir una cita futura | No aparece el botón «No asistió» (y el servidor lo rechaza si se fuerza) |
+| NA-02 | Cita ya pasada, sin marcar → «No asistió» | Queda «No asistió» (tachada en la Agenda); en Citas el estado dice «No asistió»; el seguimiento post-visita no le escribe |
+| NA-03 | Cita de un paquete → «No asistió» | No se descuenta la sesión y deja de reservarla (al paciente le vuelven a quedar las sesiones) |
+| NA-04 | «Deshacer» el no asistió | La cita vuelve a «confirmada» y a reservar la sesión del paquete |
+| NA-05 | Cita con asistencia confirmada → «No asistió» | Se rechaza: primero hay que deshacer la asistencia |
+| NA-06 | Reportes → Resumen del período | «No asistieron», «Tasa de inasistencia» y «No asistieron por profesional» |

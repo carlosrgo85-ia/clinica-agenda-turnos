@@ -1206,6 +1206,9 @@ enum AppointmentStatus {
   confirmado
   cancelado
   atendido
+  /// El paciente no fue a la cita (2026-12-14). Lo marca una persona de la clínica; NO consume la sesión de un paquete y el seguimiento
+  /// post-visita no le escribe. Es reversible (vuelve a `confirmado`).
+  no_asistio
 }
 
 /// Fuente de verdad de los turnos. Antes de crear un turno se valida acá

@@ -1081,6 +1081,8 @@ falla. Las **definiciones**, de las que dependen los reportes:
 | `cancelada` | Una cancelación **real**, con quién la hizo y, si se dio, el motivo. |
 | `atendida` | Una persona confirmó la asistencia (`actorKind: usuario`) o el job la dio por atendida a las 24 h (`sistema`, `details.automatica`). |
 | `desmarcada` | Una persona deshizo la asistencia. |
+| `no_asistio` | Una persona marcó que el paciente NO fue (2026-12-14); `details.eraAutomaticaAtendida` si el job ya la había dado por atendida. |
+| `no_asistio_deshecha` | Una persona deshizo el «no asistió» (vuelve a `confirmado`). |
 
 - **Reagendar por WhatsApp** da de baja la cita vieja y crea una nueva: el evento es UN
   `reagendada` en la **nueva**, con `relatedAppointmentId` = la vieja y
@@ -1180,6 +1182,10 @@ queja y el id de la cita).
    que alguien podría querer revisar, comprobar que aparece en la pantalla de Auditoría.
 8. ¿Cambia qué datos se tratan, con quién se comparten, cuánto se conservan o qué se promete? **Revisar la legislación
    mexicana y `docs/legal/`, y avisar al usuario si hay que actualizar la política o los términos** (regla transversal 3).
+
+### No asistió (2026-12-14)
+
+`AppointmentStatus.no_asistio`: una persona de la clínica marca que el paciente **no fue** (`services/no-show.ts`; `POST/DELETE .../appointments/:id/no-show`, permiso `citas.gestionar`, auditoría `appointment.mark_no_show` / `unmark_no_show`; botón «No asistió» en el diálogo de la cita de la Agenda, y se ve «No asistió» en Citas y tachada en la Agenda). Antes solo existía lo contrario: una cita a la que nadie fue quedaba `confirmado` hasta que `jobs/post-visit-followup.ts` la daba por «atendida» a las 24 h. **Reglas:** solo desde que la cita **empezó**; **no consume la sesión de un paquete** y deja de reservarla (`packageCapacity()` y el panel de pendientes la excluyen); no pisa una asistencia confirmada por una persona (`ya_atendida`: hay que deshacerla antes) pero sí una «atendida» automática; reversible; deja `AppointmentEvent` `no_asistio` / `no_asistio_deshecha`. **Efectos:** el job de seguimiento solo mira las `confirmado`, así que a quien no fue NO se le escribe el «¿cómo se siente?»; el Resumen trae «No asistieron», «Tasa de inasistencia» (sobre las citas ya pasadas que no se cancelaron) y la tabla por profesional. **No cubre:** contactar o reagendar automáticamente a quien faltó, un cargo o penalización por inasistir, ni marcar «no asistió» por WhatsApp. Pruebas: `tests/no-show.test.ts`.
 
 ## Reportes de citas
 

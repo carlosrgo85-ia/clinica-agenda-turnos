@@ -22,7 +22,7 @@ import { prisma } from "../db/client";
  *   sistema la dio por atendida a las 24 horas (`actorKind: "sistema"`).
  */
 
-export type AppointmentEventType = "creada" | "reagendada" | "editada" | "cancelada" | "atendida" | "desmarcada";
+export type AppointmentEventType = "creada" | "reagendada" | "editada" | "cancelada" | "atendida" | "desmarcada" | "no_asistio" | "no_asistio_deshecha";
 
 /** `paciente`: por WhatsApp. `usuario`: desde el panel. `sistema`: un job. */
 export type AppointmentActorKind = "paciente" | "usuario" | "sistema";

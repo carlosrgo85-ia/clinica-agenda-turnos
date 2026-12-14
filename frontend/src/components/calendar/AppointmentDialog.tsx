@@ -274,6 +274,32 @@ export function AppointmentDialog(props: Props) {
     }
   }
 
+  async function marcarNoAsistio() {
+    setMarcando(true);
+    try {
+      await api.post(`/dashboard/clinics/${clinicId}/appointments/${cita!.id}/no-show`);
+      toast.success("Listo: quedó registrado que el paciente no asistió. No se descontó ninguna sesión.");
+      props.onGuardado();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo marcar la cita");
+    } finally {
+      setMarcando(false);
+    }
+  }
+
+  async function deshacerNoAsistio() {
+    setMarcando(true);
+    try {
+      await api.delete(`/dashboard/clinics/${clinicId}/appointments/${cita!.id}/no-show`);
+      toast.success("Listo: la cita vuelve a estar pendiente de marcar.");
+      props.onGuardado();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo deshacer");
+    } finally {
+      setMarcando(false);
+    }
+  }
+
   async function deshacerAtendida() {
     setMarcando(true);
     try {
@@ -569,7 +595,18 @@ export function AppointmentDialog(props: Props) {
               </div>
             )}
 
-            {modo === "editar" && puedeMarcar && cita && (
+            {modo === "editar" && cita && cita.status === "no_asistio" && (
+              <div className="field">
+                <p style={{ margin: 0 }}>
+                  <strong>El paciente no asistió.</strong> No se descontó ninguna sesión.{" "}
+                  <button type="button" className="link-button" disabled={marcando} onClick={deshacerNoAsistio}>
+                    Deshacer
+                  </button>
+                </p>
+              </div>
+            )}
+
+            {modo === "editar" && puedeMarcar && cita && cita.status !== "no_asistio" && (
               <div className="field">
                 {cita.attendedAt ? (
                   <p style={{ margin: 0 }}>
@@ -585,9 +622,17 @@ export function AppointmentDialog(props: Props) {
                     </button>
                   </p>
                 ) : (
-                  <Button type="button" variant="outline" disabled={marcando} onClick={marcarAtendida}>
-                    {marcando ? "Marcando…" : "Marcar como atendida"}
-                  </Button>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <Button type="button" variant="outline" disabled={marcando} onClick={marcarAtendida}>
+                      {marcando ? "Marcando…" : "Marcar como atendida"}
+                    </Button>
+                    {/* Solo desde que la cita empezó: el servidor también lo exige. */}
+                    {new Date(cita.startTime).getTime() <= Date.now() && (
+                      <Button type="button" variant="outline" disabled={marcando} onClick={marcarNoAsistio}>
+                        No asistió
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
