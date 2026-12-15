@@ -18,6 +18,8 @@ interface Seguro {
   enCatalogo: boolean;
   /** `true` activo, `false` dado de baja, `null` nunca tomado. */
   active: boolean | null;
+  /** Es una red o administradora de planes (atiende planes de varias aseguradoras). */
+  isNetwork?: boolean;
 }
 
 /**
@@ -88,6 +90,14 @@ export function InsurersPage() {
         derivan a alguien de la clínica.
       </p>
 
+      {seguros.some((s) => s.isNetwork && s.active === true) && (
+        <p className="muted" role="note" style={{ fontSize: "0.9em" }}>
+          Tienes una <strong>red</strong> activa (una administradora que atiende planes de varias aseguradoras): el asistente la nombra como red y, si
+          alguien pregunta por una aseguradora que no está en tu lista, <strong>no le dice que no trabajan con ella</strong>: le explica con qué redes
+          trabajan y que se confirma al agendar o al realizar el procedimiento.
+        </p>
+      )}
+
       {seguros.length === 0 ? (
         <EmptyState
           icon={ShieldCheck}
@@ -113,7 +123,15 @@ export function InsurersPage() {
             <TableBody>
               {seguros.map((s) => (
                 <TableRow key={s.id}>
-                  <TableCell>{s.name}</TableCell>
+                  <TableCell>
+                    {s.name}
+                    {s.isNetwork && (
+                      <>
+                        {" "}
+                        <Badge variant="secondary">Red</Badge>
+                      </>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {s.active === true ? (
                       <Badge variant="outline">Activo</Badge>

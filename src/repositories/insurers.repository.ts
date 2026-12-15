@@ -40,8 +40,8 @@ export function findInsurerByName(name: string) {
   return prisma.insurer.findUnique({ where: { name } });
 }
 
-export function createInsurer(params: { name: string }) {
-  return prisma.insurer.create({ data: { name: params.name } });
+export function createInsurer(params: { name: string; isNetwork?: boolean }) {
+  return prisma.insurer.create({ data: { name: params.name, isNetwork: params.isNetwork ?? false } });
 }
 
 /**
@@ -55,7 +55,7 @@ export function createInsurer(params: { name: string }) {
  */
 export async function updateInsurer(
   id: string,
-  data: { name?: string; active?: boolean }
+  data: { name?: string; active?: boolean; isNetwork?: boolean }
 ): Promise<
   | { ok: true }
   | { ok: false; reason: "no_encontrado" }
@@ -96,6 +96,8 @@ export async function listInsurersForClinic(clinicId: string) {
       name: i.name,
       /** Si la aseguradora sigue vigente en el catálogo de la plataforma. */
       enCatalogo: i.active,
+      /** Es una red o administradora de planes (no una aseguradora). */
+      isNetwork: i.isNetwork,
       /** `true` activa, `false` dada de baja, `null` nunca tomada. */
       active: estado.get(i.id) ?? null,
     }));
@@ -112,6 +114,22 @@ export async function listActiveInsurersForClinic(clinicId: string): Promise<str
     select: { insurer: { select: { name: true } } },
   });
   return filas.map((f) => f.insurer.name);
+}
+
+/**
+ * Lo mismo que `listActiveInsurersForClinic()` pero separado en aseguradoras y REDES (`Insurer.isNetwork`): el prompt las trata distinto. Con
+ * alguna red activa, una aseguradora que no figura puede entrar igual por la red, así que el asistente no la niega.
+ */
+export async function listActiveInsurerGroups(clinicId: string): Promise<{ aseguradoras: string[]; redes: string[] }> {
+  const filas = await prisma.clinicInsurer.findMany({
+    where: { clinicId, active: true, insurer: { active: true } },
+    orderBy: { insurer: { name: "asc" } },
+    select: { insurer: { select: { name: true, isNetwork: true } } },
+  });
+  return {
+    aseguradoras: filas.filter((f) => !f.insurer.isNetwork).map((f) => f.insurer.name),
+    redes: filas.filter((f) => f.insurer.isNetwork).map((f) => f.insurer.name),
+  };
 }
 
 /**

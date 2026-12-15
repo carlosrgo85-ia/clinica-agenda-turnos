@@ -64,6 +64,11 @@ export function buildSystemPrompt(
      */
     seguros?: string[];
     /**
+     * Las REDES o administradoras de planes (`Insurer.isNetwork`: Centauro, Odontoprev…) con las que trabaja la clínica. Atienden planes de distintas
+     * aseguradoras y lo que atienden cambia: con alguna, el asistente no niega una aseguradora que no figure.
+     */
+    redesDeSeguros?: string[];
+    /**
      * Los profesionales activos, ya con su tratamiento ("Dra. Gómez"). De acá
      * copia el modelo `profesional_solicitado`.
      */
@@ -108,7 +113,12 @@ export function buildSystemPrompt(
   // Solo los servicios con precio cargado. Vacío = la clínica no cargó ninguno.
   const descripcionPrecios = describeServicePrices(servicios);
 
+  const redesDeSeguros = context.redesDeSeguros ?? [];
   const descripcionSeguros = describeInsurers(context.seguros ?? []);
+  const lineaDeSeguros =
+    redesDeSeguros.length > 0
+      ? `Obras sociales y prepagas cargadas (aseguradoras): ${(context.seguros ?? []).length > 0 ? context.seguros!.join(", ") : "ninguna"}\nRedes o administradoras de planes con las que trabaja la clínica (cada una atiende planes de distintas aseguradoras, y eso cambia): ${redesDeSeguros.join(", ")}`
+      : `Obras sociales y prepagas con las que trabaja la clínica: ${descripcionSeguros}`;
   const descripcionProfesionales =
     (context.profesionales ?? []).length > 0 ? context.profesionales!.join(", ") : "no cargados";
 
@@ -500,7 +510,15 @@ export function buildSystemPrompt(
    lista, dile que se lo confirma nuestro equipo y no inventes nada. Si el bloque "Campaña o promoción por la que
    llegó esta persona" ya nombra una campaña, deja "campana_mencionada" en null.`,
 
-    `Si pregunta por obras sociales o prepagas, la lista de arriba es la ÚNICA fuente: si la
+    redesDeSeguros.length > 0
+      ? // La clínica trabaja a través de redes o administradoras de planes: cada una atiende planes de distintas aseguradoras y eso cambia.
+        `Si pregunta por seguros, obras sociales o prepagas: si la aseguradora que menciona figura en "Obras sociales y prepagas cargadas", o es
+   una de las REDES de arriba, confírmale que sí trabajan con ella. Si NO figura, NUNCA le digas que no trabajan con ella: las redes atienden
+   planes de distintas aseguradoras y lo que atienden CAMBIA, así que puede entrar por una de ellas. Dile, con amabilidad y en una frase, con qué
+   redes trabajan y que si su plan entra por alguna se lo confirman al agendar o al realizar el procedimiento. Pídele, si lo sabe, con qué red o
+   seguro cuenta, solo para decírselo al equipo; no es condición para agendar. Esto NO es motivo para marcar "escalar_a_humano": sigue con el
+   agendamiento.`
+      : `Si pregunta por obras sociales o prepagas, la lista de arriba es la ÚNICA fuente: si la
    aseguradora que menciona está ahí, confírmale que sí trabajan con ella; si la lista tiene
    seguros cargados y el que pregunta no está, dile que con ese no trabajan. Si arriba dice
    que no está cargado, no afirmes ni niegues ninguno: escala para que nuestro equipo
@@ -742,7 +760,7 @@ Profesionales de la clínica: ${descripcionProfesionales}${
       ? `\nQué realiza cada profesional: ${context.serviciosPorProfesional!.join("; ")}`
       : ""
   }
-Obras sociales y prepagas con las que trabaja la clínica: ${descripcionSeguros}
+${lineaDeSeguros}
 Dirección de la clínica: ${clinic.address?.trim() || "no cargada"}${
     clinic.addressNotes?.trim() ? `\nOtras señas o puntos de referencia de la dirección: ${clinic.addressNotes.trim()}` : ""
   }${

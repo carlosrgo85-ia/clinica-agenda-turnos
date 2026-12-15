@@ -806,6 +806,68 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* El estado visible de la cita (2026-12-15): un icono junto al nombre y, si el bloque es alto, una línea de etiquetas. */
+.calendar-cita__icono {
+  margin-left: 4px;
+  font-weight: 700;
+}
+.calendar-cita__icono--atendida,
+.calendar-cita__icono--atendida_auto {
+  color: #2e7d32;
+}
+.calendar-cita__icono--atendida_auto {
+  opacity: 0.6;
+}
+.calendar-cita__icono--no_asistio {
+  color: var(--destructive, #c0392b);
+}
+.calendar-cita__icono--por_marcar {
+  color: #b26a00;
+}
+.calendar-cita__etiquetas {
+  display: none;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: 0.72em;
+  line-height: 1.2;
+}
+/* Solo si el bloque tiene alto para una línea más (cita de unos 40 minutos o más). */
+.calendar-cita--alta .calendar-cita__etiquetas {
+  display: flex;
+}
+.calendar-cita__estado,
+.calendar-cita__chip {
+  border-radius: 999px;
+  padding: 0 6px;
+  background: var(--muted, #eee);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.calendar-cita__estado--por_marcar {
+  background: #fff3d6;
+  color: #8a5a00;
+}
+.calendar-cita__estado--no_asistio {
+  background: #fde4e1;
+  color: #a12c20;
+}
+.calendar-cita__estado--atendida {
+  background: #e3f3e4;
+  color: #256b29;
+}
+.calendar-cita__chip--primera {
+  background: #e4eefc;
+  color: #1f4e9c;
+}
+.calendar-cita__chip--faltas {
+  background: #fde4e1;
+  color: #a12c20;
+}
+.calendar-cita--estado-por_marcar {
+  border-left-color: #b26a00;
+}
+
 /* El paciente no fue: se distingue de las atendidas y sigue visible para revisarla. */
 .calendar-cita--no_asistio {
   border-left-color: var(--destructive, #c0392b);

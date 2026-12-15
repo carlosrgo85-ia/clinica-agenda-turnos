@@ -1300,3 +1300,15 @@ cambia su cobertura a **Auto**.
 | FN-07 | Marcar «atendida» o «no asistió» a ese paciente | Además del resultado, un aviso para completar la ficha |
 | FN-08 | Abrir la ficha de un paciente al que le faltan datos | Banner con lo que falta; desaparece al completarlos |
 | FN-09 | Reportes → Resumen con inasistencias | «De ellas, con una cita posterior» y «Tasa de recuperación» |
+
+## La Agenda muestra el estado de cada cita (AG)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| AG-01 | Cita de hoy que todavía no termina | Sin icono; etiqueta «Pendiente» (en citas altas) |
+| AG-02 | Cita que ya pasó y nadie marcó | «!» ámbar y «Por marcar» |
+| AG-03 | Marcar atendida | ✓ verde y «Atendida»; si fue el job a las 24 h, ✓ tenue y «Atendida (auto)» |
+| AG-04 | Marcar «No asistió» | ✗ rojo, tachada, «No asistió» |
+| AG-05 | Primera cita de un paciente nuevo | Etiqueta «1ª vez» (no para uno migrado con historia previa) |
+| AG-06 | Paciente con faltas o con datos por cargar | «N faltas» y «datos»; al pasar el mouse, el detalle |
+| AG-07 | Cita de 15 o 30 minutos | Solo el icono; las etiquetas están en el tooltip |

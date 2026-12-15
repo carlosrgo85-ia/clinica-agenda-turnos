@@ -40,7 +40,7 @@ import {
   correctPatientName,
   updatePatientStage,
 } from "../repositories/patients.repository";
-import { listActiveInsurersForClinic } from "../repositories/insurers.repository";
+import { listActiveInsurerGroups } from "../repositories/insurers.repository";
 import { findSlotsForPatient, type AvailableSlotsResult } from "./availability-slots";
 import { matchRequestedProfessional } from "./professional-match";
 import { avisarPorWhatsApp } from "../jobs/config-alerts";
@@ -252,7 +252,7 @@ export async function runAgentTurn(
 
   // Solo los nombres: qué cubre cada plan no se le informa al modelo nunca
   // (ver `prompts/insurers-context.ts`).
-  const seguros = await listActiveInsurersForClinic(clinic.id);
+  const { aseguradoras: seguros, redes: redesDeSeguros } = await listActiveInsurerGroups(clinic.id);
 
   /**
    * Los profesionales activos: de acá copia el modelo `profesional_solicitado`
@@ -464,6 +464,7 @@ export async function runAgentTurn(
       servicios,
       workingHours,
       seguros,
+      redesDeSeguros,
       profesionales,
       profesionalesVisitantes,
       serviciosPorProfesional,
@@ -780,6 +781,7 @@ export async function runAgentTurn(
         servicios,
         workingHours,
         seguros,
+        redesDeSeguros,
         profesionales,
         profesionalesVisitantes,
         serviciosPorProfesional,
@@ -1156,6 +1158,7 @@ export async function runAgentTurn(
           servicios,
           workingHours,
           seguros,
+          redesDeSeguros,
           profesionales,
           profesionalesVisitantes,
           serviciosPorProfesional,

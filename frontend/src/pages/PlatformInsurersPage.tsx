@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
+import { Checkbox } from "../components/ui/checkbox";
 import { Badge } from "../components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { EmptyState } from "../components/ui/empty-state";
@@ -27,6 +28,8 @@ interface InsurerRow {
   id: string;
   name: string;
   active: boolean;
+  /** Es una red o administradora de planes (atiende planes de varias aseguradoras), no una aseguradora. */
+  isNetwork: boolean;
   /** En cuántas clínicas está tomado, activo o dado de baja. */
   clinicas: number;
   /** Solo las que lo tienen activo: es el número que decide si se puede desactivar. */
@@ -53,6 +56,7 @@ export function PlatformInsurersPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [nuevo, setNuevo] = useState("");
+  const [nuevoEsRed, setNuevoEsRed] = useState(false);
   const [editando, setEditando] = useState<InsurerRow | null>(null);
   const [nombreEditado, setNombreEditado] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -101,9 +105,10 @@ export function PlatformInsurersPage() {
     e.preventDefault();
     const name = nuevo.trim();
     if (!name) return;
-    guardar(() => api.post("/platform/insurers", { name }), `"${name}" agregado.`).then(() =>
-      setNuevo("")
-    );
+    guardar(() => api.post("/platform/insurers", { name, isNetwork: nuevoEsRed }), `"${name}" agregado.`).then(() => {
+      setNuevo("");
+      setNuevoEsRed(false);
+    });
   }
 
   function renombrar(e: FormEvent) {
@@ -154,6 +159,12 @@ export function PlatformInsurersPage() {
                 }
               />
             </div>
+            {!editando && (
+              <div className="checkbox-field" style={{ marginTop: 8 }}>
+                <Checkbox id="seguro-red" checked={nuevoEsRed} onCheckedChange={(v) => setNuevoEsRed(v === true)} />
+                <Label htmlFor="seguro-red">Es una red o administradora de planes (no una aseguradora)</Label>
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
               <Button type="submit" disabled={submitting}>
                 {submitting ? "Guardando…" : editando ? "Guardar nombre" : "Agregar"}
@@ -183,6 +194,7 @@ export function PlatformInsurersPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Nombre</TableHead>
+              <TableHead>Tipo</TableHead>
               <TableHead>Clínicas</TableHead>
               <TableHead>Vigente</TableHead>
               <TableHead />
@@ -192,6 +204,22 @@ export function PlatformInsurersPage() {
             {insurers.map((i) => (
               <TableRow key={i.id}>
                 <TableCell>{i.name}</TableCell>
+                <TableCell>
+                  <Switch
+                    checked={i.isNetwork}
+                    disabled={!canEdit}
+                    aria-label={`${i.name} es una red o administradora de planes`}
+                    onCheckedChange={(isNetwork) =>
+                      guardar(
+                        () => api.put(`/platform/insurers/${i.id}`, { isNetwork }),
+                        isNetwork ? `"${i.name}" ahora es una red.` : `"${i.name}" ahora es una aseguradora.`
+                      )
+                    }
+                  />{" "}
+                  <span className="muted" style={{ fontSize: "0.85em" }}>
+                    {i.isNetwork ? "Red" : "Aseguradora"}
+                  </span>
+                </TableCell>
                 <TableCell>
                   {i.clinicas > 0 ? <Badge variant="outline">{i.clinicas}</Badge> : "—"}
                 </TableCell>

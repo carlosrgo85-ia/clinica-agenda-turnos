@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/client";
 import { encryptToken } from "../src/services/crypto";
 import {
+  listActiveInsurerGroups,
   listActiveInsurersForClinic,
   listInsurersForClinic,
   setClinicInsurer,
@@ -164,5 +165,40 @@ describe("la línea de seguros del prompt", () => {
     const clinic = await crearClinica();
 
     expect(buildSystemPrompt(clinic, { esPrimeraVez: false, seguros: [] })).toContain(SIN_SEGUROS);
+  });
+});
+
+describe("redes o administradoras de planes", () => {
+  it("el asistente ve por separado las aseguradoras y las redes, y solo las activas en las dos puntas", async () => {
+    const clinic = await crearClinica();
+    const axa = await crearSeguro("AXA");
+    const red = await crearSeguro("Centauro (red)");
+    const redBaja = await crearSeguro("Odontoprev (red)");
+    await prisma.insurer.update({ where: { id: red.id }, data: { isNetwork: true } });
+    await prisma.insurer.update({ where: { id: redBaja.id }, data: { isNetwork: true } });
+    for (const i of [axa, red, redBaja]) await setClinicInsurer({ clinicId: clinic.id, insurerId: i.id, active: true });
+    await setClinicInsurer({ clinicId: clinic.id, insurerId: redBaja.id, active: false });
+    expect(await listActiveInsurerGroups(clinic.id)).toEqual({ aseguradoras: [axa.name], redes: [red.name] });
+    expect((await listInsurersForClinic(clinic.id)).find((i) => i.id === red.id)?.isNetwork).toBe(true);
+  });
+
+  it("con una red, el prompt no niega una aseguradora que no figura; sin redes, rige la lista completa", () => {
+    const clinic = { name: "RL", country: "MX", serviceNoun: "tratamiento", escalationCriteria: "x" } as never;
+    const con = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: ["AXA"], redesDeSeguros: ["Centauro", "Odontoprev"] } as never);
+    expect(con).toContain("Obras sociales y prepagas cargadas (aseguradoras): AXA");
+    expect(con).toContain("Redes o administradoras de planes con las que trabaja la clínica");
+    expect(con).toContain("NUNCA le digas que no trabajan con ella");
+    expect(con).not.toContain("dile que con ese no trabajan");
+    const sin = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: ["AXA"] } as never);
+    expect(sin).toContain("Obras sociales y prepagas con las que trabaja la clínica: AXA");
+    expect(sin).toContain("dile que con ese no trabajan");
+    expect(sin).not.toContain("Redes o administradoras");
+  });
+
+  it("solo redes (sin aseguradoras cargadas): no se dice que no hay ninguna, se dice «ninguna» y se listan las redes", () => {
+    const clinic = { name: "RL", country: "MX", serviceNoun: "tratamiento", escalationCriteria: "x" } as never;
+    const p = buildSystemPrompt(clinic, { esPrimeraVez: false, workingHours: [], seguros: [], redesDeSeguros: ["Centauro"] } as never);
+    expect(p).toContain("Obras sociales y prepagas cargadas (aseguradoras): ninguna");
+    expect(p).toContain("Centauro");
   });
 });

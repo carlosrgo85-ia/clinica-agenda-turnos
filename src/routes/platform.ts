@@ -1143,6 +1143,7 @@ platformRouter.get("/insurers", requirePermission(PERMISSIONS.SEGUROS_VER), asyn
       id: i.id,
       name: i.name,
       active: i.active,
+      isNetwork: i.isNetwork,
       clinicas: i.clinicas,
       clinicasActivas: i.clinicasActivas,
     }))
@@ -1161,7 +1162,8 @@ platformRouter.post("/insurers", requirePermission(PERMISSIONS.SEGUROS_EDITAR), 
     return;
   }
 
-  res.status(201).json(await createInsurer({ name }));
+  const isNetwork = (req.body as { isNetwork?: unknown } | undefined)?.isNetwork === true;
+  res.status(201).json(await createInsurer({ name, isNetwork }));
 });
 
 platformRouter.put(
@@ -1169,8 +1171,15 @@ platformRouter.put(
   requirePermission(PERMISSIONS.SEGUROS_EDITAR),
   async (req, res) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const data: { name?: string; active?: boolean } = {};
+    const data: { name?: string; active?: boolean; isNetwork?: boolean } = {};
 
+    if (b.isNetwork !== undefined) {
+      if (typeof b.isNetwork !== "boolean") {
+        res.status(400).json({ error: "`isNetwork` tiene que ser booleano." });
+        return;
+      }
+      data.isNetwork = b.isNetwork;
+    }
     if (b.name !== undefined) {
       const name = tituloDelBody(b);
       if (!name) {

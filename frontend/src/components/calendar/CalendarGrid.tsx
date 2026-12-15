@@ -1,3 +1,4 @@
+import { estadoDeCita } from "../../lib/cita-status";
 import { useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { minutesToTime } from "../../lib/weekdays";
 import { bandasCerradas, type Disponibilidad } from "../../lib/closed-bands";
@@ -42,8 +43,10 @@ export interface CitaEnGrilla {
   attendedAt?: string | null;
   /** Cuándo se le avisó al paciente que no asistió (si se le avisó). */
   noShowNoticeSentAt?: string | null;
+  /** Es la primera cita del paciente (y no viene migrado con historia previa). */
+  primeraVez?: boolean;
   package?: { serviceName: string; totalSessions: number; usedSessions: number } | null;
-  patient: { id?: string; name: string | null; phone: string; /** Qué datos opcionales le faltan cargar al paciente. */ faltan?: string[] };
+  patient: { id?: string; name: string | null; phone: string; /** Qué datos opcionales le faltan cargar al paciente. */ faltan?: string[]; /** Cuántas citas se marcaron «No asistió». */ noShows?: number };
   room: { id: string; name: string } | null;
 }
 
@@ -324,12 +327,19 @@ export function CalendarGrid(props: Props) {
                 const fin = minutosDelDia(cita.endTime, timezone);
                 const movible = Boolean(props.onMoverCita) && cita.status === "confirmado";
                 const forzada = (cita.forcedRules ?? []).length > 0;
+                const estado = estadoDeCita(cita);
+                const altura = Math.max(((fin - inicio) / 60) * PX_POR_HORA - 2, 18);
+                const faltan = cita.patient.faltan ?? [];
+                const faltas = cita.patient.noShows ?? 0;
                 return (
                   <div
                     key={cita.id}
                     className={[
                       "calendar-cita",
                       `calendar-cita--${cita.status}`,
+                      `calendar-cita--estado-${estado.clave}`,
+                      // Con alto para una línea más: ahí se ven las etiquetas (si no, quedan en el tooltip).
+                      altura >= 56 ? "calendar-cita--alta" : "",
                       movible ? "calendar-cita--editable" : "",
                       forzada ? "calendar-cita--forzada" : "",
                       arrastrandoId === cita.id ? "calendar-cita--arrastrando" : "",
@@ -347,7 +357,7 @@ export function CalendarGrid(props: Props) {
                       // Mínimo de 18px: una cita de 15' sin esto queda
                       // ilegible, y es la duración de media pantalla de
                       // servicios cortos.
-                      height: Math.max(((fin - inicio) / 60) * PX_POR_HORA - 2, 18),
+                      height: altura,
                     }}
                     draggable={movible}
                     onDragStart={movible ? (e) => alEmpezar(e, "cita", cita.id, inicio, fin) : undefined}
@@ -355,6 +365,10 @@ export function CalendarGrid(props: Props) {
                     onClick={props.onAbrirCita ? () => props.onAbrirCita!(cita, columna.id) : undefined}
                     title={[
                       `${minutesToTime(inicio)}–${minutesToTime(fin)}`,
+                      estado.etiqueta,
+                      cita.primeraVez ? "Primera vez" : null,
+                      faltas > 0 ? `Ha faltado a ${faltas} cita${faltas === 1 ? "" : "s"}` : null,
+                      faltan.length > 0 ? `Faltan datos del paciente: ${faltan.join(", ")}` : null,
                       cita.service,
                       cita.patient.name ?? cita.patient.phone,
                       cita.room?.name,
@@ -374,6 +388,11 @@ export function CalendarGrid(props: Props) {
                     <div className="calendar-cita__titulo">
                       <strong>{minutesToTime(inicio)}</strong>{" "}
                       {cita.patient.name ?? cita.patient.phone}
+                      {estado.icono && (
+                        <span className={`calendar-cita__icono calendar-cita__icono--${estado.clave}`} aria-label={estado.etiqueta}>
+                          {estado.icono}
+                        </span>
+                      )}
                     </div>
                     <div className="calendar-cita__detalle">
                       {cita.service}
@@ -385,6 +404,13 @@ export function CalendarGrid(props: Props) {
                         <span className="calendar-cita__marca">*</span>
                       )}
                       {forzada && <span className="calendar-cita__marca">!</span>}
+                    </div>
+                    {/* Las etiquetas van en su propia línea: solo se ven si el bloque es lo bastante alto (una cita de 15' no las muestra; están en el tooltip). */}
+                    <div className="calendar-cita__etiquetas">
+                      <span className={`calendar-cita__estado calendar-cita__estado--${estado.clave}`}>{estado.etiqueta}</span>
+                      {cita.primeraVez && <span className="calendar-cita__chip calendar-cita__chip--primera">1ª vez</span>}
+                      {faltas > 0 && <span className="calendar-cita__chip calendar-cita__chip--faltas">{faltas} falta{faltas === 1 ? "" : "s"}</span>}
+                      {faltan.length > 0 && <span className="calendar-cita__chip" title={`Faltan: ${faltan.join(", ")}`}>datos</span>}
                     </div>
                   </div>
                 );

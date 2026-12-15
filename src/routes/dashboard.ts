@@ -425,7 +425,7 @@ dashboardRouter.get(
           attendedAt: true,
           noShowNoticeSentAt: true,
           package: { select: { serviceName: true, totalSessions: true, usedSessions: true } },
-          patient: { select: { id: true, name: true, phone: true, birthDate: true, email: true } },
+          patient: { select: { id: true, name: true, phone: true, birthDate: true, email: true, priorHistory: true } },
           room: { select: { id: true, name: true } },
         },
       }),
@@ -521,14 +521,33 @@ dashboardRouter.get(
       })
     );
 
+    // Para el bloque de la cita en la grilla: si esta es la PRIMERA cita del paciente («1ª vez») y cuántas veces ha faltado. La primera se mide entre
+    // las que no se cancelaron, y no es «de primera vez» quien viene migrado con historia previa (`priorHistory`).
+    const idsDePacientes = [...new Set(citas.map((c) => c.patient.id))];
+    const [propiasDeLosPacientes, faltasPorPaciente] =
+      idsDePacientes.length > 0
+        ? await Promise.all([
+            prisma.appointment.findMany({
+              where: { clinicId, patientId: { in: idsDePacientes }, status: { not: "cancelado" } },
+              orderBy: { startTime: "asc" },
+              select: { id: true, patientId: true },
+            }),
+            prisma.appointment.groupBy({ by: ["patientId"], where: { clinicId, patientId: { in: idsDePacientes }, status: "no_asistio" }, _count: true }),
+          ])
+        : [[], []];
+    const primeraDeCadaPaciente = new Map<string, string>();
+    for (const a of propiasDeLosPacientes) if (!primeraDeCadaPaciente.has(a.patientId)) primeraDeCadaPaciente.set(a.patientId, a.id);
+    const faltas = new Map(faltasPorPaciente.map((f) => [f.patientId, f._count]));
+
     res.json({
       timezone: clinic.timezone,
       grilla: { desdeMinuto, hastaMinuto },
       profesionales,
       // Del paciente solo se manda QUÉ le falta por cargar (no su correo ni su fecha de nacimiento): es para el aviso del diálogo de la cita.
-      citas: citas.map(({ patient: { birthDate, email, ...paciente }, ...cita }) => ({
+      citas: citas.map(({ patient: { birthDate, email, priorHistory, ...paciente }, ...cita }) => ({
         ...cita,
-        patient: { ...paciente, faltan: missingPatientData({ birthDate, email, phone: paciente.phone }) },
+        primeraVez: !priorHistory && primeraDeCadaPaciente.get(paciente.id) === cita.id,
+        patient: { ...paciente, noShows: faltas.get(paciente.id) ?? 0, faltan: missingPatientData({ birthDate, email, phone: paciente.phone }) },
       })),
       bloqueos: bloqueosCrudos,
       disponibilidad,

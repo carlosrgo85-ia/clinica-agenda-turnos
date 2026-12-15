@@ -755,6 +755,10 @@ model Insurer {
   /// Del catálogo, no de una clínica: se desactiva cuando la aseguradora deja
   /// de existir o de operar en el país.
   active    Boolean  @default(true)
+  /// Es una RED o ADMINISTRADORA de planes (Centauro, Odontoprev…) y no una aseguradora (2026-12-15): atiende planes de distintas aseguradoras y lo que
+  /// atiende cambia. El asistente la nombra como red, y si la clínica tiene alguna, NO afirma ni niega que trabajen con una aseguradora concreta que
+  /// no figure. Vale para cualquier rubro; lo marca el super-admin en el catálogo.
+  isNetwork Boolean  @default(false)
   createdAt DateTime @default(now())
 
   clinics ClinicInsurer[]

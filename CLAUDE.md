@@ -1580,6 +1580,8 @@ Cuando la lista **sí** tiene seguros cargados, es autoritativa: el agente
 puede decir que con uno que no está no trabajan. Por eso, si se carga, hay que
 cargarla completa — mismo compromiso que el catálogo de servicios.
 
+**Redes o administradoras de planes (2026-12-15).** Hay entradas que no son una aseguradora sino una **red o administradora de planes** (Centauro, Odontoprev…): atienden planes de distintas aseguradoras y lo que atienden cambia (a veces la red tiene MetLife y a veces no). Se marcan en el catálogo global con `Insurer.isNetwork` (Catálogos → Seguros, super-admin; es genérico, no solo dental: otro rubro puede tener otras redes) y la clínica las toma como a cualquiera. `listActiveInsurerGroups()` las separa de las aseguradoras: **con alguna red activa**, el prompt muestra «Obras sociales y prepagas cargadas» y «Redes o administradoras de planes…», y el asistente **confirma las que figuran (aseguradoras o redes) pero NUNCA dice que no trabajan con una aseguradora que no figura**: explica con qué redes trabajan y que se confirma al agendar o al realizar el procedimiento, pide (sin condicionar) con qué red o seguro cuenta, y no deriva por eso. **Sin redes todo sigue igual** (la lista es la única fuente y una que no figura se niega). La cobertura sigue sin afirmarse nunca. En la pantalla «Seguros» de la clínica las redes llevan la etiqueta «Red». `prisma/seed.ts` crea Centauro y Odontoprev como redes (en producción: `npm run db:seed` o marcarlas en el catálogo). Regla de prompt (probabilística); medida con el modelo real. Pruebas: `tests/insurers.test.ts`.
+
 Nada de esto se guarda como texto libre ni como documento adjunto. El texto
 libre es el error de `Clinic.businessHours` de nuevo (se desincroniza y el bot
 anuncia lo que no se sostiene), y un PDF no le sirve al agente en la
@@ -2235,6 +2237,8 @@ Tres detalles que no son obvios:
   profesionales se **unen** los horarios de todos (`unirDisponibilidades()`):
   el día se pinta cerrado solo si NADIE atiende (un feriado de la clínica), no
   por la vacación de uno solo. Antes, con "Todos", la grilla no pintaba nada.
+
+**El bloque de cada cita muestra su estado (2026-12-15).** `frontend/src/lib/cita-status.ts` → `estadoDeCita()` lo calcula de `status`, `attendedAt` y la hora: **Pendiente**, **Por marcar** (ya pasó y nadie la marcó atendida ni «no asistió»: lo que más se olvida; borde ámbar y «!»), **Atendida** (✓ verde: una persona lo confirmó), **Atendida (auto)** (✓ tenue: el sistema la dio por atendida a las 24 h sin confirmar) y **No asistió** (✗ rojo, tachada). El icono va junto al nombre y, en citas de unos 48 minutos o más (`calendar-cita--alta`), una línea de etiquetas con el estado, **«1ª vez»** (`primeraVez`: es la primera cita no cancelada del paciente y no viene migrado con `priorHistory`), **«N faltas»** (`patient.noShows`) y **«datos»** (`patient.faltan`); en las cortas todo está en el tooltip. `GET .../calendar` calcula `primeraVez` y `noShows` en dos consultas para los pacientes del rango. Las canceladas siguen sin mostrarse. **No cubre (pendiente):** «Confirmó asistencia» (que el paciente confirme al recibir el recordatorio; hoy «confirmado» solo significa «agendada»), edad, origen de la cita ni un interruptor «Ver canceladas».
 
 ## Filtros del buscador de turnos
 

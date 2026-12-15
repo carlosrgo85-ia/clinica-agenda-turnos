@@ -478,7 +478,7 @@ export function CalendarPage() {
       <p className="muted" style={{ fontSize: "0.85em", marginTop: 12 }}>
         La grilla va de {minutesToTime(data?.grilla.desdeMinuto ?? 480)} a{" "}
         {minutesToTime(data?.grilla.hastaMinuto ?? 1200)}, que es el horario de atención cargado en
-        "Horarios". Las citas canceladas no se muestran.
+        "Horarios". Las citas canceladas no se muestran. En cada cita: ✓ atendida, ✗ no asistió, ! ya pasó y falta marcarla; «1ª vez», las faltas y «datos» (faltan datos del paciente) se ven en citas de 45 minutos o más, y siempre al pasar el mouse.
       </p>
 
       {dialogoCita && opciones && (

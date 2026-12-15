@@ -234,6 +234,8 @@ interface InterpretParams {
    * válido y distinto — el prompt no afirma ni niega ninguno.
    */
   seguros: string[];
+  /** Las redes o administradoras de planes con las que trabaja la clínica (`Insurer.isNetwork`). */
+  redesDeSeguros?: string[];
   /**
    * Los profesionales activos de la clínica, tal como se nombran ante el
    * paciente ("Dra. Liliana Mungiga"). Es de donde el modelo copia
@@ -322,6 +324,7 @@ ${params.patientMessage}
     servicios: params.servicios,
     workingHours: params.workingHours,
     seguros: params.seguros,
+    redesDeSeguros: params.redesDeSeguros,
     profesionales: params.profesionales,
     profesionalesVisitantes: params.profesionalesVisitantes,
     serviciosPorProfesional: params.serviciosPorProfesional,

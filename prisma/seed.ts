@@ -699,6 +699,9 @@ const SEED_TITLES = [
  * que alguien las activa. Modelar el país de cada aseguradora sería un dato
  * más para mantener sin cambiar lo que el agente contesta.
  */
+/** Redes o administradoras de planes (`Insurer.isNetwork`): atienden planes de distintas aseguradoras. Solo se marcan al crearlas; no se pisan después. */
+const SEED_NETWORKS = ["Centauro", "Odontoprev"];
+
 const SEED_INSURERS = [
   // Argentina
   "OSDE",
@@ -761,6 +764,9 @@ async function main() {
 
   for (const name of SEED_INSURERS) {
     await prisma.insurer.upsert({ where: { name }, update: {}, create: { name } });
+  }
+  for (const name of SEED_NETWORKS) {
+    await prisma.insurer.upsert({ where: { name }, update: {}, create: { name, isNetwork: true } });
   }
 
   for (const country of SEED_COUNTRIES) {
