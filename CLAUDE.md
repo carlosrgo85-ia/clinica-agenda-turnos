@@ -144,6 +144,8 @@ Dos cosas que no son obvias:
 El alta no falla si Meta está caído — mismo criterio que el espejo en
 Calendar: la clínica ya está creada y sirve para todo lo demás.
 
+**Estado del número en Meta, de solo lectura (2026-12-15).** `GET /platform/clinics/:id/whatsapp/number-status` (`CLINICAS_VER`) → `fetchPhoneNumberStatus()` (`services/whatsapp.ts`) pide a la Graph API `verified_name` (el nombre visible YA aplicado), `name_status`, `new_display_name` / `new_name_status` (un cambio de nombre en trámite), `quality_rating`, `status` y `messaging_limit_tier` (si Meta rechaza algún campo con 400, reintenta con los básicos). La tarjeta «Número de WhatsApp en Meta» del detalle de la clínica lo muestra con un botón «Consultar». **No devuelve el token** y redacta los tokens de los errores. Nació del caso del 2026-12-15: se aprobó el cambio de «Pontic» a «RL Orthodontics» y no se veía; con la API de la Nube **no hay certificado que descargar ni re-registro** (eso es de la API Local), así que lo primero es ver si `verified_name` ya es el nuevo. Meta permite 10 cambios de nombre cada 30 días. Pruebas: `tests/whatsapp-number-status.test.ts`.
+
 ## El token de WhatsApp se guarda cifrado
 
 `Clinic.whatsappTokenEncrypted` va cifrado con AES-256-GCM

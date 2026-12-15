@@ -1154,6 +1154,8 @@ export function ClinicDetailPage() {
 
       <Membresia clinicId={id} country={clinic.country} plans={plans} canEdit={canEdit} onSaved={refreshPlan} />
 
+      <NumeroDeWhatsApp clinicId={id} />
+
       <NotasDeVoz clinicId={id} />
 
       <TitulosHabilitados clinicId={id} canEdit={canEdit} />
@@ -1731,6 +1733,83 @@ function TitulosHabilitados(props: { clinicId: string; canEdit: boolean }) {
   );
 }
 
+
+interface NumeroStatus {
+  numero: string | null;
+  nombreVerificado: string | null;
+  estadoDelNombre: string | null;
+  nombreNuevo: string | null;
+  estadoDelNombreNuevo: string | null;
+  calidad: string | null;
+  estado: string | null;
+  nivelDeMensajes: string | null;
+  plataforma: string | null;
+}
+
+const ESTADO_DEL_NOMBRE: Record<string, string> = {
+  APPROVED: "Aprobado",
+  AVAILABLE_WITHOUT_REVIEW: "Disponible (sin revisión pendiente)",
+  PENDING_REVIEW: "En revisión",
+  DECLINED: "Rechazado",
+  EXPIRED: "Vencido",
+  NONE: "Sin solicitud",
+};
+
+/**
+ * El número de WhatsApp de la clínica en Meta (solo lectura): qué nombre visible tiene aplicado hoy, si hay un cambio de nombre en trámite, y su
+ * calidad. Sirve para saber si un cambio de nombre ya se aplicó sin entrar al Explorador de la API Graph. No muestra el token.
+ */
+function NumeroDeWhatsApp({ clinicId }: { clinicId: string }) {
+  const [estado, setEstado] = useState<NumeroStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+
+  const consultar = () => {
+    setError(null);
+    setCargando(true);
+    api
+      .get<NumeroStatus>(`/platform/clinics/${clinicId}/whatsapp/number-status`)
+      .then(setEstado)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo consultar"))
+      .finally(() => setCargando(false));
+  };
+
+  const etiqueta = (v: string | null) => (v ? (ESTADO_DEL_NOMBRE[v] ?? v) : "—");
+  return (
+    <div className="card">
+      <h4 style={{ marginTop: 0 }}>Número de WhatsApp en Meta</h4>
+      <p className="muted" style={{ fontSize: "0.9em", marginTop: 0 }}>
+        Consulta a Meta (solo lectura) cómo está el número: el nombre visible que ya tiene aplicado, si hay un cambio de nombre en trámite y la calidad.
+      </p>
+      {error && <p className="error-text">{error}</p>}
+      {estado && (
+        <table style={{ marginBottom: 8 }}>
+          <tbody>
+            <tr><td className="muted">Número</td><td>{estado.numero ?? "—"}</td></tr>
+            <tr><td className="muted">Nombre visible aplicado</td><td><strong>{estado.nombreVerificado ?? "—"}</strong></td></tr>
+            <tr><td className="muted">Estado de ese nombre</td><td>{etiqueta(estado.estadoDelNombre)}</td></tr>
+            {estado.nombreNuevo && (
+              <tr><td className="muted">Cambio de nombre en trámite</td><td><strong>{estado.nombreNuevo}</strong> · {etiqueta(estado.estadoDelNombreNuevo)}</td></tr>
+            )}
+            <tr><td className="muted">Calidad del número</td><td>{estado.calidad ?? "—"}</td></tr>
+            <tr><td className="muted">Estado del número</td><td>{estado.estado ?? "—"}</td></tr>
+            {estado.nivelDeMensajes && <tr><td className="muted">Nivel de mensajes</td><td>{estado.nivelDeMensajes}</td></tr>}
+          </tbody>
+        </table>
+      )}
+      <Button type="button" variant="outline" size="sm" disabled={cargando} onClick={consultar}>
+        {cargando ? "Consultando…" : estado ? "Volver a consultar" : "Consultar en Meta"}
+      </Button>
+      {estado && (
+        <p className="muted" style={{ fontSize: "0.9em", marginBottom: 0 }}>
+          Si el «nombre visible aplicado» ya es el que esperabas, <strong>el cambio ya está hecho en Meta</strong>: lo que se ve en el celular depende de cómo
+          lo muestra WhatsApp (mira desde un teléfono que no tenga el número guardado; si ya estaba guardado con otro nombre, se sigue viendo ese). Meta
+          permite 10 cambios de nombre cada 30 días.
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface VoiceStatus {
   enabled: boolean;

@@ -83,6 +83,57 @@ async function postMessage(
   }
 }
 
+export interface PhoneNumberStatus {
+  /** El número, como lo muestra Meta. */
+  numero: string | null;
+  /** El nombre visible APROBADO y aplicado hoy (`verified_name`): es el que ven los pacientes. */
+  nombreVerificado: string | null;
+  /** Estado de la revisión del nombre actual (`APPROVED`, `AVAILABLE_WITHOUT_REVIEW`, `DECLINED`, `EXPIRED`, `PENDING_REVIEW`, `NONE`). */
+  estadoDelNombre: string | null;
+  /** Si hay un cambio de nombre en trámite: el nombre nuevo (`new_display_name`) y en qué estado está (`new_name_status`). */
+  nombreNuevo: string | null;
+  estadoDelNombreNuevo: string | null;
+  /** Calidad del número (`GREEN`, `YELLOW`, `RED`, `UNKNOWN`). */
+  calidad: string | null;
+  /** Estado del número en Meta (`CONNECTED`, `PENDING`, `FLAGGED`, `RESTRICTED`…). */
+  estado: string | null;
+  /** Nivel de mensajes (cuántas conversaciones nuevas por día puede iniciar). */
+  nivelDeMensajes: string | null;
+  plataforma: string | null;
+}
+
+/**
+ * Lee de Meta (SOLO LECTURA) cómo está el número de WhatsApp de la clínica: el nombre visible que ya se aplicó, el estado de la revisión del nombre y la
+ * calidad. Sirve para saber si «RL Orthodontics» ya está aplicado o sigue en revisión sin entrar al Explorador de la API Graph. **No devuelve el token**
+ * y redacta cualquier token en los errores. Si Meta no reconoce algún campo, se reintenta con los básicos (el error #100 de campo inexistente no
+ * tiene que dejar la pantalla sin nada).
+ */
+export async function fetchPhoneNumberStatus(creds: { token: string; phoneNumberId: string }): Promise<PhoneNumberStatus> {
+  const COMPLETOS = "verified_name,display_phone_number,quality_rating,name_status,new_display_name,new_name_status,status,messaging_limit_tier,platform_type";
+  const BASICOS = "verified_name,display_phone_number,quality_rating,name_status,status";
+  const pedir = (campos: string) =>
+    fetch(`${GRAPH_API_BASE}/${encodeURIComponent(creds.phoneNumberId)}?fields=${campos}`, { headers: { Authorization: `Bearer ${creds.token}` } });
+
+  let respuesta = await pedir(COMPLETOS);
+  if (respuesta.status === 400) respuesta = await pedir(BASICOS);
+  if (!respuesta.ok) {
+    throw new Error(`Meta devolvió ${respuesta.status} al consultar el número: ${redactTokens((await respuesta.text()).slice(0, 400))}`);
+  }
+  const d = (await respuesta.json()) as Record<string, unknown>;
+  const texto = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    numero: texto(d.display_phone_number),
+    nombreVerificado: texto(d.verified_name),
+    estadoDelNombre: texto(d.name_status),
+    nombreNuevo: texto(d.new_display_name),
+    estadoDelNombreNuevo: texto(d.new_name_status),
+    calidad: texto(d.quality_rating),
+    estado: texto(d.status),
+    nivelDeMensajes: texto(d.messaging_limit_tier),
+    plataforma: texto(d.platform_type),
+  };
+}
+
 /** El archivo que mandó el paciente pesa más de lo que se acepta: no se descarga. */
 export class MediaTooLargeError extends Error {
   constructor(public readonly bytes: number) {

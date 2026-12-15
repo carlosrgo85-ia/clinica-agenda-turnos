@@ -32,7 +32,7 @@ import { isValidPrivacyNoticeUrl } from "../services/privacy-notice";
 import { buildConversationCosts, buildCostSummary, buildInventory, parseCostRange, validateRateInput } from "../services/costs";
 import { dateKeyToUtcMidnight } from "../services/time";
 import { encryptToken } from "../services/crypto";
-import { clinicWhatsAppCreds } from "../services/whatsapp";
+import { clinicWhatsAppCreds, fetchPhoneNumberStatus } from "../services/whatsapp";
 import {
   CLINIC_TEMPLATES,
   ensureClinicTemplates,
@@ -607,6 +607,28 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   }
   res.json(await findClinicDetail(req.params.id));
 });
+
+/**
+ * Cómo está el número de WhatsApp de la clínica en Meta (solo lectura): nombre visible aplicado, estado de la revisión del nombre y calidad. Es para
+ * saber si un cambio de nombre ya se aplicó sin entrar al Explorador de la API Graph. No devuelve el token.
+ */
+platformRouter.get(
+  "/clinics/:id/whatsapp/number-status",
+  requirePermission(PERMISSIONS.CLINICAS_VER),
+  async (req, res) => {
+    const clinic = await findClinicWithWhatsAppCreds(req.params.id);
+    if (!clinic) {
+      res.status(404).json({ error: "Clínica no encontrada" });
+      return;
+    }
+    try {
+      const { token, phoneNumberId } = clinicWhatsAppCreds(clinic);
+      res.json(await fetchPhoneNumberStatus({ token, phoneNumberId }));
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : "No se pudo consultar el número en Meta." });
+    }
+  }
+);
 
 /**
  * Estado de las plantillas de WhatsApp en el WABA de la clínica.
