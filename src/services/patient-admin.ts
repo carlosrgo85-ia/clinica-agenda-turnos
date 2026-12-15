@@ -4,6 +4,7 @@ import { MAX_AUTHORIZED_PHONES, normalizarNombre } from "../repositories/patient
 import { normalizeWhatsAppNumber, validateWhatsAppNumber } from "./phone";
 import { isNoWhatsAppPhone } from "./no-whatsapp";
 import { parseBirthDate } from "./birth-date";
+import { missingPatientData } from "./patient-completeness";
 import { parseFacebookProfile, parseInstagramHandle } from "./social-handles";
 import { parseEmail } from "./email-address";
 import { listPackages, type PackageView } from "./packages";
@@ -182,6 +183,8 @@ export interface PatientRow {
   activePackages: number;
   /** Cuántas citas se marcaron «No asistió» (2026-12-14): para que el personal vea cuántas veces ha faltado. */
   noShows: number;
+  /** Qué datos opcionales le faltan cargar (fecha de nacimiento, correo, WhatsApp), para avisarle al operador. */
+  datosFaltantes: string[];
 }
 
 function toRow(
@@ -218,6 +221,7 @@ function toRow(
     lastVisitAt: cumplidas[0]?.startTime.toISOString() ?? null,
     activePackages: p._count.packages,
     noShows: p._count.appointments,
+    datosFaltantes: missingPatientData({ birthDate: p.birthDate, email: p.email, phone: p.phone }),
   };
 }
 

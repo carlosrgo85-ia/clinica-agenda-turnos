@@ -1286,3 +1286,17 @@ cambia su cobertura a **Auto**.
 | NA-09 | Paciente con «Sin notificaciones» o «No contactar» | No se le avisa (ni solo ni con el botón); la pantalla explica por qué |
 | NA-10 | El paciente responde «sí quiero reagendar» | El asistente le ofrece horarios (ve el aviso en el historial) |
 | NA-11 | Ficha y lista de Pacientes | «No asistió a N citas» y la etiqueta «N faltas» |
+
+## Fecha de nacimiento y datos que faltan (FN)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| FN-01 | Persona nueva agenda por WhatsApp (Chat de pruebas) | En la MISMA pregunta del nombre, el apellido y el correo el asistente pide la fecha de nacimiento (opcional) |
+| FN-02 | Responde «Atenea Bernesa, nací el 15/12/1990» | Se guarda 1990-12-15 y el sistema responde «Registré su fecha de nacimiento: 15/12/1990. Si no es correcta…» |
+| FN-03 | Da solo nombre y apellido | Se agenda igual; no insiste con la fecha |
+| FN-04 | Da una fecha imposible o sin año | No se guarda y se le pide de nuevo («día/mes/año») |
+| FN-05 | Agenda para un familiar y da su fecha | Se guarda en la ficha del familiar, no en la de quien escribe |
+| FN-06 | Agenda → abrir una cita de un paciente sin fecha de nacimiento o sin correo | Aviso «Faltan datos de este paciente: …» con el enlace a su ficha |
+| FN-07 | Marcar «atendida» o «no asistió» a ese paciente | Además del resultado, un aviso para completar la ficha |
+| FN-08 | Abrir la ficha de un paciente al que le faltan datos | Banner con lo que falta; desaparece al completarlos |
+| FN-09 | Reportes → Resumen con inasistencias | «De ellas, con una cita posterior» y «Tasa de recuperación» |

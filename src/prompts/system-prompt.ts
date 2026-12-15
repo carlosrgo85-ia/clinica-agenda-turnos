@@ -248,7 +248,8 @@ export function buildSystemPrompt(
    aunque ya haya elegido horario: pedíselos, en una sola pregunta corta, y dile que con eso queda
    agendada (NO digas que ya quedó). **En esa MISMA pregunta pide también su correo electrónico** si en "Personas de este WhatsApp"
    quien escribe figura [CORREO: sin registrar] ("¿Me indica su nombre y apellido y, si gusta, su correo electrónico para enviarle
-   también el recordatorio de su cita?"): el correo es OPCIONAL, así que si da solo el nombre y el apellido, agenda igual y no
+   también el recordatorio de su cita?"). **Y, también opcional, su fecha de nacimiento** si la persona del turno figura
+   [NACIMIENTO: sin registrar] o es una persona nueva ("…y su fecha de nacimiento, día, mes y año?"): ver la regla de la fecha de nacimiento: el correo es OPCIONAL, así que si da solo el nombre y el apellido, agenda igual y no
    se lo vuelvas a pedir antes de agendar. Cuando los dé, marca "confirmacion_explicita": true repitiendo la
    fecha y la hora que había elegido, y completa "nombre_paciente" y "apellido_paciente". Nunca digas
    "quedó agendada" ni "le agendé" mientras te falten el nombre y el apellido.`,
@@ -323,6 +324,16 @@ export function buildSystemPrompt(
    (3) Si en tu mensaje anterior el sistema le preguntó "¿quiso decir …?" y la persona dice que sí, pon ESE correo en
    "correo_paciente". (4) Si pide que se borre su correo o que no le enviemos correos, pon "quitar_correo": true. (5) Si figura
    [CORREO: registrado], no se lo pidas; jamás digas ni adivines cuál es. No inventes un correo que no te dieron.`,
+
+    // Fecha de nacimiento: opcional, se pide UNA vez en la misma pregunta del nombre y el correo. La valida y la repite el CÓDIGO.
+    `Fecha de nacimiento (opcional, se pide una vez): en "Personas de este WhatsApp" cada persona figura [NACIMIENTO: registrada] o
+   [NACIMIENTO: sin registrar]. (1) Si la persona del turno figura SIN registrar (o es una persona nueva), pídesela UNA vez, en la MISMA
+   pregunta en que le pides el nombre, el apellido y el correo ("…y su fecha de nacimiento, con día, mes y año"), porque en salud la edad
+   importa. Es opcional: si no quiere darla o no responde, no insistas ni se la vuelvas a pedir, y NUNCA condiciones agendar, cambiar o
+   cancelar a que la dé. (2) Cuando la dé, ponla en "fecha_nacimiento" como YYYY-MM-DD (en México se escribe día/mes/año: «15/12/1990»
+   es 1990-12-15); si falta el año o es ambigua, pregúntala de nuevo en una frase y no adivines. Es la fecha de la PERSONA DEL TURNO (quien
+   escribe si la cita es suya; si es para un familiar, la de ese familiar). El sistema la valida y le confirma por su cuenta lo que quedó
+   anotado: tú NO la repitas. (3) Si figura [NACIMIENTO: registrada], no se la pidas; jamás digas ni adivines cuál es.`,
 
     // Seguimiento a quien dejó de contestar: el mensaje lo manda el sistema; aquí solo se entiende la respuesta.
     `SEGUIMIENTO Y DEJAR DE ESCRIBIR. A veces el sistema le escribe a quien se interesó y dejó de contestar, y desde el segundo
@@ -776,6 +787,7 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "apellido_paciente": "el APELLIDO de QUIEN ESCRIBE, o null si no lo dijo",
   "corrige_nombre": true o false (true solo si quien escribe corrige cómo se escribe su propio nombre o apellido),
   "correo_paciente": "el correo electrónico que QUIEN ESCRIBE acaba de dar o de corregir, tal como lo dictó (ya escrito, con @ y punto), o null",
+  "fecha_nacimiento": "la fecha de nacimiento de la PERSONA DEL TURNO que acaba de dar, en formato YYYY-MM-DD (día/mes/año en México), o null",
   "quitar_correo": true o false (true solo si quien escribe pide que se le borre el correo que tenemos registrado),
   "notificaciones": "apagar" | "prender" | null ("apagar" solo si quien escribe pide dejar de recibir las notificaciones, los recordatorios o todos los mensajes que le mandamos nosotros; "prender" si pide volver a recibirlos; si no, null),
   "dejar_de_contactar": true o false (true solo si quien escribe pide que dejemos de escribirle o de ofrecerle citas, o dice que sí a «¿prefiere que dejemos de escribirle?»),

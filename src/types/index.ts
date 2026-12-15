@@ -38,6 +38,11 @@ export interface ClaudeAgentResponse {
   /** `true` solo si quien escribe pide que se le borre el correo registrado. Opcional: que falte significa `false`. */
   quitar_correo?: boolean;
   /**
+   * La fecha de nacimiento de la PERSONA DEL TURNO (quien escribe si la cita es suya), en `YYYY-MM-DD`, si la acaba de dar. El código la valida
+   * (`parseBirthDate`) y le repite a la persona lo que quedó anotado. Opcional: que falte significa que no la dio.
+   */
+  fecha_nacimiento?: string | null;
+  /**
    * `true` solo si la persona pide que dejemos de escribirle por iniciativa nuestra (por ejemplo, respondió «sí» a la pregunta del
    * seguimiento «¿prefiere que dejemos de escribirle?»). El código marca `Patient.outreachOptOut` en las fichas de ese número.
    * Opcional: que falte significa `false`.

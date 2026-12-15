@@ -251,6 +251,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "appointment.update": "Modificó una cita",
   "appointment.cancel": "Canceló una cita",
   "visit.save": "Programó o cambió la visita de un profesional visitante",
+  "patient.birth_date_set": "Se registró la fecha de nacimiento de un paciente (por WhatsApp)",
   "patient.notifications_off": "Un paciente pidió dejar de recibir notificaciones (por WhatsApp)",
   "patient.notifications_on": "Un paciente pidió volver a recibir notificaciones (por WhatsApp)",
   "visit.delete": "Quitó la visita de un profesional visitante",

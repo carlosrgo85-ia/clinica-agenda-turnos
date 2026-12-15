@@ -114,6 +114,9 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
   candidate.correo_paciente =
     typeof candidate.correo_paciente === "string" && candidate.correo_paciente.trim() ? candidate.correo_paciente.trim() : null;
   candidate.quitar_correo = candidate.quitar_correo === true;
+  // La fecha de nacimiento es opcional y se valida DESPUÉS, en el código: acá solo se descarta lo que no es texto.
+  candidate.fecha_nacimiento =
+    typeof candidate.fecha_nacimiento === "string" && candidate.fecha_nacimiento.trim() ? candidate.fecha_nacimiento.trim() : null;
 
   // `dejar_de_contactar` es opcional: que falte significa que no pidió nada. Solo `true` cuenta.
   candidate.dejar_de_contactar = candidate.dejar_de_contactar === true;

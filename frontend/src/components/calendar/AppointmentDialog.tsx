@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Search, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { resumenDeSesiones, type PaqueteView } from "../../lib/packages";
@@ -266,12 +267,19 @@ export function AppointmentDialog(props: Props) {
           ? "Cita marcada como atendida."
           : `Cita atendida. Al paciente le quedan ${quedan} sesion${quedan === 1 ? "" : "es"} del paquete.`
       );
+      avisarDatosFaltantes();
       props.onGuardado();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo marcar la cita");
     } finally {
       setMarcando(false);
     }
+  }
+
+  /** Después de actualizar el estado de la cita: si a la ficha le faltan datos, se le recuerda a quien está cargando la información. */
+  function avisarDatosFaltantes() {
+    const faltan = cita?.patient.faltan ?? [];
+    if (faltan.length > 0) toast.info(`Aprovecha para completar la ficha del paciente: falta ${faltan.join(", ")}.`, { duration: 8000 });
   }
 
   async function marcarNoAsistio() {
@@ -285,6 +293,7 @@ export function AppointmentDialog(props: Props) {
           ? "Listo: quedó registrado que el paciente no asistió y se le avisó por WhatsApp para que reagende. No se descontó ninguna sesión."
           : "Listo: quedó registrado que el paciente no asistió. No se descontó ninguna sesión."
       );
+      avisarDatosFaltantes();
       // Si la clínica lo tiene automático y no pudo salir, se dice por qué (si no es automático, `avisoAlPaciente` es null).
       if (r.avisoAlPaciente && !r.avisoAlPaciente.enviado) {
         toast.warning(`No se pudo avisar al paciente: ${r.avisoAlPaciente.motivo ?? "error al enviar"}. Puedes reintentarlo con «Avisar al paciente».`);
@@ -616,6 +625,14 @@ export function AppointmentDialog(props: Props) {
                   La sesión se descuenta cuando marques la cita como atendida, no al agendarla.
                 </p>
               </div>
+            )}
+
+            {/* Aviso al operador: lo que le falta a la ficha de este paciente (fecha de nacimiento, correo…). No bloquea nada. */}
+            {modo === "editar" && cita && (cita.patient.faltan?.length ?? 0) > 0 && cita.patient.id && (
+              <p role="note" className="muted" style={{ fontSize: "0.9em", background: "var(--warning-bg, #fff6e5)", borderRadius: 8, padding: "8px 12px" }}>
+                <strong>Faltan datos de este paciente:</strong> {cita.patient.faltan!.join(", ")}.{" "}
+                <Link to={`/patients/${cita.patient.id}`}>Completarlos en su ficha</Link>
+              </p>
             )}
 
             {modo === "editar" && cita && cita.status === "no_asistio" && (

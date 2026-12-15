@@ -1911,7 +1911,7 @@ describe("no se agenda sin el nombre y el apellido", () => {
     }
     // Sin correo registrado, la misma frase pide también el correo (opcional).
     expect(llamadas.enviados).toEqual([
-      "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su correo electrónico para enviarle también el recordatorio. ¿Me los indica?",
+      "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su correo electrónico para enviarle también el recordatorio y su fecha de nacimiento (día, mes y año). ¿Me los indica?",
     ]);
     expect(await citas(clinic.id)).toBe(0);
   });
@@ -1927,7 +1927,7 @@ describe("no se agenda sin el nombre y el apellido", () => {
     } finally {
       log.mockRestore();
     }
-    expect(llamadas.enviados).toEqual(["Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"]);
+    expect(llamadas.enviados).toEqual(["Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su fecha de nacimiento (día, mes y año). ¿Me los indica?"]);
   });
 
   it("reprogramar una cita que ya tiene no pide el nombre de nuevo", async () => {
@@ -2196,5 +2196,55 @@ describe("el paciente pide dejar de recibir notificaciones", () => {
     const { deps } = fakeDeps({ respuestas: [respuesta({ respuesta_al_paciente: "Claro." })] });
     await runAgentTurn({ clinic, patient, from: patient.phone, text: "no gracias" }, deps);
     expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).notificationsOff).toBe(false);
+  });
+});
+
+describe("la fecha de nacimiento que da la persona al agendar", () => {
+  it("se guarda en la ficha de la persona del turno y el código le repite lo anotado (día/mes/año)", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ fecha_nacimiento: "1990-12-15", respuesta_al_paciente: "Gracias." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "nací el 15/12/1990" }, deps);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).birthDate?.toISOString().slice(0, 10)).toBe("1990-12-15");
+    expect(llamadas.enviados[0]).toContain("Registré su fecha de nacimiento: 15/12/1990.");
+    const filas = await prisma.auditLog.findMany({ where: { clinicId: clinic.id, action: "patient.birth_date_set" } });
+    expect(filas).toHaveLength(1);
+    expect(JSON.stringify(filas[0])).not.toContain("1990");
+  });
+
+  it("una fecha inválida (futura, imposible) no se guarda y se le pide de nuevo", async () => {
+    const { clinic, patient } = await crearClinica();
+    for (const mala of ["2099-01-01", "1990-02-31", "no sé"]) {
+      const { deps, llamadas } = fakeDeps({ respuestas: [respuesta({ fecha_nacimiento: mala, respuesta_al_paciente: "Gracias." })] });
+      await runAgentTurn({ clinic, patient, from: patient.phone, text: "mi fecha" }, deps);
+      expect(llamadas.enviados[0]).toContain("No pude anotar esa fecha de nacimiento");
+    }
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).birthDate).toBeNull();
+  });
+
+  it("si es para otra persona del turno, se guarda en SU ficha y no en la de quien escribe", async () => {
+    const { clinic, patient } = await crearClinica();
+    await prisma.patient.update({ where: { id: patient.id }, data: { name: "Carlos Titular", firstName: "Carlos", lastName: "Titular" } });
+    const titular = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
+    const { deps, llamadas } = fakeDeps({
+      respuestas: [respuesta({ paciente_del_turno: "Nieves", apellido_paciente_del_turno: "García", fecha_nacimiento: "2015-03-02", respuesta_al_paciente: "Listo." })],
+    });
+    await runAgentTurn({ clinic, patient: titular, from: patient.phone, text: "es para mi hija Nieves García, nació el 2/3/2015" }, deps);
+    const hija = await prisma.patient.findFirstOrThrow({ where: { clinicId: clinic.id, phone: patient.phone, firstName: "Nieves" } });
+    expect(hija.birthDate?.toISOString().slice(0, 10)).toBe("2015-03-02");
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).birthDate).toBeNull();
+    expect(llamadas.enviados[0]).toContain("la fecha de nacimiento de Nieves: 02/03/2015");
+  });
+
+  it("el modelo ve si la persona ya tiene fecha registrada, pero no la fecha", async () => {
+    const { describePeople } = await import("../src/prompts/appointments-context");
+    const txt = describePeople(
+      [
+        { id: "1", name: "Ana", esTitular: true, appointments: [], tieneCorreo: false, tieneNacimiento: false },
+        { id: "2", name: "Luis", esTitular: false, appointments: [], tieneNacimiento: true },
+      ],
+      "UTC"
+    );
+    expect(txt).toContain("Ana (quien escribe) [CORREO: sin registrar] [NACIMIENTO: sin registrar]");
+    expect(txt).toContain("Luis [NACIMIENTO: registrada]");
   });
 });

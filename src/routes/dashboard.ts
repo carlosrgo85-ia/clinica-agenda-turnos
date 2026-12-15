@@ -145,6 +145,7 @@ import { requirePermission } from "../middleware/authorize";
 import { listVisits, removeVisit, saveVisit } from "../services/visits";
 import { markAppointmentNoShow, unmarkAppointmentNoShow } from "../services/no-show";
 import { notifyPatientOfNoShow } from "../services/patient-notifications";
+import { missingPatientData } from "../services/patient-completeness";
 import { addWaitlistEntry, cancelWaitlistEntry, listWaitlist, updateWaitlistEntry, type WaitlistFailure } from "../services/waitlist";
 
 export const dashboardRouter = Router();
@@ -424,7 +425,7 @@ dashboardRouter.get(
           attendedAt: true,
           noShowNoticeSentAt: true,
           package: { select: { serviceName: true, totalSessions: true, usedSessions: true } },
-          patient: { select: { id: true, name: true, phone: true } },
+          patient: { select: { id: true, name: true, phone: true, birthDate: true, email: true } },
           room: { select: { id: true, name: true } },
         },
       }),
@@ -524,7 +525,11 @@ dashboardRouter.get(
       timezone: clinic.timezone,
       grilla: { desdeMinuto, hastaMinuto },
       profesionales,
-      citas,
+      // Del paciente solo se manda QUÉ le falta por cargar (no su correo ni su fecha de nacimiento): es para el aviso del diálogo de la cita.
+      citas: citas.map(({ patient: { birthDate, email, ...paciente }, ...cita }) => ({
+        ...cita,
+        patient: { ...paciente, faltan: missingPatientData({ birthDate, email, phone: paciente.phone }) },
+      })),
       bloqueos: bloqueosCrudos,
       disponibilidad,
     });

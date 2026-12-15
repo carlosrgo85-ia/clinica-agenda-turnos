@@ -50,6 +50,8 @@ export interface PersonForPrompt {
    * permite es que el asistente lo pida UNA vez cuando falta, sin que lea ni repita ninguno.
    */
   tieneCorreo?: boolean;
+  /** Si la persona ya tiene su fecha de nacimiento registrada. Solo si hay o no: **la fecha no se le envía al modelo**. */
+  tieneNacimiento?: boolean;
 }
 
 /**
@@ -95,10 +97,14 @@ export function describePeople(personas: PersonForPrompt[], timezone: string): s
         ? `${persona.name}${persona.esTitular ? " (quien escribe)" : ""}`
         : "(quien escribe, nombre no registrado)";
       const conPrimeraVez = persona.primeraVez ? `${base} [PRIMERA VEZ: nunca tuvo una cita]` : base;
-      const rotulo =
+      const conCorreo =
         persona.esTitular && persona.tieneCorreo !== undefined
           ? `${conPrimeraVez} [CORREO: ${persona.tieneCorreo ? "registrado" : "sin registrar"}]`
           : conPrimeraVez;
+      const rotulo =
+        persona.tieneNacimiento !== undefined
+          ? `${conCorreo} [NACIMIENTO: ${persona.tieneNacimiento ? "registrada" : "sin registrar"}]`
+          : conCorreo;
       const turnos =
         persona.appointments.length === 0
           ? "    sin citas"

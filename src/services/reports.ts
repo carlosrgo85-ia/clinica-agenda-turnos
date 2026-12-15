@@ -226,7 +226,7 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
   const { clinic, filters: f, now } = ctx;
   const citas = await prisma.appointment.findMany({
     where: { clinicId: clinic.id, startTime: { gte: f.from, lt: f.toExclusive }, ...scope(f), ...NO_ES_REPROGRAMACION },
-    select: { status: true, attendedAt: true, cancelledByKind: true, startTime: true, professionalId: true },
+    select: { status: true, attendedAt: true, cancelledByKind: true, startTime: true, professionalId: true, patientId: true, id: true },
   });
 
   const futuras = citas.filter((c) => c.status === "confirmado" && c.startTime > now).length;
@@ -239,6 +239,21 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
   const porClinica = canceladas.filter((c) => c.cancelledByKind === "clinica").length;
   const total = citas.length;
   const yaOcurridas = total - futuras;
+  // «Recuperadas»: de las que no asistieron, cuántos pacientes volvieron a tener una cita (confirmada o atendida) POSTERIOR a la que faltaron. No hay un
+  // enlace entre las dos citas (reagendar en la Agenda crea una cita normal), así que se infiere por el mismo paciente y una fecha posterior.
+  let recuperadas = 0;
+  if (noAsistieron.length > 0) {
+    const posteriores = await prisma.appointment.findMany({
+      where: {
+        clinicId: clinic.id,
+        patientId: { in: [...new Set(noAsistieron.map((c) => c.patientId))] },
+        status: { in: ["confirmado", "atendido"] },
+        startTime: { gte: new Date(Math.min(...noAsistieron.map((c) => c.startTime.getTime()))) },
+      },
+      select: { patientId: true, startTime: true },
+    });
+    recuperadas = noAsistieron.filter((c) => posteriores.some((p) => p.patientId === c.patientId && p.startTime > c.startTime)).length;
+  }
   // Las que el paciente no atendió, por profesional: dónde se pierden más citas.
   const profesionales = await prisma.professional.findMany({ where: { clinicId: clinic.id }, select: { id: true, name: true } });
   const noAsistieronPorProfesional = profesionales
@@ -271,6 +286,12 @@ async function resumen(ctx: Contexto): Promise<ReportResult> {
       { clave: "atendidas_automaticas", etiqueta: "Atendidas automáticas", valor: automaticas, formato: "numero", ayuda: "El sistema las dio por atendidas a las 24 horas sin que nadie las confirmara: no prueba que el paciente fue." },
       { clave: "canceladas", etiqueta: "Canceladas", valor: canceladas.length, formato: "numero" },
       { clave: "no_asistieron", etiqueta: "No asistieron", valor: noAsistieron.length, formato: "numero", ayuda: "Citas a las que el paciente no fue, marcadas por una persona de la clínica («No asistió»). No consumen la sesión de un paquete." },
+      ...(noAsistieron.length > 0
+        ? [
+            { clave: "no_asistieron_recuperadas", etiqueta: "De ellas, con una cita posterior", valor: recuperadas, formato: "numero" as const, ayuda: "Citas «No asistió» cuyo paciente volvió a tener una cita (confirmada o atendida) después. Se infiere por el mismo paciente: no hay un enlace entre las dos citas." },
+            { clave: "tasa_recuperacion", etiqueta: "Tasa de recuperación", valor: porcentaje(recuperadas, noAsistieron.length), formato: "porcentaje" as const, ayuda: "De los que no asistieron, qué parte volvió a tener una cita." },
+          ]
+        : []),
       { clave: "sin_confirmar", etiqueta: "Sin confirmar", valor: sinConfirmar, formato: "numero", ayuda: "Citas ya pasadas que nadie marcó como atendidas ni canceló." },
       { clave: "futuras", etiqueta: "Todavía por venir", valor: futuras, formato: "numero" },
       { clave: "reagendadas", etiqueta: "Reagendadas", valor: reagendadas, formato: "numero", ayuda: "Citas del período que se movieron de hora o de profesional. Solo cuenta desde que se registran los eventos." },

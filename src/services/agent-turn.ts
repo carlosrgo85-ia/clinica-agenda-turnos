@@ -21,6 +21,7 @@ import { formatAvailableSlots } from "../prompts/availability-context";
 import { describePeople, type PersonForPrompt } from "../prompts/appointments-context";
 import { buildLocationMessage } from "./location";
 import { mensajeDeCorreo } from "./email-confirmation";
+import { parseBirthDate } from "./birth-date";
 import { notifyProfessionalOfAppointment, PROFESSIONAL_NOTIFY_SELECT } from "./professional-notifications";
 import { buildAssistantIntroMessage, buildPrivacyNoticeMessage } from "./privacy-notice";
 import { recordSystemAudit } from "./audit";
@@ -337,6 +338,7 @@ export async function runAgentTurn(
     appointments: turnosDelNumero.filter((t) => t.patientId === p.id),
     primeraVez: !conHistorial.has(p.id) && !p.priorHistory,
     tieneCorreo: p.id === patient.id ? Boolean(p.email) : undefined,
+    tieneNacimiento: Boolean(p.birthDate),
   }));
   const turnosPaciente = describePeople(personas, clinic.timezone);
   // Qué se le hizo a cada persona, su próxima cita sugerida y las notas internas:
@@ -682,6 +684,38 @@ export async function runAgentTurn(
     apellido: primera.apellido_paciente_del_turno,
     titular: patient,
   });
+
+  /**
+   * La fecha de nacimiento de la persona del turno, si la acaba de dar (opcional, como el correo). El código la valida (real, de 1900 en
+   * adelante, no futura) y es el código —no el modelo— quien le repite lo que quedó anotado para que la confirme o la corrija. Una fecha
+   * inválida no se guarda. Nunca puede tumbar el turno.
+   */
+  let mensajeDeNacimiento: string | null = null;
+  if (primera.fecha_nacimiento) {
+    try {
+      const nac = parseBirthDate(primera.fecha_nacimiento, clinicDateKey(new Date(), clinic.timezone));
+      if (nac) {
+        const { count } = await prisma.patient.updateMany({ where: { id: pacienteDelTurno.id, clinicId: clinic.id }, data: { birthDate: nac } });
+        if (count > 0) {
+          const [a, m, d] = nac.toISOString().slice(0, 10).split("-");
+          const deQuien = pacienteDelTurno.id === patient.id ? "su fecha de nacimiento" : `la fecha de nacimiento de ${pacienteDelTurno.firstName ?? pacienteDelTurno.name ?? "esa persona"}`;
+          mensajeDeNacimiento = `Registré ${deQuien}: ${d}/${m}/${a}. Si no es correcta, escríbamela de nuevo y la corrijo.`;
+          await recordSystemAudit({
+            origin: "whatsapp",
+            clinicId: clinic.id,
+            action: "patient.birth_date_set",
+            resourceType: "patient",
+            resourceId: pacienteDelTurno.id,
+            details: { camposModificados: ["birthDate"] },
+          });
+        }
+      } else {
+        mensajeDeNacimiento = "No pude anotar esa fecha de nacimiento. ¿Me la puede escribir como día/mes/año, por ejemplo 15/12/1990?";
+      }
+    } catch (error) {
+      console.error(`No se pudo guardar la fecha de nacimiento (clínica ${clinic.id}):`, error);
+    }
+  }
 
   // Una urgencia no se resuelve ofreciendo turnos, así que no se consulta la
   // agenda ni se gasta una segunda llamada. Mismo criterio que
@@ -1094,6 +1128,7 @@ export async function runAgentTurn(
         ? `AVISO: la cita NO se agendó todavía: falta el nombre y el apellido de la persona del turno. ` +
           `NO digas que quedó agendada ni que la reservaste. Pide su nombre y apellido en UNA sola pregunta corta ` +
           `${patient.email ? "" : "—y en esa misma pregunta, su correo electrónico, que es opcional: «si gusta, su correo para enviarle también el recordatorio»— "}` +
+          `${pacienteDelTurno.birthDate ? "" : "—y también opcional, su fecha de nacimiento (día, mes y año)— "}` +
           `y dile que con eso la dejas agendada${elegido ? ` (horario elegido: ${elegido})` : ""}. Nada más: sin disculpas largas ni otros horarios.`
         : `AVISO: NO se pudo ${queSeIntentaba} que el/la paciente confirmó (${describeBookingFailure(booking.reason)}). ` +
           `Todavía no quedó nada hecho: NO digas que quedó agendada ni que se cambió. ` +
@@ -1143,9 +1178,13 @@ export async function runAgentTurn(
           confirmacion_explicita: false,
           turno_a_modificar: null,
           respuesta_al_paciente: pideElNombre
-            ? patient.email
+            ? patient.email && pacienteDelTurno.birthDate
               ? "Para dejar su cita agendada necesito su nombre y apellido. ¿Me los indica?"
-              : "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, su correo electrónico para enviarle también el recordatorio. ¿Me los indica?"
+              : "Para dejar su cita agendada necesito su nombre y apellido y, si gusta, " +
+                [patient.email ? null : "su correo electrónico para enviarle también el recordatorio", pacienteDelTurno.birthDate ? null : "su fecha de nacimiento (día, mes y año)"]
+                  .filter(Boolean)
+                  .join(" y ") +
+                ". ¿Me los indica?"
             : "Disculpe, no pude concretar ese horario. ¿Me indica qué otro día u hora le queda bien para intentarlo de nuevo?",
         };
         mensajeDeUbicacion = null;
@@ -1322,7 +1361,7 @@ export async function runAgentTurn(
   const avisoDePrivacidad = await reclamarAvisoDePrivacidad({ clinic, patient, from, deps });
   // La dirección también va en la misma respuesta (2026-11-26: salía como un segundo mensaje y molestaba igual): detrás de la
   // confirmación, que es lo que el paciente espera leer, y antes del aviso de privacidad.
-  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeNotificaciones, mensajeDeConfirmacion, mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
+  const textoAlPaciente = [presentacion, agentResponse.respuesta_al_paciente, mensajeDeCorreo(cambioDeCorreo), mensajeDeNacimiento, mensajeDeNotificaciones, mensajeDeConfirmacion, mensajeDeEspera, mensajeDeUbicacion, avisoDePrivacidad]
     .filter((parte): parte is string => Boolean(parte))
     .join("\n\n");
 

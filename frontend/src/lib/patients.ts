@@ -14,6 +14,8 @@ export interface PacienteFila {
   suggestedNextVisitDate: string | null;
   suggestedNextVisitNote: string | null;
   outreachOptOut: boolean;
+  /** Qué datos opcionales le faltan cargar (para avisarle al operador). */
+  datosFaltantes?: string[];
   /** Cuántas citas se marcaron «No asistió». */
   noShows?: number;
   /** Sin notificaciones de ningún tipo (recordatorios, avisos de cambios, seguimientos, correos). */

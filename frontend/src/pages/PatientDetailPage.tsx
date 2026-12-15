@@ -153,6 +153,7 @@ export function PatientDetailPage() {
       });
       toast.success("Ficha guardada.");
       setTelefonoNuevo("");
+      // Lo que aún falta después de guardar se vuelve a recordar (lo calcula el servidor al recargar la ficha, abajo).
       await cargar();
     } catch (err) {
       setErrorGuardar(err instanceof ApiError ? err.message : "No se pudo guardar la ficha");
@@ -167,6 +168,11 @@ export function PatientDetailPage() {
         <Link to="/patients">← Pacientes</Link>
       </p>
       <h1 style={{ marginTop: 8 }}>{nombreDelPaciente(paciente)}</h1>
+      {(paciente.datosFaltantes?.length ?? 0) > 0 && (
+        <p role="note" className="muted" style={{ fontSize: "0.9em", background: "var(--warning-bg, #fff6e5)", borderRadius: 8, padding: "8px 12px" }}>
+          <strong>Faltan datos de este paciente:</strong> {paciente.datosFaltantes!.join(", ")}. Son opcionales, pero ayudan a atenderlo mejor.
+        </p>
+      )}
       <p className="muted" style={{ marginTop: 0 }}>
         {mostrarTelefono(paciente.phone)} · alta el {formatDate(paciente.createdAt)}
         {(paciente.noShows ?? 0) > 0 && (
@@ -215,7 +221,7 @@ export function PatientDetailPage() {
           <DateField id="ficha-nacimiento" disabled={!puedeEditar} value={nacimiento} onChange={setNacimiento} />
           <p className="muted" style={{ margin: "4px 0 0" }}>
             {nacimiento ? `Edad: ${textoDeEdad(nacimiento, hoyEnZona())}. ` : ""}
-            Opcional. Sirve para atender según la edad (menores, tratamientos). No se le manda al asistente de WhatsApp.
+            Opcional. Sirve para atender según la edad (menores, tratamientos). El dato guardado no se le manda al asistente de WhatsApp; el asistente puede pedírsela al paciente al agendar (si la escribe en el chat, pasa por él como cualquier mensaje).
           </p>
         </div>
         <div className="field" style={{ maxWidth: 420 }}>

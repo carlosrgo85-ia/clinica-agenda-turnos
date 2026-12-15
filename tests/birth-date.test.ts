@@ -76,3 +76,24 @@ describe("la migración", () => {
     expect(await nac("Mario Díaz")).toBeNull();
   });
 });
+
+describe("qué le falta a la ficha", () => {
+  it("avisa de la fecha de nacimiento, el correo y el WhatsApp (en una ficha sin número)", async () => {
+    const { missingPatientData } = await import("../src/services/patient-completeness");
+    expect(missingPatientData({ birthDate: null, email: null, phone: "5215512345678" })).toEqual(["fecha de nacimiento", "correo electrónico"]);
+    expect(missingPatientData({ birthDate: new Date("1990-12-15"), email: "a@b.com", phone: "5215512345678" })).toEqual([]);
+    expect(missingPatientData({ birthDate: new Date("1990-12-15"), email: "a@b.com", phone: "sin-whatsapp:abc" })).toEqual(["WhatsApp"]);
+  });
+
+  it("la ficha y la lista traen `datosFaltantes` y se vacía al completarlos", async () => {
+    const { getPatientDetail } = await import("../src/services/patient-admin");
+    const clinicId = await crearClinica();
+    const r = await createPatient({ clinicId, firstName: "Ana", lastName: "Pérez", phone: "5215512345678", today: HOY });
+    if (!r.ok) throw new Error("no se creó");
+    const antes = await getPatientDetail({ clinicId, patientId: r.value.id });
+    expect(antes.ok && antes.value.paciente.datosFaltantes).toEqual(["fecha de nacimiento", "correo electrónico"]);
+    await updatePatient({ clinicId, patientId: r.value.id, changes: { birthDate: "1990-12-15", email: "ana@example.com", today: HOY } });
+    const despues = await getPatientDetail({ clinicId, patientId: r.value.id });
+    expect(despues.ok && despues.value.paciente.datosFaltantes).toEqual([]);
+  });
+});

@@ -95,7 +95,7 @@ type E = Awaited<ReturnType<typeof escenario>>;
 
 interface CitaOpts {
   start: string;
-  status?: "confirmado" | "cancelado" | "atendido";
+  status?: "confirmado" | "cancelado" | "atendido" | "no_asistio";
   professionalId?: string;
   serviceId?: string;
   serviceName?: string;
@@ -1205,5 +1205,33 @@ describe("campañas y promociones", () => {
     const csv = reportToCsv(await informe(e, "campanas"));
     expect(csv).toContain("Campaña,Estado,Canal,Servicio,Contactos");
     expect(csv).toContain("Verano,Vigente");
+  });
+});
+
+describe("el resumen: no asistieron y recuperadas", () => {
+  it("cuenta las que no asistieron, la tasa, las recuperadas (misma persona, cita posterior) y la tabla por profesional", async () => {
+    const e = await escenario();
+    // María faltó el 10 y volvió a tener cita el 20 (recuperada); Juan faltó el 11 y no volvió; hubo 2 atendidas y 1 cancelada.
+    await cita(e, { start: "2030-06-10T10:00:00Z", status: "no_asistio", patientId: e.maria.id });
+    await cita(e, { start: "2030-06-20T10:00:00Z", status: "confirmado", patientId: e.maria.id });
+    await cita(e, { start: "2030-06-11T10:00:00Z", status: "no_asistio", patientId: e.juan.id, professionalId: e.ruiz.id });
+    await cita(e, { start: "2030-06-10T12:00:00Z", status: "atendido", attendedAt: "2030-06-10T12:30:00Z", patientId: e.juan.id });
+    await cita(e, { start: "2030-06-10T14:00:00Z", status: "atendido", attendedAt: "2030-06-10T14:30:00Z", patientId: e.juan.id });
+    await cita(e, { start: "2030-06-10T16:00:00Z", status: "cancelado", cancelledAt: "2030-06-09T10:00:00Z", cancelledByKind: "clinica" });
+    const r = await informe(e, "resumen");
+    expect(kpi(r, "no_asistieron")).toBe(2);
+    expect(kpi(r, "no_asistieron_recuperadas")).toBe(1);
+    expect(kpi(r, "tasa_recuperacion")).toBe(50);
+    // 2 no asistieron sobre las 5 ya pasadas del período que no se cancelaron (2 no asistió + 2 atendidas + la de María del 20 no cuenta: es futura).
+    expect(kpi(r, "tasa_inasistencia")).toBe(50);
+    expect(tabla(r, "no_asistieron_por_profesional")).toEqual([["Gómez", 1], ["Ruiz", 1]]);
+  });
+
+  it("sin inasistencias no aparecen los indicadores de recuperación", async () => {
+    const e = await escenario();
+    await cita(e, { start: "2030-06-10T10:00:00Z", status: "atendido", attendedAt: "2030-06-10T10:30:00Z" });
+    const r = await informe(e, "resumen");
+    expect(kpi(r, "no_asistieron")).toBe(0);
+    expect(kpi(r, "tasa_recuperacion")).toBeUndefined();
   });
 });

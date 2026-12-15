@@ -43,7 +43,7 @@ export interface CitaEnGrilla {
   /** Cuándo se le avisó al paciente que no asistió (si se le avisó). */
   noShowNoticeSentAt?: string | null;
   package?: { serviceName: string; totalSessions: number; usedSessions: number } | null;
-  patient: { id?: string; name: string | null; phone: string };
+  patient: { id?: string; name: string | null; phone: string; /** Qué datos opcionales le faltan cargar al paciente. */ faltan?: string[] };
   room: { id: string; name: string } | null;
 }
 
