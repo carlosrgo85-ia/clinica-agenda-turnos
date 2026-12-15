@@ -102,6 +102,13 @@ export async function notifyPatientOfNoShow(params: {
   if (p.outreachOptOut) return { enviado: false, motivo: "Este paciente pidió que no lo contactemos: no se le mandó el aviso." };
   if (isNoWhatsAppPhone(p.phone) || isSandboxPhone(p.phone)) return { enviado: false, motivo: "Este paciente no tiene un WhatsApp al que avisarle." };
 
+  // Si ya volvió a agendar (por ejemplo la asistente le dio otra cita directo en la Agenda), no se le ofrece reagendar: ya tiene una cita por venir.
+  const ahora = params.now ?? new Date();
+  const yaTieneOtra = await prisma.appointment.count({
+    where: { clinicId: clinic.id, patientId: p.id, status: "confirmado", startTime: { gte: ahora }, id: { not: cita.id } },
+  });
+  if (yaTieneOtra > 0) return { enviado: false, motivo: "Este paciente ya tiene otra cita agendada: no hace falta ofrecerle reagendar." };
+
   // Reclamo: dos clics (o el automático y el botón) no le escriben dos veces.
   const { count } = await prisma.appointment.updateMany({
     where: { id: cita.id, noShowNoticeSentAt: null },

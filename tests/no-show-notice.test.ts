@@ -86,6 +86,20 @@ describe("avisar al paciente que no asistió", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("si ya tiene otra cita por venir (reagendó directo en la Agenda), no se le ofrece reagendar", async () => {
+    const e = await escenario();
+    await prisma.appointment.create({
+      data: {
+        clinicId: e.clinic.id, patientId: e.patient.id, professionalId: e.clinic.professionals[0].id, roomId: e.clinic.rooms[0].id,
+        service: "Limpieza", startTime: new Date(Date.now() + 7 * 86_400_000), endTime: new Date(Date.now() + 7 * 86_400_000 + 30 * 60_000), status: "confirmado",
+      },
+    });
+    const r = await notifyPatientOfNoShow({ clinic: e.clinic, appointmentId: e.cita.id });
+    expect(r).toMatchObject({ enviado: false });
+    expect((r as { motivo: string }).motivo).toMatch(/ya tiene otra cita/);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("si el envío falla, se libera la marca (se puede reintentar) y queda en Monitoreo sin el teléfono", async () => {
     const e = await escenario();
     send.mockRejectedValueOnce(new Error(`Meta rechazó el número ${e.patient.phone}`));
