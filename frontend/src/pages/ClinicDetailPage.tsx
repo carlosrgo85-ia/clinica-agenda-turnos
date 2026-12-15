@@ -1800,7 +1800,17 @@ function NumeroDeWhatsApp({ clinicId }: { clinicId: string }) {
       <Button type="button" variant="outline" size="sm" disabled={cargando} onClick={consultar}>
         {cargando ? "Consultando…" : estado ? "Volver a consultar" : "Consultar en Meta"}
       </Button>
-      {estado && (
+      {estado && estado.nombreNuevo && estado.nombreNuevo !== estado.nombreVerificado && (
+        <p role="note" style={{ fontSize: "0.9em", background: "var(--warning-bg, #fff6e5)", borderRadius: 8, padding: "8px 12px" }}>
+          <strong>El nombre nuevo («{estado.nombreNuevo}») todavía NO está aplicado:</strong> los pacientes siguen viendo «{estado.nombreVerificado ?? "—"}».{" "}
+          {estado.estadoDelNombreNuevo === "PENDING_REVIEW"
+            ? "Meta lo tiene en revisión: hay que esperar su respuesta."
+            : estado.estadoDelNombreNuevo === "DECLINED" || estado.estadoDelNombreNuevo === "EXPIRED"
+              ? "Meta lo rechazó o venció: hay que repetir la solicitud (cuidando el límite de 10 cambios cada 30 días)."
+              : "Meta no tiene nada en revisión, pero no se aplicó: lo más probable es que espere la verificación del negocio. Vuelve a consultar cuando esté aprobada; si ya lo está y sigue igual, abre un caso con el soporte de Meta."}
+        </p>
+      )}
+      {estado && (!estado.nombreNuevo || estado.nombreNuevo === estado.nombreVerificado) && (
         <p className="muted" style={{ fontSize: "0.9em", marginBottom: 0 }}>
           Si el «nombre visible aplicado» ya es el que esperabas, <strong>el cambio ya está hecho en Meta</strong>: lo que se ve en el celular depende de cómo
           lo muestra WhatsApp (mira desde un teléfono que no tenga el número guardado; si ya estaba guardado con otro nombre, se sigue viendo ese). Meta
