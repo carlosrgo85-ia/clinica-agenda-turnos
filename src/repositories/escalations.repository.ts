@@ -11,7 +11,7 @@ import { prisma } from "../db/client";
 
 /** `ClaudeAgentResponse.motivo_escalar` puede venir null; el enum no. */
 export function toEscalationReason(motivo: string | null | undefined): EscalationReason {
-  return motivo === "urgencia" || motivo === "consulta_clinica" ? motivo : "otro";
+  return motivo === "urgencia" || motivo === "consulta_clinica" || motivo === "consulta_de_tercero" ? motivo : "otro";
 }
 
 export function createEscalation(params: {

@@ -1795,6 +1795,8 @@ ninguna", que confirma o niega algo sobre un tercero (y puede ser falso: tal vez
 escriba desde su número. **No frena agendar para un familiar** (papá, hijo): eso sigue igual. Es una regla de prompt (probabilística);
 el test prueba que llega y se verificó con el modelo real.
 
+**Quien insiste en saber de otra persona se deriva a una persona del equipo (2026-12-14).** Se descartó pedir «preguntas de validación» (correo, fecha de nacimiento): son datos fáciles de conseguir, se pueden probar por fuerza bruta y un modelo no debe decidir una verificación; equivocarse es una falta seria de privacidad (datos de salud, LFPDPPP) y negar solo cuesta un paso más. Ahora, ante «¿María Nieves tiene cita?», el asistente no confirma ni niega nada y además de ofrecer agendarle una cita o que escriba desde su número, **menciona que una persona del equipo puede verificar su identidad**; si la persona insiste, dice ser familiar, tutor o representante, o acepta el ofrecimiento, **no revela nada**, avisa que pasa la solicitud y marca `escalar_a_humano` con el motivo nuevo **`consulta_de_tercero`** («Información de otra persona» en «Por atender», en el mail y en el reporte de derivaciones), para que el personal verifique por otro medio. **No pide ningún dato «para validar».** La solicitud guarda el mensaje textual de quien escribe (con el nombre de la persona por la que pregunta), como toda derivación. Regla de prompt (probabilística): medida con el modelo real, 12 de 12. Prueba: `tests/agent-turn.test.ts` («pide información de otra persona…»).
+
 ### Cita para otra persona: con qué número se registra y quién queda autorizado
 
 Al agendar para OTRA persona nueva (que no figura en "Personas de este WhatsApp"), el asistente pregunta —en el mismo mensaje que el

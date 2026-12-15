@@ -1853,6 +1853,7 @@ function detalleServicioSinCubrir(
 const MOTIVO_LABEL: Record<string, string> = {
   urgencia: "Urgencia",
   consulta_clinica: "Consulta que necesita criterio profesional",
+  consulta_de_tercero: "Pide información de otra persona (verificar su identidad)",
   otro: "Otro / no clasificado",
 };
 

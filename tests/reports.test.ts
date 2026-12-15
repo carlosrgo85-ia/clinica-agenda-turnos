@@ -1012,7 +1012,7 @@ describe("derivaciones a una persona", () => {
     expect(kpi(r, "horas_media")).toBe(2.8); // (0,5 + 5) / 2
     expect(kpi(r, "mas_vieja")).toBe(2);
     expect(kpi(r, "sin_avisar")).toBe(1);
-    expect(tabla(r, "por_motivo")).toEqual([["Urgencia", 1], ["Consulta clínica", 1], ["Otro motivo", 1]]);
+    expect(tabla(r, "por_motivo")).toEqual([["Urgencia", 1], ["Consulta clínica", 1], ["Información de otra persona", 0], ["Otro motivo", 1]]);
     expect(tabla(r, "tiempo_de_atencion").map((f) => f[1])).toEqual([1, 0, 1, 0, 1]);
   });
 

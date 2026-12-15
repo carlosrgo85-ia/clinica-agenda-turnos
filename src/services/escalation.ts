@@ -19,6 +19,7 @@ export function buildEscalationSummary(params: {
   const motivoLabel: Record<string, string> = {
     urgencia: "Urgencia",
     consulta_clinica: "Consulta clínica",
+    consulta_de_tercero: "Pide información de otra persona (verificar su identidad antes de darle nada)",
     otro: "Otro / no clasificado",
   };
 

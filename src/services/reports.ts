@@ -1331,7 +1331,7 @@ async function servicios(ctx: Contexto): Promise<ReportResult> {
 
 // --- Derivaciones a una persona ---
 
-const MOTIVO_DERIVACION: Record<string, string> = { urgencia: "Urgencia", consulta_clinica: "Consulta clínica", otro: "Otro motivo" };
+const MOTIVO_DERIVACION: Record<string, string> = { urgencia: "Urgencia", consulta_clinica: "Consulta clínica", consulta_de_tercero: "Información de otra persona", otro: "Otro motivo" };
 
 /**
  * Cuántas veces el asistente pasó la conversación a una persona, por qué y cuánto tardó la

@@ -1203,6 +1203,9 @@ enum EscalationReason {
   urgencia
   consulta_clinica
   otro
+  /// Alguien pide información (o una gestión) sobre OTRA persona desde un número que no es el suyo ni está autorizado (2026-12-14): el asistente no
+  /// revela nada y lo deriva para que el personal verifique su identidad.
+  consulta_de_tercero
 }
 
 enum AppointmentStatus {

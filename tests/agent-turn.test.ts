@@ -2248,3 +2248,22 @@ describe("la fecha de nacimiento que da la persona al agendar", () => {
     expect(txt).toContain("Luis [NACIMIENTO: registrada]");
   });
 });
+
+describe("pide información de otra persona desde un número que no es el suyo", () => {
+  it("la derivación queda guardada con su motivo propio y la respuesta no revela nada", async () => {
+    const { clinic, patient } = await crearClinica();
+    const { deps, llamadas } = fakeDeps({
+      respuestas: [respuesta({ escalar_a_humano: true, motivo_escalar: "consulta_de_tercero", respuesta_al_paciente: "Le paso su solicitud a una persona de nuestro equipo, que verificará su identidad y lo contactará." })],
+    });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "Soy su esposo, ¿a qué hora es la cita de María?" }, deps);
+    const e = await prisma.escalation.findFirstOrThrow({ where: { clinicId: clinic.id } });
+    expect(e.reason).toBe("consulta_de_tercero");
+    expect(llamadas.enviados[0]).toContain("verificará su identidad");
+  });
+
+  it("el motivo nuevo se reconoce y lo desconocido sigue siendo «otro»", async () => {
+    const { toEscalationReason } = await import("../src/repositories/escalations.repository");
+    expect(toEscalationReason("consulta_de_tercero")).toBe("consulta_de_tercero");
+    expect(toEscalationReason("algo_raro")).toBe("otro");
+  });
+});

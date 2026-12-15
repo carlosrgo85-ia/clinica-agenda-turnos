@@ -13,7 +13,7 @@ import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
 
-type Motivo = "urgencia" | "consulta_clinica" | "otro";
+type Motivo = "urgencia" | "consulta_clinica" | "otro" | "consulta_de_tercero";
 
 interface EscalationRow {
   id: string;
@@ -35,6 +35,7 @@ interface EscalationsResponse {
 const MOTIVO_LABEL: Record<Motivo, string> = {
   urgencia: "Urgencia",
   consulta_clinica: "Consulta profesional",
+  consulta_de_tercero: "Información de otra persona",
   otro: "Otro",
 };
 

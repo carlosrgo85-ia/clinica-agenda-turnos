@@ -7,7 +7,7 @@ export type Intent =
   | "confirmar"
   | "otro";
 
-export type MotivoEscalar = "urgencia" | "consulta_clinica" | "otro" | null;
+export type MotivoEscalar = "urgencia" | "consulta_clinica" | "otro" | "consulta_de_tercero" | null;
 
 /** Salida estructurada que devuelve Claude por cada mensaje interpretado. */
 export interface ClaudeAgentResponse {
