@@ -939,6 +939,7 @@ clínica que escribe primero necesita plantilla aprobada por Meta en cada WABA.
 - **Meta puede reclasificarla como Marketing** (como pasó con `aviso_configuracion`):
   el texto habla de lo que le corresponde al paciente según su última visita, sin
   ofertas ni cortesías de más. Si igual la marca, se pide la revisión de categoría.
+- **Una familia que comparte número recibe UN solo mensaje (2026-12-14):** el job agrupa por teléfono (`groupByPhone()`) y, con la MISMA plantilla `proximo_control`, pone en `{{1}}` los nombres juntos («Juan, Ana y María»; `joinNames()`, con más de 5, «y N más») y en `{{3}}` la nota si todos tienen la misma o «control». Los que comparten número y también les toca ahora entran aunque el tope de la corrida ya esté lleno (para no partir la familia). Quien tiene «No contactar», «Sin notificaciones» o una cita por venir no aparece en el mensaje y no bloquea a los demás. Cada integrante queda marcado y auditado (`patient.outreach_sent`, con `agrupados`); el historial lleva el mensaje una vez; si el envío falla se liberan todos. **Con varios nombres el texto de la plantilla queda en singular** («su próximo control»), aceptado a propósito para no crear otra plantilla. Pruebas: `tests/next-visit.test.ts` («una familia que comparte número…»).
 - Un mensaje por sugerencia, **reclamado antes de enviar** (UPDATE condicionado), así
   dos corridas no le escriben dos veces; si el envío falla se libera y **se corta la
   tanda de esa clínica con UN solo evento** en Monitoreo (con la plantilla sin

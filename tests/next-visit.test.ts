@@ -356,3 +356,74 @@ describe("los muy vencidos se contactan de a poco", () => {
     expect(new Set(llamadas.map((l) => l.to)).size).toBe(15);
   });
 });
+
+describe("una familia que comparte número recibe UN solo mensaje", () => {
+  const mismoNumero = async (c: C, telefono: string, nombres: string[], over?: Record<string, unknown>) => {
+    const filas = [];
+    for (const first of nombres) {
+      filas.push(
+        await prisma.patient.create({
+          data: { clinicId: c.id, phone: telefono, name: `${first} Pérez`, firstName: first, lastName: "Pérez", suggestedNextVisitDate: new Date("2030-06-20T00:00:00Z"), ...(over ?? {}) },
+        })
+      );
+    }
+    return filas;
+  };
+
+  it("juntos en el nombre de la plantilla, una sola vez por número, y todos quedan marcados", async () => {
+    const { joinNames } = await import("../src/services/next-visit");
+    expect(joinNames(["Juan"])).toBe("Juan");
+    expect(joinNames(["Juan", "Ana"])).toBe("Juan y Ana");
+    expect(joinNames(["Juan", "Ana", "María"])).toBe("Juan, Ana y María");
+    expect(joinNames(["A", "B", "C", "D", "E", "F", "G"])).toBe("A, B, C, D, E y 2 más");
+
+    const c = await clinica();
+    const familia = await mismoNumero(c, "5215500001111", ["Juan", "Ana", "María"]);
+    const sola = await paciente(c, { first: "Luis" });
+    const { deps, llamadas } = fakeSend();
+    expect(await runNextVisitOutreach(AHORA, deps, { clinicIds: [c.id] })).toBe(2); // dos mensajes: la familia y Luis
+    const deLaFamilia = llamadas.find((l) => l.to === "5215500001111")!;
+    expect(deLaFamilia.template).toBe("proximo_control");
+    expect(deLaFamilia.params[0]).toBe("Juan, Ana y María");
+    expect(llamadas.filter((l) => l.to === "5215500001111")).toHaveLength(1);
+    expect(llamadas.find((l) => l.to === sola.phone)!.params[0]).toBe(`${sola.firstName}`);
+    const marcados = await prisma.patient.findMany({ where: { id: { in: familia.map((f) => f.id) } } });
+    expect(marcados.every((p) => p.nextVisitOutreachSentAt !== null)).toBe(true);
+    // El historial lleva el mensaje una sola vez.
+    expect(await prisma.conversationMessage.count({ where: { clinicId: c.id, patientPhone: "5215500001111" } })).toBe(1);
+    // Otra pasada: nadie más.
+    expect(await runNextVisitOutreach(new Date(AHORA.getTime() + 3600_000), deps, { clinicIds: [c.id] })).toBe(0);
+  });
+
+  it("quien pidió que no lo contactemos o ya tiene cita no aparece en el mensaje, y los demás sí", async () => {
+    const c = await clinica();
+    const [juan, ana] = await mismoNumero(c, "5215500002222", ["Juan", "Ana"]);
+    await mismoNumero(c, "5215500002222", ["Pedro"], { outreachOptOut: true });
+    await mismoNumero(c, "5215500002222", ["Rosa"], { notificationsOff: true });
+    const conCita = (await mismoNumero(c, "5215500002222", ["Sofía"]))[0];
+    await cita(c, conCita.id, "2030-07-01T10:00:00Z");
+    const { deps, llamadas } = fakeSend();
+    await runNextVisitOutreach(AHORA, deps, { clinicIds: [c.id] });
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0].params[0]).toBe("Juan y Ana");
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: juan.id } })).nextVisitOutreachSentAt).not.toBeNull();
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: ana.id } })).nextVisitOutreachSentAt).not.toBeNull();
+  });
+
+  it("si el envío falla, se liberan todos los de la familia y se corta la tanda", async () => {
+    const c = await clinica();
+    const familia = await mismoNumero(c, "5215500003333", ["Juan", "Ana"]);
+    const { deps } = fakeSend({ falla: true });
+    expect(await runNextVisitOutreach(AHORA, deps, { clinicIds: [c.id] })).toBe(0);
+    const despues = await prisma.patient.findMany({ where: { id: { in: familia.map((f) => f.id) } } });
+    expect(despues.every((p) => p.nextVisitOutreachSentAt === null)).toBe(true);
+  });
+
+  it("la familia no se parte por el tope de la corrida: los compañeros del mismo número entran aunque el límite ya esté lleno", async () => {
+    const c = await clinica();
+    await mismoNumero(c, "5215500004444", ["Juan"]);
+    await mismoNumero(c, "5215500004444", ["Ana"]);
+    const ds = await findPatientsDueForOutreach({ clinicId: c.id, timezone: c.timezone, leadDays: 14, now: AHORA, limit: 1 });
+    expect(ds.map((d) => d.firstName).sort()).toEqual(["Ana", "Juan"]);
+  });
+});

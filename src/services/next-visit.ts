@@ -110,7 +110,40 @@ export async function findPatientsDueForOutreach(params: {
     }
   }
 
-  return [...recientes, ...muyVencidos] as DuePatient[];
+  const elegidos = [...recientes, ...muyVencidos];
+
+  // FAMILIA (2026-12-14): quienes comparten número y también les toca ahora se suman, aunque se pase del tope o los haya dejado afuera el tope, para
+  // que el job les escriba en UN solo mensaje y no se parta la familia entre corridas. Cumplen los mismos filtros (no «No contactar», sin cita por venir…).
+  if (elegidos.length > 0) {
+    const companeros = await prisma.patient.findMany({
+      where: {
+        ...base,
+        phone: { in: [...new Set(elegidos.map((p) => p.phone))] },
+        id: { notIn: elegidos.map((p) => p.id) },
+        suggestedNextVisitDate: { not: null, lte: limiteDate },
+      },
+      orderBy: [{ suggestedNextVisitDate: "asc" }, { createdAt: "asc" }],
+      select,
+    });
+    elegidos.push(...companeros);
+  }
+  return elegidos as DuePatient[];
+}
+
+/** «Juan», «Juan y Ana», «Juan, Ana y María»; con muchos, los primeros y «y N más» (un parámetro de plantilla no puede ser larguísimo). */
+export function joinNames(names: string[], max = 5): string {
+  const limpios = names.map((n) => n.trim()).filter(Boolean);
+  const unicos = limpios.filter((n, i) => limpios.indexOf(n) === i);
+  if (unicos.length <= 1) return unicos[0] ?? "";
+  if (unicos.length > max) return `${unicos.slice(0, max).join(", ")} y ${unicos.length - max} más`;
+  return `${unicos.slice(0, -1).join(", ")} y ${unicos[unicos.length - 1]}`;
+}
+
+/** Junta a los pacientes que comparten número: un grupo por teléfono, en el orden en que aparecen. */
+export function groupByPhone<T extends { phone: string }>(rows: T[]): T[][] {
+  const grupos = new Map<string, T[]>();
+  for (const r of rows) grupos.set(r.phone, [...(grupos.get(r.phone) ?? []), r]);
+  return [...grupos.values()];
 }
 
 /**

@@ -3,7 +3,7 @@ import { prisma } from "../db/client";
 import { listActiveClinics, appendConversationMessage } from "../repositories/clinics.repository";
 import { recordSystemAudit } from "../services/audit";
 import { recordSystemEvent, describeError, SYSTEM_EVENT_KINDS } from "../services/system-events";
-import { findPatientsDueForOutreach, sanitizeTemplateParam } from "../services/next-visit";
+import { findPatientsDueForOutreach, groupByPhone, joinNames, sanitizeTemplateParam } from "../services/next-visit";
 import { patientNameParts } from "../services/patient-admin";
 import { clinicMinutesFromMidnight } from "../services/time";
 import { clinicWhatsAppCreds, sendTemplateMessage } from "../services/whatsapp";
@@ -75,56 +75,65 @@ export async function runNextVisitOutreach(
         now,
       });
 
-      for (const p of pacientes) {
-        // Se reclama antes de enviar: sin esto, dos corridas superpuestas le
-        // escribirían dos veces al mismo paciente.
-        const { count } = await prisma.patient.updateMany({
-          where: { id: p.id, nextVisitOutreachSentAt: null },
-          data: { nextVisitOutreachSentAt: now },
-        });
-        if (count === 0) continue;
+      // Un MENSAJE por número: la familia que comparte un WhatsApp recibe un solo aviso con los nombres de todos los que les toca (la plantilla es la
+      // misma, `proximo_control`: donde va el nombre van los nombres juntos). Con una sola persona es exactamente lo de siempre.
+      let cortar = false;
+      for (const grupo of groupByPhone(pacientes)) {
+        if (cortar) break;
+        // Se reclama antes de enviar: sin esto, dos corridas superpuestas le escribirían dos veces. Solo se manda por los que se reclamaron.
+        const reclamados: typeof grupo = [];
+        for (const p of grupo) {
+          const { count } = await prisma.patient.updateMany({
+            where: { id: p.id, nextVisitOutreachSentAt: null },
+            data: { nextVisitOutreachSentAt: now },
+          });
+          if (count > 0) reclamados.push(p);
+        }
+        if (reclamados.length === 0) continue;
 
-        const nombre = sanitizeTemplateParam(
-          p.firstName ?? patientNameParts({ name: p.name, firstName: null, lastName: null }).firstName,
-          "paciente"
+        const nombres = reclamados.map((p) =>
+          sanitizeTemplateParam(p.firstName ?? patientNameParts({ name: p.name, firstName: null, lastName: null }).firstName, "paciente")
         );
+        // De qué es la próxima cita: si todos tienen la misma nota, esa; si no, «control».
+        const notas = new Set(reclamados.map((p) => sanitizeTemplateParam(p.suggestedNextVisitNote ?? "", "control")));
         const params = [
-          nombre,
+          sanitizeTemplateParam(joinNames(nombres), "paciente", 120),
           sanitizeTemplateParam(clinic.name, "la clínica", 80),
-          sanitizeTemplateParam(p.suggestedNextVisitNote ?? "", "control"),
+          notas.size === 1 ? [...notas][0] : "control",
         ];
 
         try {
-          await deps.send(clinicWhatsAppCreds(clinic), p.phone, clinic.nextVisitTemplateName, "es", params);
+          await deps.send(clinicWhatsAppCreds(clinic), reclamados[0].phone, clinic.nextVisitTemplateName, "es", params);
         } catch (error) {
-          // Se libera para reintentar, y se corta la tanda: con la plantilla sin
-          // aprobar fallaría para todos y llenaría Monitoreo de lo mismo.
-          await prisma.patient.update({ where: { id: p.id }, data: { nextVisitOutreachSentAt: null } });
+          // Se liberan todos para reintentar, y se corta la tanda: con la plantilla sin aprobar fallaría para todos y llenaría Monitoreo de lo mismo.
+          await prisma.patient.updateMany({ where: { id: { in: reclamados.map((p) => p.id) } }, data: { nextVisitOutreachSentAt: null } });
           await recordSystemEvent({
             kind: SYSTEM_EVENT_KINDS.WHATSAPP_ENVIO,
             clinicId: clinic.id,
             message: `Próxima cita sugerida (plantilla ${clinic.nextVisitTemplateName}): ${describeError(error)}`,
           });
+          cortar = true;
           break;
         }
 
         enviados += 1;
-        // Se le escribió a un paciente por iniciativa de la clínica: queda registrado.
-        await recordSystemAudit({
-          origin: "sistema",
-          clinicId: clinic.id,
-          action: "patient.outreach_sent",
-          resourceType: "patients",
-          resourceId: p.id,
-          details: { plantilla: clinic.nextVisitTemplateName },
-        });
-        // Lo que se le mandó, en el historial: cuando responda, el asistente
-        // tiene que saber a qué está contestando.
+        // Se le escribió a pacientes por iniciativa de la clínica: queda registrado, uno por persona.
+        for (const p of reclamados) {
+          await recordSystemAudit({
+            origin: "sistema",
+            clinicId: clinic.id,
+            action: "patient.outreach_sent",
+            resourceType: "patients",
+            resourceId: p.id,
+            details: { plantilla: clinic.nextVisitTemplateName, ...(reclamados.length > 1 ? { agrupados: reclamados.length } : {}) },
+          });
+        }
+        // Lo que se le mandó, en el historial: cuando responda, el asistente tiene que saber a qué está contestando.
         const texto = renderTemplateBody(clinic.nextVisitTemplateName, params);
         if (texto) {
           await appendConversationMessage({
             clinicId: clinic.id,
-            patientPhone: p.phone,
+            patientPhone: reclamados[0].phone,
             role: "assistant",
             content: texto,
           }).catch((error) => console.error("No se pudo guardar el mensaje de contacto en el historial:", error));
