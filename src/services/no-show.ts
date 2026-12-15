@@ -1,6 +1,7 @@
 import { prisma } from "../db/client";
 import { recordAppointmentEvent } from "./appointment-events";
 import type { Appointment } from "@prisma/client";
+import { updatePatientStage } from "../repositories/patients.repository";
 
 /**
  * «No asistió» (2026-12-14): una persona de la clínica marca que el paciente NO fue a su cita.
@@ -59,7 +60,36 @@ export async function markAppointmentNoShow(params: {
       details: cita.status === "atendido" ? { eraAutomaticaAtendida: true } : undefined,
     });
     return { ok: true as const, appointment, yaEstabaMarcada: false };
+  }).then(async (r) => {
+    // CRM: si el paciente no tiene otra cita confirmada por venir, su etapa pasa a «No asistió» (punto de partida para reagendarlo). Fuera de la
+    // transacción y sin poder fallarla: la etapa es información, no parte del cambio de la cita.
+    if (r.ok && !r.yaEstabaMarcada) await syncStageAfterNoShow({ clinicId: params.clinicId, patientId: r.appointment.patientId, userId: params.userId, now, marcar: true });
+    return r;
   });
+}
+
+/**
+ * Ajusta la etapa del CRM después de marcar o deshacer un «no asistió».
+ * - Marcar: de «cita agendada / confirmada / cumplida» a «no_asistio», solo si no hay otra cita confirmada por venir.
+ * - Deshacer: de «no_asistio» de vuelta a «turno_agendado» (la cita vuelve a estar confirmada, pendiente de marcar).
+ */
+async function syncStageAfterNoShow(params: { clinicId: string; patientId: string; userId?: string | null; now: Date; marcar: boolean }): Promise<void> {
+  try {
+    const paciente = await prisma.patient.findFirst({ where: { id: params.patientId, clinicId: params.clinicId }, select: { stage: true } });
+    if (!paciente) return;
+    if (params.marcar) {
+      if (paciente.stage !== "turno_agendado" && paciente.stage !== "turno_confirmado" && paciente.stage !== "atendido") return;
+      const otra = await prisma.appointment.count({
+        where: { clinicId: params.clinicId, patientId: params.patientId, status: "confirmado", startTime: { gt: params.now } },
+      });
+      if (otra > 0) return;
+      await updatePatientStage(params.patientId, "no_asistio", { origin: "panel", userId: params.userId ?? null, motivo: "no_asistio" });
+    } else if (paciente.stage === "no_asistio") {
+      await updatePatientStage(params.patientId, "turno_agendado", { origin: "panel", userId: params.userId ?? null, motivo: "no_asistio_deshecho" });
+    }
+  } catch (error) {
+    console.error(`No se pudo actualizar la etapa del paciente ${params.patientId} tras «no asistió»:`, error);
+  }
 }
 
 /** Deshace «no asistió» (un click equivocado): la cita vuelve a `confirmado`. */
@@ -81,5 +111,8 @@ export async function unmarkAppointmentNoShow(params: {
       actorUserId: params.userId ?? null,
     });
     return { ok: true as const, appointment, yaEstabaMarcada: false };
+  }).then(async (r) => {
+    if (r.ok) await syncStageAfterNoShow({ clinicId: params.clinicId, patientId: r.appointment.patientId, userId: params.userId, now: new Date(), marcar: false });
+    return r;
   });
 }

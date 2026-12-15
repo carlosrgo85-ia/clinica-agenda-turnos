@@ -291,7 +291,9 @@ export type StageChangeReason =
   | "turno_agendado"
   | "cancelacion"
   | "asistencia_confirmada"
-  | "seguimiento_automatico";
+  | "seguimiento_automatico"
+  | "no_asistio"
+  | "no_asistio_deshecho";
 
 /**
  * Quién y por qué cambia la etapa. **Obligatorio**: cada cambio de etapa del CRM se

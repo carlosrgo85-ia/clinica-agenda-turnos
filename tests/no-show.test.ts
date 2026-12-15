@@ -116,3 +116,37 @@ describe("paquetes", () => {
     expect(await cap()).toMatchObject({ used: 0, reserved: 1, available: 2 });
   });
 });
+
+describe("la etapa del CRM", () => {
+  it("al marcar «No asistió» pasa a «no_asistio» (con auditoría) si no tiene otra cita por venir; al deshacer vuelve a «turno_agendado»", async () => {
+    const e = await escenario();
+    await prisma.patient.update({ where: { id: e.patient.id }, data: { stage: "turno_agendado" } });
+    await markAppointmentNoShow({ clinicId: e.clinic.id, appointmentId: e.cita.id, userId: "u1", now: DESPUES });
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: e.patient.id } })).stage).toBe("no_asistio");
+    const filas = await prisma.auditLog.findMany({ where: { clinicId: e.clinic.id, action: "patient.stage_change" } });
+    expect(filas.map((f) => f.details)).toContainEqual({ desde: "turno_agendado", hasta: "no_asistio", motivo: "no_asistio" });
+
+    await unmarkAppointmentNoShow({ clinicId: e.clinic.id, appointmentId: e.cita.id, userId: "u1" });
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: e.patient.id } })).stage).toBe("turno_agendado");
+  });
+
+  it("si ya tiene otra cita confirmada por venir, la etapa no cambia", async () => {
+    const e = await escenario();
+    await prisma.patient.update({ where: { id: e.patient.id }, data: { stage: "turno_agendado" } });
+    await prisma.appointment.create({
+      data: {
+        clinicId: e.clinic.id, patientId: e.patient.id, professionalId: e.clinic.professionals[0].id, roomId: e.clinic.rooms[0].id,
+        service: "Control", startTime: new Date("2030-07-01T10:00:00Z"), endTime: new Date("2030-07-01T10:30:00Z"), status: "confirmado",
+      },
+    });
+    await markAppointmentNoShow({ clinicId: e.clinic.id, appointmentId: e.cita.id, userId: "u1", now: DESPUES });
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: e.patient.id } })).stage).toBe("turno_agendado");
+  });
+
+  it("no pisa etapas que no corresponden (interesado, cancelado)", async () => {
+    const e = await escenario();
+    await prisma.patient.update({ where: { id: e.patient.id }, data: { stage: "interesado" } });
+    await markAppointmentNoShow({ clinicId: e.clinic.id, appointmentId: e.cita.id, userId: "u1", now: DESPUES });
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: e.patient.id } })).stage).toBe("interesado");
+  });
+});

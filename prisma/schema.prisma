@@ -959,6 +959,8 @@ enum PatientStage {
   turno_confirmado
   atendido
   cancelado
+  /// Faltó a su última cita (2026-12-15): se pone al marcar «No asistió» si no tiene otra cita confirmada por venir. Es el punto de partida para reagendarlo.
+  no_asistio
 }
 
 /// Registro de CRM por cliente/paciente y por clínica.

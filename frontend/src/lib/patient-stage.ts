@@ -6,4 +6,5 @@ export const STAGE_LABELS: Record<string, string> = {
   turno_confirmado: "Cita confirmada",
   atendido: "Cita cumplida (automático)",
   cancelado: "Cancelado",
+  no_asistio: "No asistió",
 };

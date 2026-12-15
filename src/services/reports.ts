@@ -212,7 +212,7 @@ interface Contexto {
  * atendieron, cuántas se cancelaron y por quién, cuántas están sin confirmar. Funciona con
  * lo histórico porque sale de la propia cita.
  */
-const ETAPAS = ["nuevo_contacto", "interesado", "turno_agendado", "turno_confirmado", "atendido", "cancelado"] as const;
+const ETAPAS = ["nuevo_contacto", "interesado", "turno_agendado", "turno_confirmado", "atendido", "cancelado", "no_asistio"] as const;
 const ETAPA_LABELS: Record<(typeof ETAPAS)[number], string> = {
   nuevo_contacto: "Nuevo contacto",
   interesado: "Interesado",
@@ -220,6 +220,7 @@ const ETAPA_LABELS: Record<(typeof ETAPAS)[number], string> = {
   turno_confirmado: "Cita confirmada",
   atendido: "Cita cumplida (automático)",
   cancelado: "Cancelado",
+  no_asistio: "No asistió",
 };
 
 async function resumen(ctx: Contexto): Promise<ReportResult> {
