@@ -134,6 +134,42 @@ export async function fetchPhoneNumberStatus(creds: { token: string; phoneNumber
   };
 }
 
+/** Lo que Meta contesta al registrar, traducido: los códigos de la API de registro más comunes. */
+const REGISTER_ERRORS: Record<number, string> = {
+  133005: "El PIN no coincide con el de verificación en dos pasos que ya tiene este número. Si no lo recuerdas, hay que restablecerlo desde el administrador de WhatsApp.",
+  133006: "Meta pide verificar primero el número de teléfono.",
+  133008: "Se probaron demasiados PIN: Meta bloqueó los intentos por un rato. Espera e inténtalo más tarde.",
+  133009: "El PIN se probó demasiado rápido: espera unos minutos antes de volver a intentar.",
+  133010: "Meta dice que este número no está registrado todavía.",
+};
+
+/**
+ * Registra el número en la API de la Nube (`POST /<phone-number-id>/register` con el PIN de verificación en dos pasos). Es el paso que Meta exige DESPUÉS de
+ * aprobar un cambio de nombre visible: sin él el nombre nuevo no se aplica (hay 14 días desde la aprobación). **El PIN no se guarda ni se loguea**; los
+ * tokens se tapan en los errores. Lanza con un mensaje en español si Meta rechaza.
+ */
+export async function registerPhoneNumber(creds: { token: string; phoneNumberId: string }, pin: string): Promise<void> {
+  if (!/^\d{6}$/.test(pin)) throw new Error("El PIN tiene que ser de 6 dígitos.");
+  const response = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(creds.phoneNumberId)}/register`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${creds.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+  });
+  if (response.ok) return;
+
+  const crudo = await response.text();
+  let codigo: number | null = null;
+  try {
+    codigo = (JSON.parse(crudo) as { error?: { code?: number } }).error?.code ?? null;
+  } catch {
+    // No era JSON: se informa el texto (tapado).
+  }
+  const explicacion = codigo !== null ? REGISTER_ERRORS[codigo] : undefined;
+  // El PIN nunca viaja en el mensaje: aunque Meta lo repitiera, se tapa.
+  const seguro = redactTokens(crudo.replaceAll(pin, "••••••")).slice(0, 300);
+  throw new Error(explicacion ?? `Meta devolvió ${response.status} al registrar el número: ${seguro}`);
+}
+
 /** El archivo que mandó el paciente pesa más de lo que se acepta: no se descarga. */
 export class MediaTooLargeError extends Error {
   constructor(public readonly bytes: number) {

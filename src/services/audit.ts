@@ -228,6 +228,7 @@ export const ROUTE_ACTIONS: Record<string, string> = {
   "PUT /platform/clinics/:id": "clinic.update",
   "PUT /platform/clinics/:id/membership": "clinic.membership_update",
   "POST /platform/clinics/:id/whatsapp/templates": "clinic.whatsapp_templates_sync",
+  "POST /platform/clinics/:id/whatsapp/register": "clinic.whatsapp_register",
   "POST /platform/google-oauth/verify": "platform.google_oauth_verify",
   "PUT /platform/google-oauth": "platform.google_oauth_update",
   "DELETE /platform/google-oauth": "platform.google_oauth_delete",
@@ -313,6 +314,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "platform.google_oauth_update": "Cambió la app de Google de la plataforma",
   "platform.google_oauth_delete": "Quitó la app de Google de la plataforma",
   "platform.google_oauth_verify": "Verificó la app de Google contra Google",
+  "clinic.whatsapp_register": "Registró el número de WhatsApp en Meta (para aplicar un cambio de nombre)",
   "platform.cost_rate_set": "Cargó una tarifa de costos",
   "platform.cost_rate_delete": "Borró una tarifa de costos",
   "platform.fx_rate_set": "Cargó un tipo de cambio",
@@ -393,7 +395,7 @@ export function deriveFromRoute(method: string, pattern: string, params: Record<
 // --- Qué se cambió (sin valores) ---
 
 /** Campos cuyo NOMBRE ni siquiera se registra: hablan de credenciales. */
-const SENSITIVE_FIELD = /pass(word)?|token|secret|credential|private_?key|^value$/i;
+const SENSITIVE_FIELD = /pass(word)?|token|secret|credential|private_?key|^pin$|^value$/i;
 
 /**
  * Los NOMBRES de los campos que vinieron en el cuerpo, sin sus valores y sin los de

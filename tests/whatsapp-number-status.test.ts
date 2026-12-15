@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchPhoneNumberStatus } from "../src/services/whatsapp";
+import { fetchPhoneNumberStatus, registerPhoneNumber } from "../src/services/whatsapp";
 
 /** Consulta de solo lectura del número en Meta: nombre aplicado, estado de la revisión y calidad; sin filtrar el token. */
 
@@ -47,5 +47,36 @@ describe("estado del número en Meta", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respuesta(401, { error: { message: `Invalid OAuth access token ${creds.token}` } })));
     await expect(fetchPhoneNumberStatus(creds)).rejects.toThrow(/401/);
     await expect(fetchPhoneNumberStatus(creds)).rejects.not.toThrow(new RegExp(creds.token));
+  });
+});
+
+describe("registrar el número (aplicar un cambio de nombre)", () => {
+  it("manda el PIN en el cuerpo, el token en la cabecera, y no devuelve nada si sale bien", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(200, { success: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(registerPhoneNumber(creds, "123456")).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("/123456789/register");
+    expect((init as { method: string }).method).toBe("POST");
+    expect(JSON.parse((init as { body: string }).body)).toEqual({ messaging_product: "whatsapp", pin: "123456" });
+    expect(String(url)).not.toContain("123456\"");
+  });
+
+  it("rechaza un PIN que no es de 6 dígitos sin llamar a Meta", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const malo of ["12345", "1234567", "abcdef", ""]) await expect(registerPhoneNumber(creds, malo)).rejects.toThrow(/6 dígitos/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("traduce los errores conocidos de Meta y nunca devuelve el PIN ni el token", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respuesta(400, { error: { code: 133005, message: `PIN 654321 incorrecto con ${creds.token}` } })));
+    await expect(registerPhoneNumber(creds, "654321")).rejects.toThrow(/no coincide con el de verificación en dos pasos/);
+
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respuesta(500, { error: { code: 1, message: `falló con PIN 654321 y token ${creds.token}` } })));
+    const error = await registerPhoneNumber(creds, "654321").catch((e: Error) => e);
+    expect((error as Error).message).toContain("500");
+    expect((error as Error).message).not.toContain("654321");
+    expect((error as Error).message).not.toContain(creds.token);
   });
 });

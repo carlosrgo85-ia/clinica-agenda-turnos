@@ -32,7 +32,7 @@ import { isValidPrivacyNoticeUrl } from "../services/privacy-notice";
 import { buildConversationCosts, buildCostSummary, buildInventory, parseCostRange, validateRateInput } from "../services/costs";
 import { dateKeyToUtcMidnight } from "../services/time";
 import { encryptToken } from "../services/crypto";
-import { clinicWhatsAppCreds, fetchPhoneNumberStatus } from "../services/whatsapp";
+import { clinicWhatsAppCreds, fetchPhoneNumberStatus, registerPhoneNumber } from "../services/whatsapp";
 import {
   CLINIC_TEMPLATES,
   ensureClinicTemplates,
@@ -626,6 +626,35 @@ platformRouter.get(
       res.json(await fetchPhoneNumberStatus({ token, phoneNumberId }));
     } catch (error) {
       res.status(502).json({ error: error instanceof Error ? error.message : "No se pudo consultar el número en Meta." });
+    }
+  }
+);
+
+/**
+ * Registra el número en la API de la Nube con el PIN de verificación en dos pasos. Es el paso que Meta pide después de aprobar un cambio de nombre
+ * visible (hay 14 días): sin él el nombre nuevo no se aplica. Body: `{ pin }` (6 dígitos). **El PIN no se guarda ni se audita** (la auditoría solo
+ * guarda nombres de campos).
+ */
+platformRouter.post(
+  "/clinics/:id/whatsapp/register",
+  requirePermission(PERMISSIONS.CLINICAS_EDITAR),
+  async (req, res) => {
+    const pin = (req.body as { pin?: unknown } | undefined)?.pin;
+    if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+      res.status(400).json({ error: "El PIN tiene que ser de 6 dígitos." });
+      return;
+    }
+    const clinic = await findClinicWithWhatsAppCreds(req.params.id);
+    if (!clinic) {
+      res.status(404).json({ error: "Clínica no encontrada" });
+      return;
+    }
+    try {
+      const { token, phoneNumberId } = clinicWhatsAppCreds(clinic);
+      await registerPhoneNumber({ token, phoneNumberId }, pin);
+      res.json({ ok: true });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : "No se pudo registrar el número." });
     }
   }
 );

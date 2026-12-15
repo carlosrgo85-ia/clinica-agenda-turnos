@@ -1763,6 +1763,34 @@ function NumeroDeWhatsApp({ clinicId }: { clinicId: string }) {
   const [estado, setEstado] = useState<NumeroStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [pin, setPin] = useState("");
+  const [registrando, setRegistrando] = useState(false);
+
+  /** El paso que Meta pide DESPUÉS de aprobar un cambio de nombre (hay 14 días): registrar el número con el PIN de verificación en dos pasos. */
+  const registrar = async () => {
+    if (!/^\d{6}$/.test(pin)) {
+      toast.error("El PIN tiene que ser de 6 dígitos.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Se va a registrar el número en Meta con ese PIN para aplicar el nombre nuevo. Si el número ya tiene un PIN de verificación en dos pasos, tiene que ser ese mismo; " +
+          "si no tiene, este queda como su PIN (anótalo). ¿Continuar?"
+      )
+    )
+      return;
+    setRegistrando(true);
+    try {
+      await api.post(`/platform/clinics/${clinicId}/whatsapp/register`, { pin });
+      setPin("");
+      toast.success("Número registrado. Meta puede tardar unos minutos en aplicar el nombre: vuelve a consultar.");
+      consultar();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo registrar el número");
+    } finally {
+      setRegistrando(false);
+    }
+  };
 
   const consultar = () => {
     setError(null);
@@ -1809,6 +1837,30 @@ function NumeroDeWhatsApp({ clinicId }: { clinicId: string }) {
               ? "Meta lo rechazó o venció: hay que repetir la solicitud (cuidando el límite de 10 cambios cada 30 días)."
               : "Meta no tiene nada en revisión, pero no se aplicó: lo más probable es que espere la verificación del negocio. Vuelve a consultar cuando esté aprobada; si ya lo está y sigue igual, abre un caso con el soporte de Meta."}
         </p>
+      )}
+      {estado && estado.nombreNuevo && estado.nombreNuevo !== estado.nombreVerificado && estado.estadoDelNombreNuevo !== "PENDING_REVIEW" && (
+        <div className="field" style={{ maxWidth: 360 }}>
+          <Label htmlFor="registro-pin">PIN de verificación en dos pasos (6 dígitos)</Label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Input
+              id="registro-pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={6}
+              placeholder="••••••"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+            <Button type="button" disabled={registrando || pin.length !== 6} onClick={registrar}>
+              {registrando ? "Registrando…" : "Registrar y aplicar el nombre"}
+            </Button>
+          </div>
+          <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>
+            Meta pide este paso después de aprobar el nombre y da <strong>14 días</strong> desde la aprobación. Si el número ya tiene un PIN de dos pasos, escribe ese; si
+            no tiene, el que pongas queda como su PIN. El PIN no se guarda en Pontic.
+          </p>
+        </div>
       )}
       {estado && (!estado.nombreNuevo || estado.nombreNuevo === estado.nombreVerificado) && (
         <p className="muted" style={{ fontSize: "0.9em", marginBottom: 0 }}>
