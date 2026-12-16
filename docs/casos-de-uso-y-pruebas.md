@@ -1312,3 +1312,16 @@ cambia su cobertura a **Auto**.
 | AG-05 | Primera cita de un paciente nuevo | Etiqueta «1ª vez» (no para uno migrado con historia previa) |
 | AG-06 | Paciente con faltas o con datos por cargar | «N faltas» y «datos»; al pasar el mouse, el detalle |
 | AG-07 | Cita de 15 o 30 minutos | Solo el icono; las etiquetas están en el tooltip |
+
+## Grupos de clínicas (GR)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| GR-01 | Super-admin crea un grupo con 25 % y le agrega dos clínicas | Aparecen en Catálogos → Grupos; la más antigua figura como «Principal» |
+| GR-02 | Crear un usuario del grupo | Recibe la invitación; al entrar elige sede en la franja de arriba y ve la Agenda de la elegida |
+| GR-03 | El usuario de grupo intenta abrir una clínica ajena o `/platform/...` | 403 (no es plataforma) |
+| GR-04 | Cambiar de sede en el selector | Todas las pantallas pasan a la otra clínica; ningún dato de la anterior queda a la vista |
+| GR-05 | Detalle de la 2.ª clínica → Membresía | Muestra el precio de grupo sugerido; «Aplicar» lo guarda como precio especial con su motivo, y queda en el historial |
+| GR-06 | La clínica principal | No muestra descuento |
+| GR-07 | Sacar una clínica del grupo | El usuario de grupo pierde el acceso al instante |
+| GR-08 | Usuario de una sola clínica del grupo | Sigue viendo solo la suya |

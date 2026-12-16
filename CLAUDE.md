@@ -1273,6 +1273,18 @@ Decisiones que no son obvias:
 horas perdidas por la anticipación mínima) y, después, un chat que use estas mismas consultas como herramientas fijas.
 La pantalla no tiene tests (las reglas sí: `tests/reports.test.ts`).
 
+## Grupos de clínicas: un dueño con varias (2026-12-15, fase 1)
+
+Para vender a un dueño con varias clínicas. Plan completo (3 fases) en la rama `feature/grupo-de-clinicas`; **esta es la fase 1**. Decidido: el grupo es un **vínculo técnico y una regla de precio, NO una entidad de facturación**: cada clínica conserva su contrato y su membresía, y los datos (pacientes, conversaciones) siguen aislados por clínica. Un cobro único de grupo espera a la pasarela de pagos (`payments.ts` es un stub; no hay Stripe).
+
+- **Modelo**: `ClinicGroup` (nombre único, `additionalClinicDiscountPct` 0 a 90), `Clinic.groupId` (null = independiente: todo igual que antes) y `User.groupId`. Un CHECK impide un usuario de clínica Y de grupo a la vez.
+- **Tres tipos de usuario**: plataforma (`clinicId` y `groupId` null), de una clínica, **de un grupo** (`clinicId` null y `groupId` con valor: entra a TODAS las clínicas del grupo con los permisos del rol de sistema «Admin de grupo», `ensureGroupAdminRole()`, y a ninguna otra). **`clinicId` null NO significa plataforma**: usar `isPlatformUser()` (backend `middleware/authorize.ts`, frontend `auth/AuthContext.tsx`); `requireSuperAdmin` lo usa, así que un usuario de grupo recibe 403 en `/platform`. `canAccessClinic()` es la única decisión de acceso (`requirePermission`, `userCanAccessClinic`); `authenticate` carga `groupClinicIds` en cada pedido, así que sacar una clínica del grupo rige al instante. El usuario de una sola clínica del grupo (la recepcionista de la sede 2) sigue viendo solo la suya.
+- **Selector de sede**: `/auth/me` y el login devuelven `groupId` y `groupClinics`; la franja de arriba (`BannerStack`) muestra un selector y reutiliza `viewingClinic` / `useEffectiveClinicId()`, así ninguna pantalla cambió. Se elige la primera sede sola.
+- **Administración** (solo super-admin): Catálogos → «Grupos» (`/platform/catalogs/groups`, permisos `clinicas.*`; `GET/POST /platform/groups`, `PUT /groups/:id`, `PUT/DELETE /groups/:id/clinics/:clinicId`, `POST /groups/:id/users`, auditados como `group.*`). Una clínica está en un solo grupo.
+- **Precio**: la clínica más antigua del grupo paga el precio normal; **las demás, `additionalClinicDiscountPct` menos**. `GET /platform/clinics/:id/group-price` **solo sugiere** (monto = precio de lista × (1 − %), redondeado a centavos) y el botón «Aplicar precio de grupo» del detalle de la clínica lo aplica por el `PUT .../membership` de siempre (modalidad `especial`, motivo «Descuento de grupo …»): queda el historial y el monto se **copia** (cambiar el % después no mueve a nadie).
+- **Legal (regla 3)**: un usuario de grupo ve pacientes de varias sedes; el contrato / aviso de privacidad del grupo debe cubrirlo (mismo titular). Ver `docs/legal/pendientes-antes-de-publicar.md`.
+- **Falta (fases 2 y 3)**: vincular al MISMO doctor entre sedes con ocupación cruzada y **tiempo de traslado configurable** (`Professional.personId`, `ClinicTravelTime`; por WhatsApp regla dura, en la Agenda blanda `traslado_insuficiente`), reportes consolidados (solo totales) y cobro único. Hoy un doctor en dos clínicas de Pontic sigue siendo dos fichas sin relación. Pruebas: `tests/clinic-groups.test.ts`, `frontend/.../nav-items.test.ts`.
+
 ## Campañas y promociones
 
 Para saber **por qué llega alguien por WhatsApp**: un anuncio de Meta, un flyer, un QR, las redes. La pantalla

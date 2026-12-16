@@ -18,6 +18,12 @@ model Clinic {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  /// Grupo de clínicas del mismo dueño (2026-12-15). Null = clínica independiente: todo
+  /// funciona igual que siempre. Agrupa para el acceso del usuario del grupo, el selector
+  /// de sede y la regla de precio; los datos de cada clínica siguen aislados.
+  groupId String?
+  group   ClinicGroup? @relation(fields: [groupId], references: [id])
+
   whatsappPhoneNumberId String @unique
 
   /// El WABA (WhatsApp Business Account) al que pertenece el número. En el
@@ -1335,6 +1341,13 @@ model User {
   clinicId String?
   clinic   Clinic? @relation(fields: [clinicId], references: [id])
 
+  /// Usuario de un GRUPO de clínicas (2026-12-15): con `clinicId` null y `groupId` con valor
+  /// accede, con los permisos de sus roles, a TODAS las clínicas de ese grupo y a ninguna
+  /// otra. **`clinicId` null NO alcanza para ser de plataforma: además `groupId` tiene que
+  /// ser null** (`isPlatformUser()`). Un CHECK impide tener las dos cosas a la vez.
+  groupId String?
+  group   ClinicGroup? @relation(fields: [groupId], references: [id])
+
   // Único a nivel de TODA la plataforma, no por clínica: el login recibe
   // solo email+password, sin saber de antemano a qué clínica pertenece el
   // usuario, así que la búsqueda tiene que ser global. Implica que una
@@ -2131,4 +2144,20 @@ model PendingCalendarCleanup {
   doneAt         DateTime?
 
   @@index([doneAt, createdAt])
+}
+
+/// Un dueño con varias clínicas (2026-12-15). Es un vínculo técnico y de precio, NO una
+/// entidad de facturación: cada clínica conserva su contrato y su membresía (el monto se
+/// copia a la clínica, ver `services/clinic-groups.ts`).
+model ClinicGroup {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Descuento fijo y público para la 2.ª clínica del grupo en adelante (0 a 90). Null/0 = sin descuento.
+  additionalClinicDiscountPct Int?
+
+  clinics Clinic[]
+  users   User[]
 }

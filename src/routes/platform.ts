@@ -24,6 +24,7 @@ import { normalizeTaxId } from "../services/tax-id";
 import { whatsAppTokenError } from "../services/whatsapp-token";
 import { normalizePostalCode, postalCodeError } from "../services/postal-code";
 import { prisma } from "../db/client";
+import { enrichAudit } from "../services/audit";
 import { isValidAssistantName } from "../services/assistant-name";
 import { isValidAddressNotes, normalizeAddressNotes, ADDRESS_NOTES_MAX_LENGTH } from "../services/address-notes";
 import { voiceTranscriptionStatus } from "../services/voice-notes";
@@ -76,6 +77,15 @@ import {
 import { clinicDateKey } from "../services/time";
 import { ensureClinicAdminRole } from "../repositories/roles.repository";
 import { createUser } from "../repositories/users.repository";
+import {
+  addClinicToGroup,
+  createGroup,
+  ensureGroupAdminRole,
+  listGroups,
+  removeClinicFromGroup,
+  suggestGroupPrice,
+  updateGroup,
+} from "../services/clinic-groups";
 import { trySendUserInvitation } from "../services/invitations";
 import { fetchGoogleBusinessData } from "../services/google-places";
 import {
@@ -1136,6 +1146,115 @@ platformRouter.get(
     });
   }
 );
+
+/**
+ * Grupos de clínicas (2026-12-15): un dueño con varias. Vínculo técnico y regla de precio;
+ * cada clínica conserva su contrato y su membresía. Ver `services/clinic-groups.ts`.
+ */
+platformRouter.get("/groups", requirePermission(PERMISSIONS.CLINICAS_VER), async (_req, res) => {
+  const groups = await listGroups();
+  res.json(
+    groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      additionalClinicDiscountPct: g.additionalClinicDiscountPct,
+      clinics: g.clinics.map((c) => ({ id: c.id, name: c.name, active: c.active })),
+      users: g.users,
+    }))
+  );
+});
+
+const GROUP_MESSAGES = {
+  nombre_invalido: "El nombre del grupo tiene que tener entre 2 y 80 caracteres.",
+  nombre_en_uso: "Ya existe un grupo con ese nombre.",
+  descuento_invalido: "El descuento tiene que ser un número entero de 0 a 90.",
+  no_encontrado: "Grupo no encontrado.",
+  clinica_no_encontrada: "Clínica no encontrada.",
+  clinica_en_otro_grupo: "Esa clínica ya está en otro grupo: sácala de ese primero.",
+} as const;
+
+platformRouter.post("/groups", requirePermission(PERMISSIONS.CLINICAS_CREAR), async (req, res) => {
+  const { name, additionalClinicDiscountPct } = req.body ?? {};
+  const result = await createGroup({ name, discountPct: additionalClinicDiscountPct });
+  if (!result.ok) {
+    res.status(result.reason === "nombre_en_uso" ? 409 : 400).json({ error: GROUP_MESSAGES[result.reason] });
+    return;
+  }
+  enrichAudit(res, { resourceId: result.group.id });
+  res.status(201).json({ id: result.group.id, name: result.group.name });
+});
+
+platformRouter.put("/groups/:groupId", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const { name, additionalClinicDiscountPct } = req.body ?? {};
+  const result = await updateGroup(req.params.groupId, { name, discountPct: additionalClinicDiscountPct });
+  if (!result.ok) {
+    const status = result.reason === "no_encontrado" ? 404 : result.reason === "nombre_en_uso" ? 409 : 400;
+    res.status(status).json({ error: GROUP_MESSAGES[result.reason] });
+    return;
+  }
+  res.status(204).end();
+});
+
+platformRouter.put("/groups/:groupId/clinics/:clinicId", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const result = await addClinicToGroup(req.params.groupId, req.params.clinicId);
+  if (!result.ok) {
+    const status = result.reason === "clinica_en_otro_grupo" ? 409 : 404;
+    res.status(status).json({ error: GROUP_MESSAGES[result.reason] });
+    return;
+  }
+  res.status(204).end();
+});
+
+platformRouter.delete("/groups/:groupId/clinics/:clinicId", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const ok = await removeClinicFromGroup(req.params.groupId, req.params.clinicId);
+  if (!ok) {
+    res.status(404).json({ error: "Esa clínica no está en este grupo." });
+    return;
+  }
+  res.status(204).end();
+});
+
+/** Alta de un usuario del grupo: accede a todas las clínicas del grupo con los permisos de «Admin de grupo». */
+platformRouter.post("/groups/:groupId/users", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const { email, name } = req.body ?? {};
+  if (typeof email !== "string" || !email.trim() || typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "Faltan email o name" });
+    return;
+  }
+  const group = await prisma.clinicGroup.findUnique({ where: { id: req.params.groupId } });
+  if (!group) {
+    res.status(404).json({ error: GROUP_MESSAGES.no_encontrado });
+    return;
+  }
+  const emailNormalizado = email.trim().toLowerCase();
+  if (await prisma.user.findUnique({ where: { email: emailNormalizado } })) {
+    res.status(409).json({ error: "Ya existe un usuario con ese email" });
+    return;
+  }
+  const role = await ensureGroupAdminRole();
+  const user = await prisma.user.create({
+    data: {
+      groupId: group.id,
+      email: emailNormalizado,
+      name: name.trim(),
+      roles: { create: [{ roleId: role.id }] },
+    },
+    select: { id: true, email: true, name: true, active: true },
+  });
+  const invitacionEnviada = await trySendUserInvitation(user, null);
+  enrichAudit(res, { resourceId: user.id, details: { grupo: group.id } });
+  res.status(201).json({ ...user, invitacionEnviada });
+});
+
+/** Qué precio le corresponde a una clínica por su grupo. Solo sugiere: se aplica con el PUT de membresía. */
+platformRouter.get("/clinics/:id/group-price", requirePermission(PERMISSIONS.CLINICAS_VER), async (req, res) => {
+  const sugerencia = await suggestGroupPrice(req.params.id);
+  if (!sugerencia) {
+    res.status(404).json({ error: "Clínica no encontrada" });
+    return;
+  }
+  res.json(sugerencia);
+});
 
 platformRouter.put(
   "/clinics/:id/membership",

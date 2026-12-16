@@ -15,7 +15,7 @@ export function MobileNav() {
   const [open, setOpen] = useState(false);
 
   if (!user) return null;
-  const groups = groupNavItems(NAV_ITEMS, { clinicId: user.clinicId, hasPermission });
+  const groups = groupNavItems(NAV_ITEMS, { clinicId: user.clinicId, groupId: user.groupId, hasPermission });
 
   return (
     <div className="app-mobile-topbar">

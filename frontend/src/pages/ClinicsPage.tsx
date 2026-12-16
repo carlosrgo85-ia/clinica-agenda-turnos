@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, isPlatformUser } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
@@ -45,7 +45,7 @@ export function ClinicsPage() {
     load();
   }, []);
 
-  if (user && user.clinicId !== null) {
+  if (user && !isPlatformUser(user)) {
     return <p className="muted">Esta pantalla es de plataforma — un usuario de clínica no tiene acceso.</p>;
   }
 

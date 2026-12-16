@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, isPlatformUser } from "../auth/AuthContext";
 import { filterNavItems, CATALOG_ITEMS } from "../components/shell/nav-items";
 
 /**
@@ -44,7 +44,7 @@ const ACENTOS: Record<string, string> = {
 export function CatalogsHubPage() {
   const { user, hasPermission } = useAuth();
 
-  if (user && user.clinicId !== null) {
+  if (user && !isPlatformUser(user)) {
     return (
       <p className="muted">Esta pantalla es de plataforma — un usuario de clínica no tiene acceso.</p>
     );

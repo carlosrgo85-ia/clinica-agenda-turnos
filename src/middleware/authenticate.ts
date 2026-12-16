@@ -2,11 +2,16 @@ import type { NextFunction, Request, Response } from "express";
 import type { PermissionKey } from "../config/permissions";
 import { SESSION_COOKIE_NAME, verifySession } from "../services/auth";
 import { findUserWithPermissionsById } from "../repositories/users.repository";
+import { prisma } from "../db/client";
 import { resolvePermissions } from "../services/permissions";
 
 export interface AuthenticatedUser {
   id: string;
   clinicId: string | null;
+  /** Usuario de un grupo de clínicas: `clinicId` es null y `groupId` tiene valor. */
+  groupId: string | null;
+  /** Las clínicas del grupo (vacío si no es de grupo). Se carga en cada pedido: una clínica que se agrega o saca del grupo rige al instante. */
+  groupClinicIds: Set<string>;
   email: string;
   name: string;
   permissions: Set<PermissionKey>;
@@ -40,9 +45,17 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     return;
   }
 
+  const groupClinicIds = new Set<string>();
+  if (user.groupId) {
+    const clinics = await prisma.clinic.findMany({ where: { groupId: user.groupId }, select: { id: true } });
+    for (const c of clinics) groupClinicIds.add(c.id);
+  }
+
   req.user = {
     id: user.id,
     clinicId: user.clinicId,
+    groupId: user.groupId,
+    groupClinicIds,
     email: user.email,
     name: user.name,
     permissions: resolvePermissions(user),

@@ -17,6 +17,7 @@ import {
   markResetTokenUsed,
 } from "../repositories/password-reset.repository";
 import { sendPasswordResetEmail } from "../services/email";
+import { listGroupClinics } from "../services/clinic-groups";
 import { authenticate } from "../middleware/authenticate";
 import { enrichAudit } from "../services/audit";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
@@ -92,6 +93,8 @@ authRouter.post("/login", authRateLimit, async (req, res) => {
     email: user.email,
     name: user.name,
     clinicId: user.clinicId,
+    groupId: user.groupId,
+    groupClinics: user.groupId ? await listGroupClinics(user.groupId) : [],
     permissions: Array.from(resolvePermissions(user)),
   });
 });
@@ -107,6 +110,8 @@ authRouter.get("/me", authenticate, async (req, res) => {
   res.json({
     id: user.id,
     clinicId: user.clinicId,
+    groupId: user.groupId,
+    groupClinics: user.groupId ? await listGroupClinics(user.groupId) : [],
     email: user.email,
     name: user.name,
     permissions: Array.from(user.permissions),

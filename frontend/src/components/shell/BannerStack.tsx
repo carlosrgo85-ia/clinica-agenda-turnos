@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { KeyRound, ShieldAlert } from "lucide-react";
+import { Building2, KeyRound, ShieldAlert } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext";
+import { isPlatformUser, useAuth } from "../../auth/AuthContext";
 import { api } from "../../api/client";
 import { Banner } from "./Banner";
 import { Button } from "../ui/button";
@@ -91,10 +91,41 @@ function SecretExpiryBanner() {
  * ("Volver a Clínicas"), no un descarte.
  */
 export function BannerStack() {
-  const { user, viewingClinic, clearViewingClinic } = useAuth();
+  const { user, viewingClinic, clearViewingClinic, setViewingClinic } = useAuth();
   const navigate = useNavigate();
 
-  if (!user || user.clinicId !== null) return null;
+  if (!user) return null;
+
+  // Usuario de un grupo: elige con qué sede trabaja (todas las pantallas usan la elegida).
+  const sedes = user.groupClinics ?? [];
+  if (user.groupId && sedes.length > 0) {
+    return (
+      <div className="banner-stack">
+        <div className="banner" role="status">
+          <div className="banner-message">
+            <Building2 size={16} />
+            <label htmlFor="sede-del-grupo">Sede:</label>
+            <select
+              id="sede-del-grupo"
+              value={viewingClinic?.id ?? sedes[0].id}
+              onChange={(e) => {
+                const sede = sedes.find((c) => c.id === e.target.value);
+                if (sede) setViewingClinic(sede);
+              }}
+            >
+              {sedes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isPlatformUser(user)) return null;
 
   return (
     <div className="banner-stack">

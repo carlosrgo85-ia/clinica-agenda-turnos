@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth, isPlatformUser } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -291,7 +291,7 @@ export function ClinicDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  if (user && user.clinicId !== null) {
+  if (user && !isPlatformUser(user)) {
     return <p className="muted">Esta pantalla es de plataforma — un usuario de clínica no tiene acceso.</p>;
   }
   if (loading) return <PageSkeleton />;
@@ -1272,6 +1272,18 @@ function Membresia(props: {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
 
+  /** Qué le corresponde por su grupo de clínicas (solo sugiere: se aplica con el botón). */
+  const [grupo, setGrupo] = useState<{
+    aplica: boolean;
+    porcentaje?: number;
+    planId?: string;
+    billingPeriod?: "mensual" | "anual";
+    precioDeLista?: string;
+    montoSugerido?: string;
+    moneda?: string;
+    motivo?: string;
+  } | null>(null);
+
   /** La grilla del plan elegido, para poder mostrar el precio de lista ANTES de guardar. */
   const [gridPlanId, setGridPlanId] = useState<string | null>(null);
   const [grid, setGrid] = useState<PlanPriceRow[] | null>(null);
@@ -1294,8 +1306,36 @@ function Membresia(props: {
 
   useEffect(() => {
     load();
+    api
+      .get<NonNullable<typeof grupo>>(`/platform/clinics/${props.clinicId}/group-price`)
+      .then(setGrupo)
+      .catch(() => setGrupo(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.clinicId]);
+
+  async function aplicarPrecioDeGrupo() {
+    if (!grupo?.aplica || !grupo.planId || !grupo.billingPeriod || !grupo.montoSugerido || !grupo.motivo) return;
+    setFormError(null);
+    setGuardando(true);
+    try {
+      await api.put(`/platform/clinics/${props.clinicId}/membership`, {
+        pricing: "especial",
+        planId: grupo.planId,
+        billingPeriod: grupo.billingPeriod,
+        amount: grupo.montoSugerido,
+        reason: grupo.motivo,
+      });
+      toast.success("Precio de grupo aplicado.");
+      await load();
+      props.onSaved?.();
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "No se pudo aplicar el precio de grupo";
+      setFormError(message);
+      toast.error(message);
+    } finally {
+      setGuardando(false);
+    }
+  }
 
   /*
    * El precio de lista del plan ELEGIDO (que puede no ser el que la clínica
@@ -1448,6 +1488,22 @@ function Membresia(props: {
             </>
           )}
         </p>
+      )}
+
+      {grupo?.aplica && props.canEdit && (
+        <div className="card" style={{ margin: "12px 0" }}>
+          <p style={{ marginTop: 0 }}>
+            <strong>Precio de grupo:</strong> esta clínica es adicional dentro de su grupo, así que le corresponde{" "}
+            {grupo.porcentaje} % menos que el precio de lista ({grupo.moneda} {grupo.precioDeLista}):{" "}
+            <strong>
+              {grupo.moneda} {grupo.montoSugerido}
+            </strong>{" "}
+            {grupo.billingPeriod === "anual" ? "por año" : "por mes"}.
+          </p>
+          <Button type="button" variant="outline" disabled={guardando} onClick={aplicarPrecioDeGrupo}>
+            Aplicar precio de grupo
+          </Button>
+        </div>
       )}
 
       {view.listaCambiadaDespues && (

@@ -176,6 +176,15 @@ export const CATALOG_ITEMS: NavItem[] = [
     description: "Catálogo de obras sociales y prepagas de toda la plataforma.",
   },
   {
+    title: "Grupos",
+    href: "/platform/catalogs/groups",
+    icon: Building2,
+    permission: "clinicas.ver",
+    superadminOnly: true,
+    description: "Dueños con varias clínicas: su usuario de grupo y el descuento de las adicionales.",
+    keywords: ["cadena", "sucursales", "multiclinica", "varias clinicas", "dueño"],
+  },
+  {
     title: "Países",
     href: "/platform/catalogs/countries",
     icon: Globe,
@@ -204,10 +213,10 @@ export function isActiveRoute(pathname: string, href: string): boolean {
  */
 export function filterNavItems(
   items: NavItem[],
-  user: { clinicId: string | null; hasPermission: (permission: string) => boolean }
+  user: { clinicId: string | null; groupId?: string | null; hasPermission: (permission: string) => boolean }
 ): NavItem[] {
   return items.filter((item) => {
-    if (item.superadminOnly && user.clinicId !== null) return false;
+    if (item.superadminOnly && (user.clinicId !== null || user.groupId)) return false;
     if (item.permission && !user.hasPermission(item.permission)) return false;
     return true;
   });
@@ -224,7 +233,7 @@ export interface GroupedNav {
  */
 export function groupNavItems(
   items: NavItem[],
-  user: { clinicId: string | null; hasPermission: (permission: string) => boolean }
+  user: { clinicId: string | null; groupId?: string | null; hasPermission: (permission: string) => boolean }
 ): GroupedNav[] {
   const visibles = filterNavItems(items, user);
   return NAV_GROUPS.map((group) => ({ group, items: visibles.filter((i) => i.group === group.id) })).filter((g) => g.items.length > 0);

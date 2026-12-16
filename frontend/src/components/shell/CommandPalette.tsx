@@ -40,14 +40,15 @@ export function CommandPalette() {
   }, []);
 
   const clinicId = user?.clinicId ?? null;
+  const groupId = user?.groupId ?? null;
   const groups = useMemo(
-    () => (user ? groupNavItems(NAV_ITEMS, { clinicId, hasPermission }) : []),
-    [user, clinicId, hasPermission]
+    () => (user ? groupNavItems(NAV_ITEMS, { clinicId, groupId, hasPermission }) : []),
+    [user, clinicId, groupId, hasPermission]
   );
   // Los catálogos se buscan aparte: "Seguros" existe en las dos listas y significa cosas distintas.
   const catalogItems = useMemo(
-    () => (user ? filterNavItems(CATALOG_ITEMS, { clinicId, hasPermission }) : []),
-    [user, clinicId, hasPermission]
+    () => (user ? filterNavItems(CATALOG_ITEMS, { clinicId, groupId, hasPermission }) : []),
+    [user, clinicId, groupId, hasPermission]
   );
   const todas: NavItem[] = useMemo(() => [...groups.flatMap((g) => g.items), ...catalogItems], [groups, catalogItems]);
 

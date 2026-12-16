@@ -25,7 +25,7 @@ export function Sidebar() {
   }
 
   if (!user) return null;
-  const groups = groupNavItems(NAV_ITEMS, { clinicId: user.clinicId, hasPermission });
+  const groups = groupNavItems(NAV_ITEMS, { clinicId: user.clinicId, groupId: user.groupId, hasPermission });
 
   return (
     <aside className={cn("app-sidebar", collapsed && "app-sidebar--collapsed")}>

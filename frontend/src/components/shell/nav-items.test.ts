@@ -22,6 +22,19 @@ describe("isActiveRoute", () => {
   });
 });
 
+describe("usuario de un grupo de clínicas", () => {
+  it("tiene clinicId null pero NO ve las opciones de plataforma", () => {
+    const items = [
+      { title: "Clínicas", href: "/platform/clinics", icon: NAV_ITEMS[0].icon, superadminOnly: true } as NavItem,
+      { title: "Agenda", href: "/calendar", icon: NAV_ITEMS[0].icon } as NavItem,
+    ];
+    const grupo = filterNavItems(items, { clinicId: null, groupId: "g1", hasPermission: () => true });
+    expect(grupo.map((i) => i.title)).toEqual(["Agenda"]);
+    const plataforma = filterNavItems(items, { clinicId: null, hasPermission: () => true });
+    expect(plataforma.map((i) => i.title)).toEqual(["Clínicas", "Agenda"]);
+  });
+});
+
 describe("filterNavItems", () => {
   const items: NavItem[] = [
     { title: "Usuarios", href: "/users", icon: Users, permission: "usuarios.ver" },

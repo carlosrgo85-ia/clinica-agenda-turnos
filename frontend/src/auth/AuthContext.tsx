@@ -4,9 +4,21 @@ import { api, ApiError } from "../api/client";
 export interface SessionUser {
   id: string;
   clinicId: string | null;
+  /** Usuario de un grupo de clínicas: `clinicId` es null pero NO es de plataforma. */
+  groupId?: string | null;
+  /** Las clínicas del grupo, para el selector de sede. */
+  groupClinics?: { id: string; name: string }[];
   email: string;
   name: string;
   permissions: string[];
+}
+
+/**
+ * Plataforma = ni clínica ni grupo. `clinicId` null solo NO alcanza: un usuario de grupo también
+ * lo tiene null (mismo criterio que `isPlatformUser()` del backend).
+ */
+export function isPlatformUser(user: Pick<SessionUser, "clinicId" | "groupId">): boolean {
+  return user.clinicId === null && !user.groupId;
 }
 
 export interface ViewingClinic {
@@ -68,6 +80,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setViewingClinicState(null);
     sessionStorage.removeItem(VIEWING_CLINIC_STORAGE_KEY);
   }, []);
+
+  // Un usuario de grupo siempre trabaja sobre una sede: si no eligió (o la guardada ya no es del
+  // grupo), se le pone la primera. Cambiarla es desde el selector de la franja de arriba.
+  useEffect(() => {
+    const sedes = user?.groupClinics ?? [];
+    if (!user?.groupId || sedes.length === 0) return;
+    if (viewingClinic && sedes.some((c) => c.id === viewingClinic.id)) return;
+    const primera = sedes[0];
+    setViewingClinicState(primera);
+    sessionStorage.setItem(VIEWING_CLINIC_STORAGE_KEY, JSON.stringify(primera));
+  }, [user, viewingClinic]);
 
   const hasPermission = useCallback(
     (permission: string) => user?.permissions.includes(permission) ?? false,
