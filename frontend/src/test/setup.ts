@@ -9,7 +9,12 @@ if (typeof document !== "undefined") {
   // Matchers `toBeInTheDocument`, `toBeDisabled`, etc.
   await import("@testing-library/jest-dom/vitest");
   const { cleanup } = await import("@testing-library/react");
-  afterEach(() => cleanup());
+  const { toast } = await import("sonner");
+  afterEach(() => {
+    cleanup();
+    // Los avisos viven en un almacén global de sonner: sin esto, el de una prueba aparece en la siguiente.
+    toast.dismiss();
+  });
 
   // jsdom no trae estas APIs y Radix (Select, Dialog, Popover) las usa al abrir.
   class ResizeObserverStub {

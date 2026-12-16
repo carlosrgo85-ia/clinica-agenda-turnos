@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
-import { useLocation } from "react-router-dom";
 import { PatientsPage } from "./PatientsPage";
 import { renderPantalla, usuario } from "../test/render";
+import { Ubicacion } from "../test/ubicacion";
 import type { PacienteFila } from "../lib/patients";
 
 const BASE = "/dashboard/clinics/c1";
@@ -44,11 +44,6 @@ const SOLO_TELEFONO = paciente({ id: "p2", name: null, phone: "5215533334444", o
 
 const verEditar = usuario({ permissions: ["pacientes.ver", "pacientes.editar"] });
 const soloVer = usuario({ permissions: ["pacientes.ver"] });
-
-/** Muestra la URL actual: así se comprueba a dónde navegó la pantalla. */
-function Ubicacion() {
-  return <output data-testid="ubicacion">{useLocation().pathname}</output>;
-}
 
 function lista(pacientes: PacienteFila[], total = pacientes.length) {
   return { pacientes, total };
