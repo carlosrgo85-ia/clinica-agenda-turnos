@@ -19,6 +19,9 @@ export function ForgotPasswordPage() {
       // La respuesta es siempre "ok", exista o no la cuenta — no revela
       // qué emails están registrados.
       await api.post("/auth/forgot-password", { email });
+    } catch {
+      // Tampoco una falla (el correo no sale, el servidor se cae) se le muestra: se vería distinto según exista o no la
+      // cuenta y delataría qué emails están registrados. Sin este `catch` el error quedaba como promesa rechazada sin manejar.
     } finally {
       setSubmitting(false);
       setSent(true);

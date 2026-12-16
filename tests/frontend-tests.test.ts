@@ -9,11 +9,13 @@ import { describe, expect, it } from "vitest";
 describe("frontend", () => {
   it("las pruebas del frontend pasan", () => {
     try {
-      execSync("npx vitest run", { cwd: "frontend", stdio: "pipe", encoding: "utf8" });
+      // maxBuffer grande: la salida de las pruebas de pantalla pasa de 1 MB (el valor por defecto) y cortaba el proceso.
+      execSync("npx vitest run", { cwd: "frontend", stdio: "pipe", encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     } catch (error) {
-      const e = error as { stdout?: string; stderr?: string };
+      const e = error as { stdout?: string; stderr?: string; message?: string };
       // Lo que falló, no todo el ruido de la salida.
-      const salida = `${e.stdout ?? ""}${e.stderr ?? ""}`.split("\n").filter((l) => /×|FAIL|Error|expected/.test(l)).slice(0, 30).join("\n");
+      const lineas = `${e.stdout ?? ""}${e.stderr ?? ""}`.split("\n").filter((l) => /×|FAIL|Error|expected/.test(l)).slice(0, 30);
+      const salida = lineas.length > 0 ? lineas.join("\n") : (e.message ?? "sin detalle");
       expect.fail(`Fallaron pruebas del frontend:\n${salida}`);
     }
   }, 180_000);
