@@ -64,7 +64,7 @@ model Clinic {
   // Cómo le dice el asistente al paciente a lo que se agenda — "tratamiento" en
   // una clínica dental, "servicio" en un spa. Solo es vocabulario del texto que
   // lee el paciente: el catálogo (`Service`) y las claves internas no cambian.
-  serviceNoun String @default("servicio")
+  serviceNoun   String  @default("servicio")
   /// Cómo se llama el asistente ante el paciente ("Andy"). Opcional. **Siempre se presenta como asistente virtual** ("Le atiende Andy, el asistente
   /// virtual de la clínica"): el nombre no lo hace pasar por una persona. Va dentro del prompt, así que se acota (`services/assistant-name.ts`).
   assistantName String?
@@ -121,12 +121,12 @@ model Clinic {
   // postVisitFollowUpEnabled) — ver `Plan.features` y
   // `src/config/plan-features.ts`. `depositPercentage` se mantiene porque
   // es un parámetro numérico, no un toggle.
-  planId            String?
-  plan              Plan?   @relation(fields: [planId], references: [id])
-  depositPercentage Int     @default(30)
+  planId                      String?
+  plan                        Plan?   @relation(fields: [planId], references: [id])
+  depositPercentage           Int     @default(30)
   /// Link al aviso de privacidad DE LA CLÍNICA (ella es la responsable de los datos de sus pacientes). El
   /// asistente lo manda UNA vez, en el primer mensaje que le contesta a cada persona. Ver `services/privacy-notice.ts`.
-  privacyNoticeUrl  String?
+  privacyNoticeUrl            String?
   // La clínica ya avisa que atiende un asistente virtual en la descripción de su perfil de WhatsApp Business: el asistente
   // deja de presentarse en la primera respuesta. Lo prende el super-admin DESPUÉS de comprobar que el perfil lo dice; apagado,
   // la presentación sale siempre (exigencia de la política de uso de Anthropic). Ver "Presentación del asistente" en CLAUDE.md.
@@ -161,12 +161,12 @@ model Clinic {
   // Datos de facturación. Texto libre a propósito: el formato del
   // identificador fiscal varía por país (CUIT en AR, RFC en MX) y no vale
   // la pena validarlo acá.
-  billingLegalName String?
-  billingTaxId     String?
-  billingAddress   String?
+  billingLegalName  String?
+  billingTaxId      String?
+  billingAddress    String?
   // Código postal del domicilio fiscal, aparte de la dirección: el CFDI 4.0 lo exige como dato propio.
   billingPostalCode String?
-  billingEmail     String?
+  billingEmail      String?
 
   // Qué le cobra la plataforma a esta clínica. Es el **precio acordado**, no
   // el de lista: el de lista vive en `PlanPrice` y se COPIA acá al fijarlo,
@@ -262,43 +262,43 @@ model Clinic {
   /// por una plantilla de WhatsApp que Meta tiene que aprobar en cada WABA, y
   /// escribirle primero a alguien que no lo pidió es la forma más rápida de que
   /// la clínica apague el bot. Lo prende el super-admin.
-  nextVisitOutreachEnabled  Boolean           @default(false)
+  nextVisitOutreachEnabled  Boolean @default(false)
   /// Con cuántos días de anticipación a la fecha sugerida se le escribe. Un CHECK
   /// de la migración impone 0 a 90.
-  nextVisitOutreachLeadDays Int               @default(14)
+  nextVisitOutreachLeadDays Int     @default(14)
   /// Reactivación de pacientes MIGRADOS (2026-12-11): cuántos meses después de su última visita (la del Excel) se les carga la próxima cita
   /// sugerida. Lo usa `scripts/suggest-next-visits.ts` cuando no se le pasa `--months`. Un CHECK impone 1 a 60.
-  reactivationMonths        Int               @default(6)
+  reactivationMonths        Int     @default(6)
   /// Cuántos pacientes MUY vencidos (más de un año sin venir) se contactan como máximo por día en esta clínica. 0 = ninguno. Un CHECK impone 0 a 200.
-  maxDormantPerDay          Int               @default(15)
-  nextVisitTemplateName     String            @default("proximo_control")
+  maxDormantPerDay          Int     @default(15)
+  nextVisitTemplateName     String  @default("proximo_control")
   /// Al marcar «No asistió» en una cita, se le avisa al paciente SOLO (plantilla `cita_no_asistida`: «¿quiere reagendar?»). Apagado por defecto: con
   /// esto apagado el personal lo hace con el botón «Avisar al paciente» de cada cita. Lo prende el super-admin cuando la plantilla está aprobada.
-  noShowAutoContact         Boolean           @default(false)
+  noShowAutoContact         Boolean @default(false)
 
   /// Avisar por WhatsApp a quienes están en la lista de espera cuando se libera un lugar (`services/waitlist.ts`).
   /// **Arranca encendido** (decidido el 2026-12-09): solo le escribe a quien pidió que le avisaran. Va por la plantilla
   /// `lugar_disponible`, que Meta tiene que aprobar en cada WABA: mientras no lo esté, el envío falla y queda UN evento en
   /// Monitoreo. La lista en sí (anotar, ver, quitar) funciona siempre; el super-admin puede apagar los avisos.
-  waitlistOffersEnabled     Boolean           @default(true)
+  waitlistOffersEnabled Boolean @default(true)
 
   /// Seguimiento a quien escribió por su cuenta, se interesó y dejó de contestar (`jobs/lead-followup.ts`). Es un texto libre DENTRO
   /// de la ventana de 24 horas de WhatsApp (no usa plantilla): se le escribe una o dos horas después de su último mensaje, y solo
   /// mientras esa ventana siga abierta. `leadFollowUpMaxAttempts` = 0 lo apaga. Los límites los impone también un CHECK.
-  leadFollowUpMaxAttempts     Int @default(2)
+  leadFollowUpMaxAttempts     Int             @default(2)
   /// Cuántos minutos después de su último mensaje se le escribe por primera vez.
-  leadFollowUpAfterMinutes    Int @default(90)
+  leadFollowUpAfterMinutes    Int             @default(90)
   /// Cuántos minutos entre un seguimiento y el siguiente.
-  leadFollowUpIntervalMinutes Int @default(120)
-  waitlistEntries           WaitlistEntry[]
-  waitlistOffers            WaitlistOffer[]
+  leadFollowUpIntervalMinutes Int             @default(120)
+  waitlistEntries             WaitlistEntry[]
+  waitlistOffers              WaitlistOffer[]
 
   /// Escribirle por iniciativa de la clínica a quienes llegaron por una campaña, preguntaron y no
   /// agendaron (`jobs/campaign-followup.ts`). **Arranca apagado** por el mismo motivo que
   /// `nextVisitOutreachEnabled`: va por una plantilla que Meta tiene que aprobar en cada WABA.
   /// Cuántas veces y cada cuánto lo define cada campaña. Lo prende el super-admin.
-  campaignFollowUpEnabled   Boolean           @default(false)
-  packageTemplates          PackageTemplate[]
+  campaignFollowUpEnabled Boolean           @default(false)
+  packageTemplates        PackageTemplate[]
 
   // Última vez que se le avisó que tiene feriados del año sin cargar.
   // Separado del anterior porque son dos avisos distintos con cadencias
@@ -650,6 +650,13 @@ model Professional {
   name     String
   active   Boolean @default(true)
 
+  /// La MISMA persona en otra sede del grupo (2026-12-15, fase 2). Null = solo trabaja aquí.
+  /// Cada sede conserva su ficha (servicios, horario, espacio, avisos); el vínculo solo dice que
+  /// es la misma persona, para que lo ocupado en una sede (más el traslado) bloquee a las otras.
+  /// Un índice único parcial impide dos fichas de la misma persona en la misma clínica.
+  personId String?
+  person   ProfessionalPerson? @relation(fields: [personId], references: [id])
+
   // Cómo se lo llama antes del nombre: "Dr.", "Lic.", "Manicurista". Sale
   // del catálogo (`ProfessionalTitle`) y no es texto libre: así dos fichas
   // de la misma clínica no quedan una con "Dra." y otra con "Dra". Nullable
@@ -882,7 +889,7 @@ model Room {
   active   Boolean @default(true)
 
   appointments Appointment[]
-  preferredBy  Professional[] @relation("ProfessionalPreferredRoom")
+  preferredBy  Professional[]      @relation("ProfessionalPreferredRoom")
   visitsHere   ScheduleException[] @relation("ScheduleExceptionPreferredRoom")
 
   @@index([clinicId])
@@ -971,28 +978,28 @@ enum PatientStage {
 
 /// Registro de CRM por cliente/paciente y por clínica.
 model Patient {
-  id        String       @id @default(cuid())
+  id                String       @id @default(cuid())
   /// Seguimientos de interesado (`jobs/lead-followup.ts`) mandados a la conversación de este número desde su último mensaje. Solo cuentan si
   /// `leadFollowUpAt` es POSTERIOR a ese mensaje: si la persona escribió después, el conteo arranca de cero sin escribir nada.
   /// Se guarda en la ficha titular (la más vieja del número).
-  leadFollowUpCount Int       @default(0)
+  leadFollowUpCount Int          @default(0)
   leadFollowUpAt    DateTime?
-  clinicId  String
-  clinic    Clinic       @relation(fields: [clinicId], references: [id])
-  phone     String
+  clinicId          String
+  clinic            Clinic       @relation(fields: [clinicId], references: [id])
+  phone             String
   /// El nombre COMPLETO. Es el que usa todo el sistema (el asistente, los
   /// avisos, la búsqueda, la detección de duplicados por nombre), así que sigue
   /// siendo el dato canónico: cuando se edita el nombre y el apellido por
   /// separado, se recalcula desde ellos (`services/patient-admin.ts`).
-  name      String?
+  name              String?
   /// Las partes, que se cargan desde el módulo de pacientes. Nullables: las
   /// fichas que crea el asistente por WhatsApp solo traen el nombre completo, y
   /// ahí se parte al leer (`patientNameParts()`), sin escribirlo.
-  firstName String?
-  lastName  String?
-  stage     PatientStage @default(nuevo_contacto)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  firstName         String?
+  lastName          String?
+  stage             PatientStage @default(nuevo_contacto)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   /// Correo electrónico, opcional: lo da la persona al agendar (el asistente se lo pide y le repite lo que anotó) o lo carga el
   /// personal. Sirve para mandarle también el recordatorio de su cita por correo. En minúsculas y ya validado
@@ -1043,28 +1050,27 @@ model Patient {
   /// importación inicial). Cuenta como "no es de primera vez" aunque no tenga
   /// ninguna cita acá: sin esto, a un paciente conocido se lo mandaría por el
   /// servicio de primera vez. Ver `services/patient-import.ts`.
-  priorHistory     Boolean   @default(false)
+  priorHistory         Boolean   @default(false)
   /// Su última visita anterior a la plataforma, tal como la informó la clínica.
   /// Informativa: no es una cita ni bloquea nada.
-  priorLastVisitOn DateTime? @db.Date
+  priorLastVisitOn     DateTime? @db.Date
   /// Lote de importación que lo creó (null = nació en la plataforma). Es lo que
   /// permite deshacer una importación completa sin tocar a nadie más.
-  importBatchId    String?
+  importBatchId        String?
   /// Cuándo se le mandó por WhatsApp el link al aviso de privacidad de la clínica (en su SEGUNDO mensaje, no en el
   /// primero). Se reclama antes de mandar (una sola vez por ficha titular de la conversación).
-  privacyNoticeSentAt DateTime?
+  privacyNoticeSentAt  DateTime?
   /// Cuándo se le mandó, antes de la primera respuesta, la línea que dice que lo atiende un asistente virtual.
   /// Una sola vez por ficha titular (reclamado antes de mandar). Ver `services/privacy-notice.ts`.
   assistantIntroSentAt DateTime?
 
-  @@index([clinicId, importBatchId])
-
-  appointments Appointment[]
-  packages     Package[]
-  escalations  Escalation[]
-  comments     PatientComment[]
+  appointments    Appointment[]
+  packages        Package[]
+  escalations     Escalation[]
+  comments        PatientComment[]
   waitlistEntries WaitlistEntry[]
 
+  @@index([clinicId, importBatchId])
   // A propósito NO es único: un mismo WhatsApp puede tener varias fichas
   // (el titular, su papá, su hija). El paciente de un turno se resuelve por
   // nombre entre las de ese número — ver repositories/patients.repository.ts.
@@ -1297,11 +1303,11 @@ model Appointment {
   // le asignó otro. Se guarda para poder explicarlo en la agenda: sin esto,
   // ver al doctor en un consultorio que no es el suyo parece un error de
   // carga y no lo que es — que el suyo ya estaba tomado.
-  preferredRoomUnavailable Boolean  @default(false)
+  preferredRoomUnavailable Boolean   @default(false)
   /// Cuándo se le avisó al paciente que no asistió (plantilla `cita_no_asistida`). Un solo aviso por cita; null = no se le avisó.
   noShowNoticeSentAt       DateTime?
   googleEventId            String?
-  createdAt                DateTime @default(now())
+  createdAt                DateTime  @default(now())
 
   /// Por dónde se creó. Las que carga una persona desde la Agenda pueden
   /// saltarse reglas con una confirmación explícita; se deja constancia.
@@ -1865,9 +1871,9 @@ model Campaign {
   clinicId String
   clinic   Clinic @relation(fields: [clinicId], references: [id])
 
-  name String
+  name        String
   /// De dónde viene ("Instagram", "Flyer", "Radio"): texto libre para agrupar en el reporte.
-  channel String?
+  channel     String?
   /// Qué es la promoción, tal como se la puede contar el asistente. Solo lo que figura acá: no inventa
   /// precios ni condiciones.
   description String?
@@ -1881,8 +1887,8 @@ model Campaign {
   /// El servicio de la promoción. Ya tiene sus profesionales en el catálogo. **Obligatorio para una campaña activa**
   /// (lo valida `services/campaigns.ts`): es lo que le dice al asistente qué ofrecer y con quién agendar. Sigue siendo
   /// nullable en la base solo por las campañas anteriores a esa regla.
-  serviceId String?
-  service   Service? @relation(fields: [serviceId], references: [id])
+  serviceId          String?
+  service            Service?       @relation(fields: [serviceId], references: [id])
   /// Profesionales que, SOLO para esta campaña, pueden dar ese servicio aunque el catálogo no se lo
   /// asigne (se suman a los del servicio, no los reemplazan).
   extraProfessionals Professional[] @relation("CampaignProfessionals")
@@ -1953,7 +1959,6 @@ model CampaignLead {
   @@index([clinicId, status, lastInboundAt])
 }
 
-
 // --- Costos: consumo y tarifas de la plataforma ---
 
 /// Un envío de WhatsApp o una llamada a una integración (Google, Microsoft…), para medir
@@ -1967,15 +1972,15 @@ model UsageEvent {
   occurredAt DateTime @default(now())
 
   /// Null = de la plataforma (no de una clínica).
-  clinicId String?
-  clinic   Clinic? @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinicId  String?
+  clinic    Clinic? @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   /// El titular de la conversación, si el mensaje fue a un paciente. Sin relación: es un rastro.
   patientId String?
 
   /// `whatsapp`, `google_places`, `google_calendar`, `microsoft_graph`…
-  provider String
+  provider     String
   /// WhatsApp: `plantilla` o `texto`. Integraciones: la operación (`text_search`, `crear_evento`…).
-  kind     String
+  kind         String
   /// WhatsApp: `utility`, `marketing`, `authentication` o `service` (texto libre en la ventana de 24 h).
   category     String?
   templateName String?
@@ -2022,7 +2027,6 @@ model FxRate {
   @@unique([currency, effectiveFrom])
 }
 
-
 enum WaitlistStatus {
   /// Esperando un lugar.
   activa
@@ -2050,23 +2054,23 @@ enum WaitlistOfferOutcome {
 /// lugar, `services/waitlist.ts` busca aquí a quienes les sirve y les avisa (`WaitlistOffer`); gana quien confirme primero y la
 /// reserva la decide `booking.ts` como siempre. No guarda el motivo de la espera ni datos de salud: la nota es del personal.
 model WaitlistEntry {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   clinicId  String
-  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinic    Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   patientId String
   patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
   /// Qué espera, con el nombre del servicio al momento de anotarse (como `Appointment.service`).
-  serviceName String
-  serviceId   String?
+  serviceName    String
+  serviceId      String?
   /// Un profesional en particular; null = cualquiera que realice el servicio.
   professionalId String?
 
   /// Desde y hasta cuándo le sirve un lugar (días de la clínica). `validUntil` es obligatoria: una espera sin fin queda para siempre.
-  validFrom  DateTime @db.Date
-  validUntil DateTime @db.Date
+  validFrom      DateTime @db.Date
+  validUntil     DateTime @db.Date
   /// Días de la semana que le sirven (0 = domingo … 6 = sábado). Vacío = cualquiera.
-  weekdays   Int[]    @default([])
+  weekdays       Int[]    @default([])
   /// Franja horaria que le sirve, en minutos desde la medianoche de la clínica. Null = cualquiera.
   timeFromMinute Int?
   timeToMinute   Int?
@@ -2074,24 +2078,24 @@ model WaitlistEntry {
   /// Nota corta del personal ("prefiere por la tarde"). Lo único libre: no se le manda al modelo.
   note String?
 
-  status    WaitlistStatus @default(activa)
+  status                 WaitlistStatus @default(activa)
   /// `asistente` (por WhatsApp) o `panel` (la cargó una persona).
-  source    String
-  createdByUserId String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  closedAt  DateTime?
+  source                 String
+  createdByUserId        String?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  closedAt               DateTime?
   fulfilledAppointmentId String?
 
   /// La cita que quiere ADELANTAR (la próxima confirmada del mismo servicio al anotarse), si tenía una. Mientras siga vigente, solo le sirve
   /// un lugar más temprano; **cuando llega su fecha sin que se haya adelantado, la espera vence** (`closeReason: "llego_su_cita"`). Si esa
   /// cita se cancela, la espera sigue como una espera cualquiera. Sin relación: es un rastro, no cuelga de la cita.
-  forAppointmentId String?
+  forAppointmentId    String?
   /// Cuándo era esa cita AL ANOTARSE. No se pierde aunque la cita se mueva (desde la Agenda se edita la misma fila): es lo que permite medir
   /// cuánto se adelantó y saber que la persona pidió un adelanto (`services/reports.ts`, informe «Lista de espera»).
   forAppointmentStart DateTime?
   /// Por qué terminó una espera que no se cumplió: `quitada`, `vigencia` (pasó la fecha hasta la que le servía) o `llego_su_cita`.
-  closeReason String?
+  closeReason         String?
 
   offers WaitlistOffer[]
 
@@ -2102,9 +2106,9 @@ model WaitlistEntry {
 /// Un aviso de "se liberó un lugar" mandado a alguien de la lista. Se avisa a varios a la vez: gana quien confirme primero, y a quien
 /// llegue tarde el asistente le dice que ya se ocupó (cuando él escribe, sin otra plantilla).
 model WaitlistOffer {
-  id        String @id @default(cuid())
+  id        String        @id @default(cuid())
   clinicId  String
-  clinic    Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  clinic    Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   entryId   String
   entry     WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   patientId String
@@ -2115,7 +2119,7 @@ model WaitlistOffer {
   slotEnd        DateTime
 
   outcome  WaitlistOfferOutcome @default(pendiente)
-  sentAt   DateTime @default(now())
+  sentAt   DateTime             @default(now())
   closedAt DateTime?
 
   /// A una misma persona no se le ofrece dos veces el mismo lugar.
@@ -2158,6 +2162,36 @@ model ClinicGroup {
   /// Descuento fijo y público para la 2.ª clínica del grupo en adelante (0 a 90). Null/0 = sin descuento.
   additionalClinicDiscountPct Int?
 
+  /// Minutos de traslado entre dos sedes del grupo cuando no hay uno propio para ese par (0 a 480).
+  defaultTravelMinutes Int @default(30)
+
   clinics Clinic[]
   users   User[]
+  people  ProfessionalPerson[]
+  travel  ClinicTravelTime[]
+}
+
+/// Una persona que atiende en varias sedes del mismo grupo. Agrupa sus fichas de `Professional`.
+model ProfessionalPerson {
+  id        String      @id @default(cuid())
+  groupId   String
+  group     ClinicGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  professionals Professional[]
+
+  @@index([groupId])
+}
+
+/// Traslado entre dos sedes del grupo, simétrico: se guarda una sola fila por par con
+/// `clinicAId < clinicBId` (un CHECK lo impone). Sin fila rige `ClinicGroup.defaultTravelMinutes`.
+model ClinicTravelTime {
+  id        String      @id @default(cuid())
+  groupId   String
+  group     ClinicGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  clinicAId String
+  clinicBId String
+  minutes   Int
+
+  @@unique([groupId, clinicAId, clinicBId])
 }

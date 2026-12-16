@@ -1325,3 +1325,16 @@ cambia su cobertura a **Auto**.
 | GR-06 | La clínica principal | No muestra descuento |
 | GR-07 | Sacar una clínica del grupo | El usuario de grupo pierde el acceso al instante |
 | GR-08 | Usuario de una sola clínica del grupo | Sigue viendo solo la suya |
+
+## Un doctor en varias sedes del grupo (TR)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| TR-01 | Agregar a la doctora en la sede 2 eligiendo «Ya trabaja en otra sede del grupo» | Se prellenan nombre y contacto; queda vinculada; la sede 2 define sus servicios y horario |
+| TR-02 | Cita en la sede B de 10:00 a 11:00 (traslado 30) | En la sede A el asistente no ofrece de 09:30 a 11:30 |
+| TR-03 | Agenda de A, cargar una cita a las 11:15 | Aviso «tiene otra cita en {sede B} y no alcanza el traslado»; se puede confirmar y queda marcada «!» |
+| TR-04 | Agenda de A | Se ve «En {sede B} (con traslado)» como bloque; no se puede mover ni borrar; sin datos del paciente |
+| TR-05 | Cambiar el traslado de un par de sedes | Rige ese valor en las dos direcciones; vacío vuelve al del grupo |
+| TR-06 | Cancelar la cita de la sede B | La doctora vuelve a estar libre en A |
+| TR-07 | Usuario de una sola sede | No ve a los doctores de otras sedes ni configura el traslado |
+| TR-08 | Quitar el vínculo | Cada sede queda independiente; no se ocupan mutuamente |

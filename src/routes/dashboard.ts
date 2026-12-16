@@ -140,7 +140,16 @@ import { PERMISSIONS } from "../config/permissions";
 import { PLAN_FEATURES, planIncludes } from "../config/plan-features";
 import { isValidEventColorId } from "../services/block-attribution";
 import { authenticate } from "../middleware/authenticate";
-import { requirePermission } from "../middleware/authorize";
+import { canAccessClinic, requirePermission } from "../middleware/authorize";
+import { siblingBusyRanges } from "../services/professional-links";
+import {
+  checkLink,
+  getGroupInfo,
+  LINK_MESSAGES,
+  linkProfessionals,
+  setTravelTimes,
+  unlinkProfessional,
+} from "../services/professional-links";
 
 import { listVisits, removeVisit, saveVisit } from "../services/visits";
 import { markAppointmentNoShow, unmarkAppointmentNoShow } from "../services/no-show";
@@ -549,11 +558,47 @@ dashboardRouter.get(
         primeraVez: !priorHistory && primeraDeCadaPaciente.get(paciente.id) === cita.id,
         patient: { ...paciente, noShows: faltas.get(paciente.id) ?? 0, faltan: missingPatientData({ birthDate, email, phone: paciente.phone }) },
       })),
-      bloqueos: bloqueosCrudos,
+      bloqueos: [...bloqueosCrudos, ...(await bloqueosDeOtrasSedes(clinicId, professionalIds, inicio, fin))],
       disponibilidad,
     });
   }
 );
+
+/**
+ * Lo que un doctor vinculado tiene en OTRA sede del grupo, para pintarlo en esta Agenda como
+ * «En {sede} (con traslado)». Solo el rango y el nombre de la sede: nunca el paciente ni el
+ * servicio. No se puede mover ni borrar desde acá (es de la otra sede).
+ */
+async function bloqueosDeOtrasSedes(clinicId: string, professionalIds: string[], inicio: Date, fin: Date) {
+  const vinculados = await prisma.professional.findMany({
+    where: { clinicId, personId: { not: null }, ...(professionalIds.length > 0 ? { id: { in: professionalIds } } : {}) },
+    select: { id: true },
+  });
+  const out: Array<{
+    id: string;
+    professionalId: string;
+    startTime: Date;
+    endTime: Date;
+    isAllDay: boolean;
+    source: "otra_sede";
+    title: string;
+  }> = [];
+  for (const p of vinculados) {
+    const rangos = await siblingBusyRanges({ professionalId: p.id, rangeStart: inicio, rangeEnd: fin });
+    rangos.forEach((r, i) =>
+      out.push({
+        id: `sede-${p.id}-${i}`,
+        professionalId: p.id,
+        startTime: r.start,
+        endTime: r.end,
+        isAllDay: false,
+        source: "otra_sede",
+        title: `En ${r.clinicName} (con traslado)`,
+      })
+    );
+  }
+  return out;
+}
 
 /**
  * --- Editar la Agenda: crear, mover, editar y cancelar citas, y bloqueos ---
@@ -2434,6 +2479,18 @@ dashboardRouter.post(
       });
     }
 
+    // «Ya trabaja en otra sede del grupo»: se valida ANTES de crear, para no dejar una ficha a medias.
+    const linkTo = (req.body as { linkToProfessionalId?: unknown } | null)?.linkToProfessionalId;
+    let vinculo: Awaited<ReturnType<typeof checkLink>> | null = null;
+    if (typeof linkTo === "string" && linkTo) {
+      vinculo = await checkLink({
+        clinicId: req.params.clinicId,
+        otherProfessionalId: linkTo,
+        canAccessClinic: (id) => canAccessClinic(req.user!, id),
+      });
+      if (!vinculo.ok) return res.status(400).json({ error: LINK_MESSAGES[vinculo.reason] });
+    }
+
     const creado = await createProfessional({
       clinicId: req.params.clinicId,
       name,
@@ -2442,7 +2499,99 @@ dashboardRouter.post(
       serviceIds,
       ...contactoDelBody((req.body ?? {}) as Record<string, unknown>),
     });
+    if (vinculo?.ok && typeof linkTo === "string") {
+      await linkProfessionals({
+        selfProfessionalId: creado.id,
+        otherProfessionalId: linkTo,
+        groupId: vinculo.groupId,
+        otherPersonId: vinculo.otherPersonId,
+      });
+      enrichAudit(res, { details: { vinculadoConOtraSede: true } });
+    }
     res.status(201).json(creado);
+  }
+);
+
+/**
+ * Grupo de clínicas y doctores en varias sedes (2026-12-15, fase 2). Devuelve null si la clínica no
+ * tiene grupo. Los candidatos a vincular son solo de sedes a las que el usuario también accede:
+ * un usuario de una sola clínica del grupo no ve a los doctores de las otras.
+ */
+dashboardRouter.get(
+  "/clinics/:clinicId/group-info",
+  requirePermission(PERMISSIONS.RECURSOS_VER),
+  async (req, res) => {
+    const info = await getGroupInfo(req.params.clinicId, (id) => canAccessClinic(req.user!, id));
+    res.json({
+      ...(info ?? { group: null, clinics: [], pairs: [], candidates: [], links: {} }),
+      // Quién configura el traslado: plataforma o usuario de grupo, no el de una sola sede.
+      canConfigureTravel: req.user!.clinicId === null,
+    });
+  }
+);
+
+/** Vincula una ficha de esta clínica con la MISMA persona en otra sede del grupo. */
+dashboardRouter.put(
+  "/clinics/:clinicId/professionals/:id/link",
+  requirePermission(PERMISSIONS.RECURSOS_EDITAR),
+  async (req, res) => {
+    const other = (req.body as { withProfessionalId?: unknown } | null)?.withProfessionalId;
+    if (typeof other !== "string" || !other) {
+      return res.status(400).json({ error: "Falta withProfessionalId." });
+    }
+    const check = await checkLink({
+      clinicId: req.params.clinicId,
+      otherProfessionalId: other,
+      selfProfessionalId: req.params.id,
+      canAccessClinic: (id) => canAccessClinic(req.user!, id),
+    });
+    if (!check.ok) {
+      return res.status(check.reason === "no_encontrado" ? 404 : 400).json({ error: LINK_MESSAGES[check.reason] });
+    }
+    await linkProfessionals({
+      selfProfessionalId: req.params.id,
+      otherProfessionalId: other,
+      groupId: check.groupId,
+      otherPersonId: check.otherPersonId,
+    });
+    res.status(204).end();
+  }
+);
+
+dashboardRouter.delete(
+  "/clinics/:clinicId/professionals/:id/link",
+  requirePermission(PERMISSIONS.RECURSOS_EDITAR),
+  async (req, res) => {
+    const ok = await unlinkProfessional(req.params.clinicId, req.params.id);
+    if (!ok) return res.status(404).json({ error: "Este profesional no está vinculado con otra sede." });
+    res.status(204).end();
+  }
+);
+
+/**
+ * Minutos de traslado entre sedes del grupo. Solo plataforma o usuario de grupo (no el de una sola
+ * sede): afecta la agenda de todas. `pairs[].minutes: null` vuelve al valor del grupo.
+ */
+dashboardRouter.put(
+  "/clinics/:clinicId/group/travel-times",
+  requirePermission(PERMISSIONS.RECURSOS_EDITAR),
+  async (req, res) => {
+    if (req.user!.clinicId !== null) {
+      return res.status(403).json({ error: "El traslado entre sedes lo configura el administrador del grupo." });
+    }
+    const clinic = await prisma.clinic.findUnique({ where: { id: req.params.clinicId }, select: { groupId: true } });
+    if (!clinic?.groupId) return res.status(400).json({ error: LINK_MESSAGES.sin_grupo });
+    const b = (req.body ?? {}) as { defaultMinutes?: unknown; pairs?: unknown };
+    const r = await setTravelTimes(clinic.groupId, { defaultMinutes: b.defaultMinutes, pairs: b.pairs });
+    if (!r.ok) {
+      const msg = {
+        sin_grupo: LINK_MESSAGES.sin_grupo,
+        minutos_invalidos: "Los minutos tienen que ser un entero de 0 a 480.",
+        sede_ajena: "Alguna de las sedes no es de este grupo.",
+      }[r.reason];
+      return res.status(400).json({ error: msg });
+    }
+    res.status(204).end();
   }
 );
 

@@ -57,7 +57,7 @@ export interface BloqueoEnGrilla {
   endTime: string;
   isAllDay: boolean;
   /** `manual` se puede mover y borrar; `calendario` viene de un calendario externo. */
-  source: "calendario" | "manual";
+  source: "calendario" | "manual" | "otra_sede";
   title: string | null;
 }
 
@@ -312,11 +312,13 @@ export function CalendarGrid(props: Props) {
                     title={
                       manual
                         ? `${bloqueo.title ?? "Bloqueado"} · ${minutesToTime(inicio)}–${minutesToTime(fin)}`
-                        : "Bloqueado: evento importado del calendario del profesional"
+                        : bloqueo.source === "otra_sede"
+                          ? `${bloqueo.title}: tiene una cita allá y hace falta el tiempo de traslado · ${minutesToTime(inicio)}–${minutesToTime(fin)}`
+                          : "Bloqueado: evento importado del calendario del profesional"
                     }
                   >
                     {bloqueo.isAllDay ? "Todo el día · " : `${minutesToTime(inicio)} `}
-                    {manual ? bloqueo.title ?? "Bloqueado" : "Bloqueado"}
+                    {manual || bloqueo.source === "otra_sede" ? bloqueo.title ?? "Bloqueado" : "Bloqueado"}
                   </div>
                 );
               })}

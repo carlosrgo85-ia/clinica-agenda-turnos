@@ -1,3 +1,4 @@
+import { siblingBusyRanges } from "./professional-links";
 import type { Clinic, Patient, Prisma } from "@prisma/client";
 import { violatesLeadTime } from "./lead-time";
 import type { Weekday } from "@prisma/client";
@@ -252,7 +253,7 @@ export async function findAvailableSlots(params: {
           : {}),
     },
     orderBy: { id: "asc" },
-    select: { id: true, name: true, title: { select: { name: true } } },
+    select: { id: true, name: true, personId: true, title: { select: { name: true } } },
   });
   if (professionals.length === 0) {
     return vacio(
@@ -340,6 +341,13 @@ export async function findAvailableSlots(params: {
       start: block.startTime,
       end: block.endTime,
     });
+  }
+  // La misma persona en otra sede del grupo: lo que tiene allá (más el traslado) también la ocupa
+  // acá. Solo para quienes están vinculados: una clínica sin grupo no hace ninguna consulta de más.
+  for (const professional of professionals) {
+    if (!professional.personId) continue;
+    const otras = await siblingBusyRanges({ professionalId: professional.id, rangeStart, rangeEnd, db });
+    for (const r of otras) push(busyByProfessional, professional.id, { start: r.start, end: r.end });
   }
 
   const intervalsByKey = await getEffectiveIntervalsForRange(

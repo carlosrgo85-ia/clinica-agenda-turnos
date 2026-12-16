@@ -1,3 +1,4 @@
+import { siblingConflict } from "./professional-links";
 import { Prisma } from "@prisma/client";
 import { cleanCancelReason, recordAppointmentEvent } from "./appointment-events";
 import { checkPackageLink } from "./packages";
@@ -62,6 +63,8 @@ export type ForceableRule =
   | "profesional_fuera_de_horario"
   | "profesional_ocupado"
   | "profesional_bloqueado"
+  /** Tiene otra cita en otra sede del grupo y no alcanza el tiempo de traslado. */
+  | "traslado_insuficiente"
   | "primera_vez_sin_diagnostico"
   /** El paquete elegido ya no tiene sesiones sin comprometer con otra cita. */
   | "paquete_sin_sesiones";
@@ -79,6 +82,8 @@ const MENSAJES: Record<ForceableRule, string> = {
   profesional_fuera_de_horario: "El profesional no atiende en ese horario.",
   profesional_ocupado: "El profesional ya tiene otra cita en ese horario.",
   profesional_bloqueado: "El profesional tiene bloqueado ese rato en su agenda.",
+  // El texto real lleva la sede: lo arma `evaluateSlot()`.
+  traslado_insuficiente: "El profesional tiene otra cita en otra sede y no alcanza el tiempo de traslado.",
   primera_vez_sin_diagnostico:
     "Es un paciente de primera vez: la clínica indica que empiece por el diagnóstico inicial.",
   // El texto real lleva los números del paquete: lo arma `avisoPaqueteSinSesiones()`.
@@ -312,6 +317,15 @@ async function evaluateSlot(tx: Tx, ctx: SlotContext): Promise<SlotVerdict> {
   }
   if (await hasCalendarBlock(clinic.id, ctx.professional.id, start, end, tx)) {
     romper("profesional_bloqueado");
+  }
+  // La misma persona en otra sede del grupo: regla BLANDA (la asistente puede saberlo y confirmar).
+  // Del otro lado solo se dice QUÉ sede, nunca quién ni qué servicio.
+  const enOtraSede = await siblingConflict(ctx.professional.id, start, end, tx);
+  if (enOtraSede) {
+    violations.push({
+      rule: "traslado_insuficiente",
+      message: `El profesional tiene otra cita en ${enOtraSede.clinicName} y no alcanza el tiempo de traslado.`,
+    });
   }
 
   // Dura: el espacio. Si pidió uno puntual tiene que estar libre; si no, se

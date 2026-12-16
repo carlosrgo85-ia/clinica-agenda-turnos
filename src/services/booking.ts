@@ -633,6 +633,8 @@ export function describeBookingFailure(reason: BookingFailureReason): string {
       return "El profesional ya tiene otra cita en ese horario.";
     case "profesional_bloqueado":
       return "El profesional tiene bloqueada su agenda en ese horario.";
+    case "profesional_ocupado_otra_sede":
+      return "El profesional no llega a ese horario: tiene otra cita en otra sede y hace falta el tiempo de traslado.";
     case "sin_espacios":
       return "No hay ningún espacio físico libre en ese horario.";
     case "equipo_fuera_de_servicio":

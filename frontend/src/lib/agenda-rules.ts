@@ -10,6 +10,7 @@ export const REGLAS_FORZADAS: Record<string, string> = {
   profesional_fuera_de_horario: "fuera del horario del profesional",
   profesional_ocupado: "profesional con otra cita (sobreturno)",
   profesional_bloqueado: "profesional con la agenda bloqueada",
+  traslado_insuficiente: "profesional sin tiempo de traslado desde otra sede",
   // Ya no se puede forzar (es obligatorio desde el 2026-11-21), pero las citas anteriores pueden traerla guardada.
   profesional_no_hace_servicio: "profesional sin ese servicio asignado",
   primera_vez_sin_diagnostico: "paciente de primera vez sin empezar por el diagnóstico",

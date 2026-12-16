@@ -1,3 +1,4 @@
+import { siblingConflict } from "./professional-links";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db/client";
 import { checkWorkingHours } from "./working-hours";
@@ -12,7 +13,7 @@ import { checkWorkingHours } from "./working-hours";
  * simultáneos del mismo paciente pueden pasar los dos el chequeo y
  * duplicar el turno (ver services/booking.ts).
  */
-type Db = Prisma.TransactionClient | typeof prisma;
+export type Db = Prisma.TransactionClient | typeof prisma;
 
 /**
  * "Primera vez" = el paciente no tiene NINGÚN turno registrado todavía en
@@ -116,7 +117,9 @@ export async function isProfessionalFree(
   db: Db = prisma
 ): Promise<boolean> {
   if (await hasOverlappingAppointment(clinicId, professionalId, start, end, db)) return false;
-  return !(await hasCalendarBlock(clinicId, professionalId, start, end, db));
+  if (await hasCalendarBlock(clinicId, professionalId, start, end, db)) return false;
+  // La misma persona en otra sede del grupo (con el traslado): no se elige a alguien que no llega.
+  return (await siblingConflict(professionalId, start, end, db)) === null;
 }
 
 /** Primer espacio físico activo de la clínica que esté libre en ese rango. */
@@ -267,6 +270,7 @@ export async function findAvailableProfessional(
 
 /** Por qué no se pudo agendar. Se usa para el log y para el dashboard. */
 export type UnavailableReason =
+  | "profesional_ocupado_otra_sede"
   | "profesional_ocupado"
   | "profesional_bloqueado"
   | "sin_espacios"
@@ -334,6 +338,11 @@ export async function checkAvailability(params: {
   // puedan explicar por qué no se ofreció ese horario.
   if (await hasCalendarBlock(params.clinicId, params.professionalId, params.start, params.end, db)) {
     return { available: false, roomId: null, resourceId: null, reason: "profesional_bloqueado" };
+  }
+
+  // Regla DURA (WhatsApp). La Agenda editable no pasa por acá: evalúa lo mismo como regla blanda.
+  if (await siblingConflict(params.professionalId, params.start, params.end, db)) {
+    return { available: false, roomId: null, resourceId: null, reason: "profesional_ocupado_otra_sede" };
   }
 
   const roomId = await findAvailableRoom(

@@ -78,6 +78,25 @@ interface Equipo extends Espacio {
   inactiveReason: string | null;
 }
 
+/** Lo que devuelve `GET .../group-info`: el grupo de la clínica y los doctores de otras sedes. `group: null` = clínica sin grupo. */
+interface GrupoInfo {
+  group: { id: string; name: string; defaultTravelMinutes: number } | null;
+  clinics: Array<{ id: string; name: string }>;
+  pairs: Array<{ clinicAId: string; clinicBId: string; minutes: number }>;
+  candidates: Array<{
+    id: string;
+    name: string;
+    clinicId: string;
+    clinicName: string;
+    linkedClinicNames: string[];
+    contactEmail: string | null;
+    whatsappPhone: string | null;
+  }>;
+  /** Por ficha de ESTA clínica: en qué otras sedes está la misma persona. */
+  links: Record<string, string[]>;
+  canConfigureTravel: boolean;
+}
+
 interface Recursos {
   /** Los servicios activos del catálogo. Vacío = la clínica no tiene catálogo. */
   serviciosDisponibles: Array<{ id: string; name: string }>;
@@ -110,6 +129,7 @@ export function ResourcesPage() {
   const canEdit = hasPermission("recursos.editar");
 
   const [data, setData] = useState<Recursos | null>(null);
+  const [grupo, setGrupo] = useState<GrupoInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,6 +148,11 @@ export function ResourcesPage() {
     setError(null);
     try {
       setData(await api.get<Recursos>(`/dashboard/clinics/${clinicId}/resources`));
+      // Solo informativo: si falla, la pantalla funciona igual que una clínica sin grupo.
+      api
+        .get<GrupoInfo>(`/dashboard/clinics/${clinicId}/group-info`)
+        .then((g) => setGrupo(g.group ? g : null))
+        .catch(() => setGrupo(null));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudieron cargar los recursos");
     } finally {
@@ -196,6 +221,9 @@ export function ResourcesPage() {
         </TabsList>
 
         <TabsContent value="profesionales">
+          {grupo?.group && grupo.canConfigureTravel && canEdit && (
+            <TrasladoEntreSedes clinicId={clinicId} grupo={grupo} onGuardado={load} />
+          )}
           {canEdit && (
             <div style={{ marginBottom: 12 }}>
               <Button type="button" onClick={() => setCreando(true)}>
@@ -549,6 +577,7 @@ export function ResourcesPage() {
       {creando && (
         <EditarProfesional
           modo="crear"
+          grupo={grupo}
           profesional={PROFESIONAL_NUEVO}
           espacios={espaciosActivos}
           titulos={titulos}
@@ -564,6 +593,9 @@ export function ResourcesPage() {
 
       {editando && (
         <EditarProfesional
+          grupo={grupo}
+          clinicId={clinicId}
+          onVinculoCambiado={load}
           profesional={editando}
           espacios={espaciosActivos}
           titulos={titulos}
@@ -620,9 +652,16 @@ function EditarProfesional(props: {
   titulos: Titulo[];
   /** El catálogo asignable. Vacío = sin catálogo, no se pide nada. */
   servicios: Array<{ id: string; label: string }>;
+  /** El grupo de la clínica, para vincular al doctor con su ficha de otra sede. */
+  grupo?: GrupoInfo | null;
+  clinicId?: string;
+  onVinculoCambiado?: () => void;
   onCerrar: () => void;
   onGuardar: (cambios: Record<string, unknown>) => void;
 }) {
+  // «Ya trabaja en otra sede del grupo»: al elegir una ficha se prellena y se manda `linkToProfessionalId`.
+  const [vincularCon, setVincularCon] = useState<string>("");
+  const candidatos = props.grupo?.candidates ?? [];
   const [serviceIds, setServiceIds] = useState<string[]>(
     props.profesional.servicios.map((sv) => sv.id)
   );
@@ -650,6 +689,7 @@ function EditarProfesional(props: {
       return;
     }
     props.onGuardar({
+      ...(props.modo === "crear" && vincularCon ? { linkToProfessionalId: vincularCon } : {}),
       ...(props.servicios.length > 0 ? { serviceIds } : {}),
       name: form.name.trim(),
       titleId: form.titleId === SIN_TITULO ? null : form.titleId,
@@ -678,6 +718,49 @@ function EditarProfesional(props: {
                 : props.profesional.name}
           </DialogTitle>
         </DialogHeader>
+
+        {props.modo === "crear" && candidatos.length > 0 && (
+          <div className="field">
+            <Label htmlFor="vincular-sede">¿Ya trabaja en otra sede del grupo?</Label>
+            <select
+              id="vincular-sede"
+              value={vincularCon}
+              onChange={(e) => {
+                const id = e.target.value;
+                setVincularCon(id);
+                const c = candidatos.find((x) => x.id === id);
+                if (c) {
+                  setForm((f) => ({
+                    ...f,
+                    name: c.name,
+                    contactEmail: c.contactEmail ?? f.contactEmail,
+                    whatsappPhone: c.whatsappPhone ?? f.whatsappPhone,
+                  }));
+                }
+              }}
+            >
+              <option value="">No, es un profesional nuevo</option>
+              {candidatos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {c.clinicName}
+                </option>
+              ))}
+            </select>
+            <p className="muted" style={{ fontSize: "0.85em" }}>
+              Es la misma persona: se vinculan sus agendas. Si tiene una cita en la otra sede, aquí no se le agenda ese
+              rato más el tiempo de traslado. Los servicios, el horario y el espacio se definen para esta sede.
+            </p>
+          </div>
+        )}
+
+        {props.modo !== "crear" && props.grupo?.group && props.clinicId && (
+          <VinculoDeSedes
+            clinicId={props.clinicId}
+            profesionalId={props.profesional.id}
+            grupo={props.grupo}
+            onCambiado={props.onVinculoCambiado}
+          />
+        )}
 
         <form onSubmit={submit}>
           <div className="field">
@@ -940,5 +1023,157 @@ function ListaSimple(props: {
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+
+/** En la edición: en qué otras sedes está la misma persona, y vincular o quitar el vínculo. */
+function VinculoDeSedes(props: {
+  clinicId: string;
+  profesionalId: string;
+  grupo: GrupoInfo;
+  onCambiado?: () => void;
+}) {
+  const [elegido, setElegido] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const vinculadoCon = props.grupo.links[props.profesionalId] ?? [];
+
+  async function correr(accion: () => Promise<unknown>, exito: string) {
+    setOcupado(true);
+    try {
+      await accion();
+      toast.success(exito);
+      props.onCambiado?.();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo guardar");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="field">
+      <Label>Otras sedes del grupo</Label>
+      {vinculadoCon.length > 0 ? (
+        <>
+          <p style={{ margin: "4px 0" }}>
+            Es la misma persona que en: <strong>{vinculadoCon.join(", ")}</strong>. Lo que tenga allá (más el traslado)
+            la ocupa aquí.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={ocupado}
+            onClick={() =>
+              correr(
+                () => api.delete(`/dashboard/clinics/${props.clinicId}/professionals/${props.profesionalId}/link`),
+                "Vínculo quitado."
+              )
+            }
+          >
+            Quitar el vínculo
+          </Button>
+        </>
+      ) : props.grupo.candidates.length > 0 ? (
+        <div style={{ display: "flex", gap: 8 }}>
+          <select aria-label="Vincular con otra sede" value={elegido} onChange={(e) => setElegido(e.target.value)}>
+            <option value="">Vincular con su ficha en otra sede…</option>
+            {props.grupo.candidates.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} — {c.clinicName}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={ocupado || !elegido}
+            onClick={() =>
+              correr(
+                () =>
+                  api.put(`/dashboard/clinics/${props.clinicId}/professionals/${props.profesionalId}/link`, {
+                    withProfessionalId: elegido,
+                  }),
+                "Vinculado."
+              )
+            }
+          >
+            Vincular
+          </Button>
+        </div>
+      ) : (
+        <p className="muted" style={{ margin: "4px 0" }}>
+          Solo trabaja en esta sede.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Minutos de traslado entre las sedes del grupo: uno por defecto y, si hace falta, uno por par de sedes. */
+function TrasladoEntreSedes(props: { clinicId: string; grupo: GrupoInfo; onGuardado: () => void }) {
+  const { grupo } = props;
+  const [porDefecto, setPorDefecto] = useState(String(grupo.group?.defaultTravelMinutes ?? 30));
+  const otras = grupo.clinics.filter((c) => c.id !== props.clinicId);
+  const valorDe = (otra: string) =>
+    grupo.pairs.find(
+      (p) => (p.clinicAId === props.clinicId && p.clinicBId === otra) || (p.clinicAId === otra && p.clinicBId === props.clinicId)
+    )?.minutes;
+  const [pares, setPares] = useState<Record<string, string>>(
+    Object.fromEntries(otras.map((c) => [c.id, valorDe(c.id) === undefined ? "" : String(valorDe(c.id))]))
+  );
+  const [guardando, setGuardando] = useState(false);
+
+  async function guardar() {
+    setGuardando(true);
+    try {
+      await api.put(`/dashboard/clinics/${props.clinicId}/group/travel-times`, {
+        defaultMinutes: Number(porDefecto),
+        pairs: otras.map((c) => ({
+          clinicAId: props.clinicId,
+          clinicBId: c.id,
+          minutes: pares[c.id]?.trim() === "" ? null : Number(pares[c.id]),
+        })),
+      });
+      toast.success("Traslado entre sedes guardado.");
+      props.onGuardado();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo guardar");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <h3 style={{ marginTop: 0 }}>Traslado entre sedes</h3>
+      <p className="muted" style={{ fontSize: "0.9em" }}>
+        Un doctor que atiende en varias sedes del grupo no se agenda en una si en la otra tiene una cita y no alcanza el
+        tiempo para llegar. Se cuenta antes y después de cada cita.
+      </p>
+      <div className="field" style={{ maxWidth: 260 }}>
+        <Label htmlFor="traslado-default">Minutos entre sedes (por defecto)</Label>
+        <Input id="traslado-default" type="number" min={0} max={480} value={porDefecto} onChange={(e) => setPorDefecto(e.target.value)} />
+      </div>
+      {otras.map((c) => (
+        <div className="field" key={c.id} style={{ maxWidth: 360 }}>
+          <Label htmlFor={`traslado-${c.id}`}>Hasta {c.name} (minutos)</Label>
+          <Input
+            id={`traslado-${c.id}`}
+            type="number"
+            min={0}
+            max={480}
+            placeholder={`Vacío = ${porDefecto || 30} (el del grupo)`}
+            value={pares[c.id] ?? ""}
+            onChange={(e) => setPares((p) => ({ ...p, [c.id]: e.target.value }))}
+          />
+        </div>
+      ))}
+      <Button type="button" variant="outline" disabled={guardando} onClick={guardar}>
+        Guardar traslado
+      </Button>
+    </div>
   );
 }
