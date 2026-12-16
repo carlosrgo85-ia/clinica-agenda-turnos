@@ -9,3 +9,7 @@ frontend/dist/
 .DS_Store
 .claude/settings.local.json
 backups/
+
+# Recorridos en navegador (e2e/)
+test-results/
+e2e/.auth/
