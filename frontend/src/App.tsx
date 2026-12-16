@@ -38,6 +38,7 @@ import { PatientDetailPage } from "./pages/PatientDetailPage";
 import { PatientsPage } from "./pages/PatientsPage";
 import { SecretsPage } from "./pages/SecretsPage";
 import { InsurersPage } from "./pages/InsurersPage";
+import { GroupSummaryPage } from "./pages/GroupSummaryPage";
 import { PlatformGroupsPage } from "./pages/PlatformGroupsPage";
 import { PlatformInsurersPage } from "./pages/PlatformInsurersPage";
 import { CatalogsHubPage } from "./pages/CatalogsHubPage";
@@ -74,6 +75,7 @@ export default function App() {
               <Route path="/users" element={<UsersPage />} />
               <Route path="/roles" element={<RolesPage />} />
               <Route path="/insurers" element={<InsurersPage />} />
+              <Route path="/group-summary" element={<GroupSummaryPage />} />
               <Route path="/packages" element={<PackagesPage />} />
               <Route path="/waitlist" element={<WaitlistPage />} />
               <Route path="/reports" element={<ReportsPage />} />

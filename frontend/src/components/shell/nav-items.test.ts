@@ -35,6 +35,25 @@ describe("usuario de un grupo de clínicas", () => {
   });
 });
 
+describe("opciones solo para usuarios de grupo (groupOnly)", () => {
+  it("las ve el usuario de grupo y nadie más", () => {
+    const item = { title: "Resumen del grupo", href: "/group-summary", icon: NAV_ITEMS[0].icon, groupOnly: true } as NavItem;
+    const veLosTitulos = (u: { clinicId: string | null; groupId?: string | null }) =>
+      filterNavItems([item], { ...u, hasPermission: () => true }).length;
+    expect(veLosTitulos({ clinicId: null, groupId: "g1" })).toBe(1);
+    expect(veLosTitulos({ clinicId: "c1" })).toBe(0);
+    expect(veLosTitulos({ clinicId: null })).toBe(0);
+  });
+
+  it("el menú real la incluye en «Seguimiento» solo para el usuario de grupo", () => {
+    const base = { hasPermission: () => true };
+    const titulos = (u: { clinicId: string | null; groupId?: string | null }) =>
+      groupNavItems(NAV_ITEMS, { ...u, ...base }).flatMap((g) => g.items.map((i) => i.title));
+    expect(titulos({ clinicId: null, groupId: "g1" })).toContain("Resumen del grupo");
+    expect(titulos({ clinicId: "c1" })).not.toContain("Resumen del grupo");
+  });
+});
+
 describe("filterNavItems", () => {
   const items: NavItem[] = [
     { title: "Usuarios", href: "/users", icon: Users, permission: "usuarios.ver" },
@@ -118,7 +137,8 @@ describe("las secciones del menú", () => {
     const grupos = groupNavItems(NAV_ITEMS, todos);
     for (const g of grupos) expect(g.items.length, g.group.id).toBeGreaterThan(0);
     const hrefs = grupos.flatMap((g) => g.items.map((i) => i.href));
-    expect(hrefs.sort()).toEqual(NAV_ITEMS.map((i) => i.href).sort());
+    // Lo exclusivo de un usuario de grupo no figura para plataforma (se prueba aparte).
+    expect(hrefs.sort()).toEqual(NAV_ITEMS.filter((i) => !i.groupOnly).map((i) => i.href).sort());
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 

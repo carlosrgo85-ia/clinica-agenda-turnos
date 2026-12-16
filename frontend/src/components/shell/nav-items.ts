@@ -38,8 +38,10 @@ export interface NavItem {
   icon: LucideIcon;
   /** Requiere que el usuario tenga este permiso (ver useAuth().hasPermission). */
   permission?: string;
-  /** Solo para usuarios de plataforma (`user.clinicId === null`). */
+  /** Solo para usuarios de plataforma (`user.clinicId === null` y sin grupo). */
   superadminOnly?: boolean;
+  /** Solo para usuarios de un grupo de clínicas (`user.groupId`): lo que junta todas sus sedes. */
+  groupOnly?: boolean;
   /** Una línea de contexto. La usan las tarjetas de "Catálogos" y la paleta de búsqueda. */
   description?: string;
   /** En qué sección del menú vive (ver `NAV_GROUPS`). Los `CATALOG_ITEMS` no lo llevan: no están en el menú. */
@@ -106,6 +108,7 @@ export const NAV_ITEMS: NavItem[] = [
   // --- Seguimiento y resultados ---
   { title: "Paquetes", href: "/packages", icon: Package, permission: "paquetes.ver", group: "seguimiento", description: "Sesiones prepagas y citas por marcar como atendidas.", keywords: ["sesiones", "marcar atendida", "asistencia", "prepago", "saldo"] },
   { title: "Campañas", href: "/campaigns", icon: Megaphone, permission: "campanas.ver", group: "seguimiento", description: "Promociones y de dónde llegan los pacientes.", keywords: ["promociones", "anuncios", "publicidad", "redes", "sitio web", "cortesía"] },
+  { title: "Resumen del grupo", href: "/group-summary", icon: Building2, permission: "reportes.ver", groupOnly: true, group: "seguimiento", description: "Las cifras de todas tus sedes juntas, solo totales.", keywords: ["sedes", "cadena", "consolidado", "varias clinicas", "comparar"] },
   { title: "Reportes", href: "/reports", icon: FileBarChart, permission: "reportes.ver", group: "seguimiento", description: "Informes de citas, ocupación, cancelaciones y más.", keywords: ["informes", "métricas", "estadísticas", "cancelaciones", "ocupación", "atendidos", "exportar", "csv"] },
 
   // --- Configuración de la clínica ---
@@ -217,6 +220,7 @@ export function filterNavItems(
 ): NavItem[] {
   return items.filter((item) => {
     if (item.superadminOnly && (user.clinicId !== null || user.groupId)) return false;
+    if (item.groupOnly && !user.groupId) return false;
     if (item.permission && !user.hasPermission(item.permission)) return false;
     return true;
   });

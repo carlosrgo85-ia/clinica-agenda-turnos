@@ -147,6 +147,8 @@ const SENSITIVE_READS: RegExp[] = [
   /^GET \/dashboard\/clinics\/:clinicId\/campaigns\/leads/,
   // Los reportes muestran nombres de pacientes en el detalle y se pueden exportar.
   /^GET \/dashboard\/clinics\/:clinicId\/reports\/:report$/,
+  // El resumen del grupo junta las cifras de varias clínicas.
+  /^GET \/dashboard\/clinics\/:clinicId\/group\/summary$/,
   /^GET \/platform\/audit/,
   // Efectos con GET: el callback de OAuth conecta una cuenta de calendario.
   /^GET \/oauth\/[^/]+\/callback$/,
@@ -327,6 +329,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "professional.link": "Vinculó a un profesional con su ficha de otra sede",
   "professional.unlink": "Quitó el vínculo de un profesional con otra sede",
   "group.travel_set": "Configuró el traslado entre sedes",
+  "report.group_view": "Vio el resumen del grupo de clínicas",
   "group.create": "Creó un grupo de clínicas",
   "group.update": "Editó un grupo de clínicas",
   "group.add_clinic": "Agregó una clínica a un grupo",

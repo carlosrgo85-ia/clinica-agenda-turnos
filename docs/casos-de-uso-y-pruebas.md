@@ -1338,3 +1338,14 @@ cambia su cobertura a **Auto**.
 | TR-06 | Cancelar la cita de la sede B | La doctora vuelve a estar libre en A |
 | TR-07 | Usuario de una sola sede | No ve a los doctores de otras sedes ni configura el traslado |
 | TR-08 | Quitar el vínculo | Cada sede queda independiente; no se ocupan mutuamente |
+
+## Resumen del grupo (RG)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| RG-01 | Usuario de grupo abre «Resumen del grupo» | Ve totales de todas sus sedes y una fila por sede; sin fechas, los últimos 30 días |
+| RG-02 | Cambiar las fechas | Se recalcula; la tasa de cancelación del total sale de los totales, no del promedio de las sedes |
+| RG-03 | Usuario de una sola sede | No ve la opción; la ruta responde 403 |
+| RG-04 | Buscar en la respuesta o en la pantalla nombres o teléfonos de pacientes | No hay ninguno: solo conteos |
+| RG-05 | Auditoría (plataforma) | Queda «Vio el resumen del grupo de clínicas», con fechas y cantidad de sedes, sin cifras |
+| RG-06 | Doctor con el mismo calendario personal en dos clínicas SIN vincular | La cita de una aparece como bloqueo (solo horario) en la otra |

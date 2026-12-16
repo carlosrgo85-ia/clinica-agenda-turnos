@@ -142,6 +142,7 @@ import { isValidEventColorId } from "../services/block-attribution";
 import { authenticate } from "../middleware/authenticate";
 import { canAccessClinic, requirePermission } from "../middleware/authorize";
 import { siblingBusyRanges } from "../services/professional-links";
+import { buildGroupSummary } from "../services/group-summary";
 import {
   checkLink,
   getGroupInfo,
@@ -3513,6 +3514,37 @@ dashboardRouter.get(
     // y con acentos ("Láser" después de "Limpieza") sale mal.
     const porNombre = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "es");
     res.json({ profesionales: profesionales.sort(porNombre), servicios: servicios.sort(porNombre) });
+  }
+);
+
+/**
+ * Resumen consolidado del GRUPO de clínicas (2026-12-15, fase 3): totales y un comparativo por sede,
+ * sin ninguna lista de pacientes. Solo plataforma o usuario de grupo (el de una sola sede no ve las
+ * demás); incluye únicamente las sedes a las que el usuario accede. Ver queda en la auditoría.
+ * Va antes de `/reports/:report` para que no lo tome como un tipo de reporte.
+ */
+dashboardRouter.get(
+  "/clinics/:clinicId/group/summary",
+  requirePermission(PERMISSIONS.REPORTES_VER),
+  async (req, res) => {
+    if (req.user!.clinicId !== null) {
+      return res.status(403).json({ error: "El resumen del grupo es para el administrador del grupo." });
+    }
+    const r = await buildGroupSummary({
+      clinicId: req.params.clinicId,
+      query: req.query,
+      canAccessClinic: (id) => canAccessClinic(req.user!, id),
+    });
+    if (!r.ok) {
+      return res.status(400).json({
+        error: r.reason === "sin_grupo" ? "Esta clínica no pertenece a un grupo." : r.error ?? "Fechas inválidas.",
+      });
+    }
+    enrichAudit(res, {
+      action: "report.group_view",
+      details: { reporte: "resumen_grupo", desde: r.summary.periodo.desde, hasta: r.summary.periodo.hasta, sedes: r.summary.sedes.length },
+    });
+    res.json(r.summary);
   }
 );
 
