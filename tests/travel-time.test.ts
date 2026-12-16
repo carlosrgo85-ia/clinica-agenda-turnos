@@ -207,6 +207,9 @@ describe("doctor en varias sedes (contra la base)", () => {
     const todo = await getGroupInfo(a.id, () => true);
     expect(todo?.candidates.map((x) => x.clinicName).sort()).toEqual([b.name, c.name].sort());
     expect(todo?.links[pa.id]).toEqual([b.name]);
+    // La doctora de B ya tiene ficha en A (es la misma persona): no se ofrece para vincular otra vez.
+    expect(todo?.candidates.find((x) => x.clinicName === b.name)?.linkedHere).toBe(true);
+    expect(todo?.candidates.find((x) => x.clinicName === c.name)?.linkedHere).toBe(false);
     const solo = await getGroupInfo(a.id, (id) => id === a.id);
     expect(solo?.candidates).toEqual([]);
     expect(await getGroupInfo((await clinica(null)).id, () => true)).toBeNull();

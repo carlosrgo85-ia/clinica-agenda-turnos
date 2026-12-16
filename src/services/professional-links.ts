@@ -224,6 +224,8 @@ export interface GroupInfo {
     clinicId: string;
     clinicName: string;
     linkedClinicNames: string[];
+    /** Esa persona ya tiene ficha en ESTA clínica: no se puede vincular otra (se ofrece solo a quien no). */
+    linkedHere: boolean;
     /** Para prellenar el alta de la ficha en esta sede (mismo grupo, mismo dueño). */
     contactEmail: string | null;
     whatsappPhone: string | null;
@@ -291,6 +293,7 @@ export async function getGroupInfo(clinicId: string, canAccess: (clinicId: strin
         clinicName: p.clinic.name,
         contactEmail: p.contactEmail,
         whatsappPhone: p.whatsappPhone,
+        linkedHere: p.personId ? (porPersona.get(p.personId) ?? []).some((s) => s.clinicId === clinicId) : false,
         linkedClinicNames: p.personId
           ? (porPersona.get(p.personId) ?? []).filter((s) => s.clinicId !== p.clinicId).map((s) => s.clinicName)
           : [],

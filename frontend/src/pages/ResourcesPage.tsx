@@ -89,6 +89,7 @@ interface GrupoInfo {
     clinicId: string;
     clinicName: string;
     linkedClinicNames: string[];
+    linkedHere: boolean;
     contactEmail: string | null;
     whatsappPhone: string | null;
   }>;
@@ -661,7 +662,8 @@ function EditarProfesional(props: {
 }) {
   // «Ya trabaja en otra sede del grupo»: al elegir una ficha se prellena y se manda `linkToProfessionalId`.
   const [vincularCon, setVincularCon] = useState<string>("");
-  const candidatos = props.grupo?.candidates ?? [];
+  // Solo a quien todavía no tiene ficha aquí: vincular dos fichas de la misma persona en una clínica no se permite.
+  const candidatos = (props.grupo?.candidates ?? []).filter((c) => !c.linkedHere);
   const [serviceIds, setServiceIds] = useState<string[]>(
     props.profesional.servicios.map((sv) => sv.id)
   );
@@ -1075,11 +1077,11 @@ function VinculoDeSedes(props: {
             Quitar el vínculo
           </Button>
         </>
-      ) : props.grupo.candidates.length > 0 ? (
+      ) : props.grupo.candidates.some((c) => !c.linkedHere) ? (
         <div style={{ display: "flex", gap: 8 }}>
           <select aria-label="Vincular con otra sede" value={elegido} onChange={(e) => setElegido(e.target.value)}>
             <option value="">Vincular con su ficha en otra sede…</option>
-            {props.grupo.candidates.map((c) => (
+            {props.grupo.candidates.filter((c) => !c.linkedHere).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} — {c.clinicName}
               </option>
