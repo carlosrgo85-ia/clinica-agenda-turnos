@@ -109,7 +109,12 @@ export interface CalendarProvider {
    * sin los turnos que espejamos nosotros, los marcados "libre", los
    * cancelados ni las invitaciones rechazadas.
    */
-  listBlocks(target: CalendarTarget, from: Date, to: Date): Promise<CalendarBlockInput[]>;
+  /**
+   * `readingClinicId`: la clínica que está leyendo. Un evento espejo de OTRA clínica de la plataforma
+   * (mismo calendario personal del doctor, dos clínicas) NO es nuestro: se importa como bloqueo, solo
+   * con su rango horario. Sin él, todo evento marcado se descarta como siempre.
+   */
+  listBlocks(target: CalendarTarget, from: Date, to: Date, readingClinicId?: string): Promise<CalendarBlockInput[]>;
   /**
    * TODOS los eventos del rango (también los nuestros y los de "libre"), para la instantánea y
    * para deshacer los espejos. Opcional: un proveedor que no lo implementa no se puede

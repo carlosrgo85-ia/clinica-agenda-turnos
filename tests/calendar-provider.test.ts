@@ -70,10 +70,11 @@ describe("despacho al proveedor", () => {
     const to = new Date("2030-01-15");
 
     await removeMirroredEvent(target, "evt-1");
-    await expect(listCalendarBlocks(target, from, to)).resolves.toEqual([]);
+    await expect(listCalendarBlocks(target, from, to, "clinica-a")).resolves.toEqual([]);
 
     expect(del).toHaveBeenCalledWith(target, "evt-1");
-    expect(list).toHaveBeenCalledWith(target, from, to);
+    // La clínica que lee viaja al proveedor: así distingue su espejo del de otra clínica.
+    expect(list).toHaveBeenCalledWith(target, from, to, "clinica-a");
   });
 
   it("un proveedor desconocido falla con un mensaje claro", async () => {
@@ -98,5 +99,31 @@ describe("isOwnAppointmentEvent (Google): qué eventos son nuestros y no se copi
     expect(isOwnAppointmentEvent({ iCalUID: "abc123@google.com" })).toBe(false);
     expect(isOwnAppointmentEvent({ iCalUID: "pontic@evil.example" })).toBe(false);
     expect(isOwnAppointmentEvent({ iCalUID: null })).toBe(false);
+  });
+});
+
+describe("el espejo de OTRA clínica de la plataforma en el mismo calendario del doctor", () => {
+  it("Google: es ajeno para la clínica que lee (se importa como bloqueo); el propio sigue descartándose", async () => {
+    const { isOwnAppointmentEvent } = await import("../src/services/calendar-providers/google");
+    const deB = { extendedProperties: { private: { appointmentId: "a1", clinicId: "clinica-b", source: "clinica-agenda-turnos" } } };
+    expect(isOwnAppointmentEvent(deB, "clinica-a")).toBe(false);
+    expect(isOwnAppointmentEvent(deB, "clinica-b")).toBe(true);
+    // Sin saber quién lee, o sin clinicId en el evento: como siempre, se descarta.
+    expect(isOwnAppointmentEvent(deB)).toBe(true);
+    expect(isOwnAppointmentEvent({ extendedProperties: { private: { appointmentId: "a1" } } }, "clinica-a")).toBe(true);
+  });
+
+  it("Microsoft: mismo criterio con las propiedades extendidas", async () => {
+    const { esEspejoPropio } = await import("../src/services/calendar-providers/microsoft");
+    const prop = (name: string, value: string) => ({
+      id: `String {b3a1d5e8-6f2c-4c7a-9d14-2e8f0a7c5b61} Name ${name}`,
+      value,
+    });
+    const deB = { singleValueExtendedProperties: [prop("appointmentId", "a1"), prop("clinicId", "clinica-b")] };
+    expect(esEspejoPropio(deB, "clinica-a")).toBe(false);
+    expect(esEspejoPropio(deB, "clinica-b")).toBe(true);
+    expect(esEspejoPropio(deB)).toBe(true);
+    expect(esEspejoPropio({ singleValueExtendedProperties: [prop("appointmentId", "a1")] }, "clinica-a")).toBe(true);
+    expect(esEspejoPropio({}, "clinica-a")).toBe(false);
   });
 });

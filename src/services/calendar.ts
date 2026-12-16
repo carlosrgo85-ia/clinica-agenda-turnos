@@ -155,9 +155,10 @@ function usageProviderOf(target: CalendarTarget): string {
 export async function listCalendarBlocks(
   target: CalendarTarget,
   from: Date,
-  to: Date
+  to: Date,
+  readingClinicId?: string
 ): Promise<CalendarBlockInput[]> {
-  return getCalendarProvider(target.provider).listBlocks(target, from, to);
+  return getCalendarProvider(target.provider).listBlocks(target, from, to, readingClinicId);
 }
 
 /** Todos los eventos del rango, o null si el proveedor no sabe exportarlos (ver `CalendarProvider.exportEvents`). */

@@ -106,6 +106,8 @@ describe("syncClinicBlocks: qué copia", () => {
     expect(Object.keys(a)).not.toContain("summary");
     expect(listCalendarBlocks).toHaveBeenCalledTimes(1);
     expect(listCalendarBlocks.mock.calls[0][0]).toMatchObject({ provider: "google", calendarId: "gomez@cal" });
+    // Le dice al proveedor QUÉ clínica lee: el espejo de otra clínica en el mismo calendario no es suyo.
+    expect(listCalendarBlocks.mock.calls[0][3]).toBe(clinic.id);
   });
 
   it("pide una ventana de unos 60 días hacia adelante, no un año", async () => {

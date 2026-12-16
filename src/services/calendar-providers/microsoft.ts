@@ -40,6 +40,21 @@ function asMicrosoft(target: CalendarTarget): MicrosoftCalendarTarget {
 const PROPERTY_SET_GUID = "b3a1d5e8-6f2c-4c7a-9d14-2e8f0a7c5b61";
 const propertyId = (name: string) => `String {${PROPERTY_SET_GUID}} Name ${name}`;
 const APPOINTMENT_ID_PROPERTY = propertyId("appointmentId");
+const CLINIC_ID_PROPERTY = propertyId("clinicId");
+
+/**
+ * ¿Es el espejo de un turno de ESTA clínica? El de otra clínica de la plataforma en el mismo
+ * calendario personal del doctor no es nuestro: se importa como bloqueo (solo el rango horario).
+ */
+export function esEspejoPropio(
+  event: { singleValueExtendedProperties?: Array<{ id?: string; value?: string }> },
+  readingClinicId?: string
+): boolean {
+  const props = event.singleValueExtendedProperties ?? [];
+  if (!props.some((p) => p.id === APPOINTMENT_ID_PROPERTY && p.value)) return false;
+  const duenia = props.find((p) => p.id === CLINIC_ID_PROPERTY)?.value;
+  return !(readingClinicId && duenia && duenia !== readingClinicId);
+}
 
 const calendarPath = (calendarId: string) => `/me/calendars/${encodeURIComponent(calendarId)}`;
 
@@ -76,7 +91,7 @@ async function createEvent(rawTarget: CalendarTarget, params: MirrorEventInput):
       isReminderOn: false,
       singleValueExtendedProperties: [
         { id: APPOINTMENT_ID_PROPERTY, value: params.appointmentId },
-        { id: propertyId("clinicId"), value: params.clinicId },
+        { id: CLINIC_ID_PROPERTY, value: params.clinicId },
       ],
     },
   });
@@ -132,7 +147,8 @@ const parseUtc = (dateTime: string) => new Date(dateTime.endsWith("Z") ? dateTim
 async function listBlocks(
   rawTarget: CalendarTarget,
   from: Date,
-  to: Date
+  to: Date,
+  readingClinicId?: string
 ): Promise<CalendarBlockInput[]> {
   const target = asMicrosoft(rawTarget);
   const blocks: CalendarBlockInput[] = [];
@@ -142,7 +158,7 @@ async function listBlocks(
     `endDateTime=${encodeURIComponent(to.toISOString())}`,
     "$top=100",
     `$select=${encodeURIComponent("id,start,end,isAllDay,isCancelled,showAs,responseStatus,subject,attendees,iCalUId")}`,
-    `$expand=${encodeURIComponent(`singleValueExtendedProperties($filter=id eq '${APPOINTMENT_ID_PROPERTY}')`)}`,
+    `$expand=${encodeURIComponent(`singleValueExtendedProperties($filter=id eq '${APPOINTMENT_ID_PROPERTY}' or id eq '${CLINIC_ID_PROPERTY}')`)}`,
   ].join("&");
 
   let next: string | undefined = `${calendarPath(target.calendarId)}/calendarView?${query}`;
@@ -156,7 +172,7 @@ async function listBlocks(
       if (event.isCancelled) continue;
       if (event.showAs === "free") continue;
       if (event.responseStatus?.response === "declined") continue;
-      if (event.singleValueExtendedProperties?.some((p) => p.id === APPOINTMENT_ID_PROPERTY && p.value)) continue;
+      if (esEspejoPropio(event, readingClinicId)) continue;
       // Una invitación nuestra (llega sin la propiedad de arriba, pero con el UID `<id>@pontic`): no es un evento ajeno.
       if (isPonticIcsUid(event.iCalUId)) continue;
       if (!event.start?.dateTime || !event.end?.dateTime) continue;

@@ -136,7 +136,7 @@ export async function syncClinicBlocks(clinicId: string): Promise<void> {
   for (const { target, professionalIds } of groups.values()) {
     let blocks;
     try {
-      blocks = await listCalendarBlocks(target, from, to);
+      blocks = await listCalendarBlocks(target, from, to, clinic.id);
     } catch (error) {
       // Si el refresh token dejó de servir, se marca la cuenta para que la
       // interfaz pida reconectar en vez de reintentar cada 15 minutos para

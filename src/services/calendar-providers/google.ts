@@ -174,9 +174,15 @@ async function deleteEvent(rawTarget: CalendarTarget, externalEventId: string): 
  * SIN esas propiedades, pero con el `UID` de nuestra invitación (`<id>@pontic`). Sin lo segundo, el sync la copiaba como bloqueo ajeno: el turno aparecía dos veces y una
  * invitación vieja que nadie borró (de una cita cancelada o borrada) seguía bloqueando ese horario.
  */
-export function isOwnAppointmentEvent(event: calendar_v3.Schema$Event): boolean {
+export function isOwnAppointmentEvent(event: calendar_v3.Schema$Event, readingClinicId?: string): boolean {
   const priv = event.extendedProperties?.private;
-  return Boolean(priv?.appointmentId) || priv?.source === APP_SOURCE || isPonticIcsUid(event.iCalUID);
+  if (priv?.appointmentId || priv?.source === APP_SOURCE) {
+    // El espejo de OTRA clínica de la plataforma en el mismo calendario personal del doctor no es
+    // nuestro: ocupa su tiempo y esta clínica tiene que verlo como bloqueo. Sin `clinicId` (o sin
+    // saber quién lee) se descarta como siempre.
+    return !(readingClinicId && priv.clinicId && priv.clinicId !== readingClinicId);
+  }
+  return isPonticIcsUid(event.iCalUID);
 }
 
 /**
@@ -197,7 +203,8 @@ export function isOwnAppointmentEvent(event: calendar_v3.Schema$Event): boolean 
 async function listBlocks(
   rawTarget: CalendarTarget,
   from: Date,
-  to: Date
+  to: Date,
+  readingClinicId?: string
 ): Promise<CalendarBlockInput[]> {
   const target = asGoogle(rawTarget);
   const calendar = await getCalendarClient(target.account);
@@ -219,7 +226,7 @@ async function listBlocks(
       if (!event.id) continue;
       if (event.status === "cancelled") continue;
       if (event.transparency === "transparent") continue;
-      if (isOwnAppointmentEvent(event)) continue;
+      if (isOwnAppointmentEvent(event, readingClinicId)) continue;
       if (event.attendees?.some((a) => a.self && a.responseStatus === "declined")) continue;
 
       const parsed = parseEventWindow(event);
