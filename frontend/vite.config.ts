@@ -15,6 +15,8 @@ export default defineConfig({
     // comentario `// @vitest-environment jsdom` al principio del archivo.
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
+    // Una prueba de pantalla encadena varias interacciones; con la máquina cargada los 5 s por defecto quedan justos.
+    testTimeout: 20_000,
   },
   server: {
     // Sin esto, el dev server de Vite (otro puerto) necesitaría CORS para

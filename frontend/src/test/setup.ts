@@ -8,7 +8,10 @@ import { afterEach } from "vitest";
 if (typeof document !== "undefined") {
   // Matchers `toBeInTheDocument`, `toBeDisabled`, etc.
   await import("@testing-library/jest-dom/vitest");
-  const { cleanup } = await import("@testing-library/react");
+  const { cleanup, configure } = await import("@testing-library/react");
+  // Con el backend corriendo en paralelo (`npm test` de la raíz) la máquina va cargada: un segundo no alcanza
+  // para que aparezca algo que sale con una pausa (la búsqueda espera 250 ms) o tras varias interacciones.
+  configure({ asyncUtilTimeout: 5000 });
   const { toast } = await import("sonner");
   afterEach(() => {
     cleanup();
