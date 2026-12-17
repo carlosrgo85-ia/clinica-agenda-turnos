@@ -90,7 +90,7 @@ import {
   updateGroup,
 } from "../services/clinic-groups";
 import { trySendUserInvitation } from "../services/invitations";
-import { getBillingView, recordPaymentSucceeded } from "../services/billing";
+import { getBillingView, listBillingEvents, recordPaymentSucceeded } from "../services/billing";
 import { respondWithBillingLink } from "./billing-links";
 import { describeError } from "../services/system-events";
 import { createCheckoutLink, createPortalLink, isStripeConfigured } from "../services/billing-providers/stripe";
@@ -1272,6 +1272,29 @@ platformRouter.get("/clinics/:id/billing", requirePermission(PERMISSIONS.CLINICA
     return;
   }
   res.json(vista);
+});
+
+/** El historial de cobro, paginado (`?before=<cursor>&limit=&avisos=1`): lo importante por defecto y los avisos enviados solo si se piden. */
+platformRouter.get("/clinics/:id/billing/events", requirePermission(PERMISSIONS.CLINICAS_VER), async (req, res) => {
+  const limit = req.query.limit === undefined ? undefined : Number(req.query.limit);
+  if (limit !== undefined && (!Number.isFinite(limit) || limit < 1)) {
+    res.status(400).json({ error: "limit tiene que ser un número mayor a cero." });
+    return;
+  }
+  if (!(await prisma.clinic.findUnique({ where: { id: req.params.id }, select: { id: true } }))) {
+    res.status(404).json({ error: "Clínica no encontrada" });
+    return;
+  }
+  const r = await listBillingEvents(req.params.id, {
+    before: typeof req.query.before === "string" ? req.query.before : null,
+    limit,
+    incluirAvisos: req.query.avisos === "1",
+  });
+  if (!r) {
+    res.status(400).json({ error: "El cursor «before» no es válido." });
+    return;
+  }
+  res.json(r);
 });
 
 /** El enlace para que la clínica registre su tarjeta en Stripe y empiece a pagar (cobra el primer período al instante). */

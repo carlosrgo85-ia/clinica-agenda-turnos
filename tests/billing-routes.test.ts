@@ -148,6 +148,80 @@ describe("POST /platform/clinics/:id/billing/payment", () => {
   });
 });
 
+describe("GET /platform/clinics/:id/billing/events (historial paginado)", () => {
+  async function conEventos(clinicId: string, n: number, kind = "pago_exitoso", desde = 0) {
+    // Fechas distintas y, adrede, dos con la MISMA fecha: el cursor tiene que desempatar sin repetir ni saltar.
+    for (let i = 0; i < n; i++) {
+      await prisma.billingEvent.create({ data: { clinicId, kind, createdAt: new Date(Date.UTC(2026, 0, 1) + (desde + Math.floor(i / 2)) * 60_000) } });
+    }
+  }
+
+  it("trae lo más nuevo primero, por páginas, sin repetir ni saltar ningún hecho (aunque compartan fecha)", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    await conEventos(c.id, 7);
+    const vistos: string[] = [];
+    let cursor: string | null = null;
+    let paginas = 0;
+    do {
+      const q = `limit=3${cursor ? `&before=${encodeURIComponent(cursor)}` : ""}`;
+      const r = await llamar("GET", `/clinics/${c.id}/billing/events?${q}`, cookie);
+      expect(r.status).toBe(200);
+      vistos.push(...r.json.eventos.map((e: { id: string }) => e.id));
+      cursor = r.json.siguiente;
+      paginas++;
+    } while (cursor && paginas < 10);
+    expect(paginas).toBe(3);
+    expect(vistos).toHaveLength(7);
+    expect(new Set(vistos).size).toBe(7);
+    const todos = await prisma.billingEvent.findMany({ where: { clinicId: c.id } });
+    expect(new Set(vistos)).toEqual(new Set(todos.map((e) => e.id)));
+  });
+
+  it("sin pedirlo no incluye los avisos enviados; con avisos=1 sí", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    await conEventos(c.id, 2);
+    await conEventos(c.id, 4, "aviso", 100);
+    const sin = await llamar("GET", `/clinics/${c.id}/billing/events`, cookie);
+    expect(sin.json.eventos.map((e: { tipo: string }) => e.tipo)).toEqual(["pago_exitoso", "pago_exitoso"]);
+    const con = await llamar("GET", `/clinics/${c.id}/billing/events?avisos=1`, cookie);
+    expect(con.json.eventos).toHaveLength(6);
+    expect(con.json.siguiente).toBeNull();
+  });
+
+  it("el resumen de la tarjeta trae solo los 5 hechos más recientes y sin avisos", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    await conEventos(c.id, 8);
+    await conEventos(c.id, 3, "aviso", 100);
+    const r = await llamar("GET", `/clinics/${c.id}/billing`, cookie);
+    expect(r.json.eventos).toHaveLength(5);
+    expect(r.json.eventos.every((e: { tipo: string }) => e.tipo !== "aviso")).toBe(true);
+  });
+
+  it("valida el límite y el cursor, y no mezcla clínicas", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    const otra = await clinica();
+    await conEventos(otra.id, 3);
+    expect((await llamar("GET", `/clinics/${c.id}/billing/events?limit=0`, cookie)).status).toBe(400);
+    expect((await llamar("GET", `/clinics/${c.id}/billing/events?limit=abc`, cookie)).status).toBe(400);
+    expect((await llamar("GET", `/clinics/${c.id}/billing/events?before=basura`, cookie)).status).toBe(400);
+    expect((await llamar("GET", `/clinics/no-existe/billing/events`, cookie)).status).toBe(404);
+    expect((await llamar("GET", `/clinics/${c.id}/billing/events`, cookie)).json.eventos).toEqual([]);
+  });
+
+  it("el límite máximo es 100 aunque pidan más", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    await conEventos(c.id, 4);
+    const r = await llamar("GET", `/clinics/${c.id}/billing/events?limit=100000`, cookie);
+    expect(r.status).toBe(200);
+    expect(r.json.eventos).toHaveLength(4);
+  });
+});
+
 describe("los enlaces de Stripe desde plataforma", () => {
   it("el enlace de pago devuelve la dirección y queda auditado el hecho de generarlo", async () => {
     const cookie = await superAdmin();

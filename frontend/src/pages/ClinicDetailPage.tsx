@@ -12,8 +12,11 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
-import { formatDateTime } from "../lib/format";
+import { formatDate, formatDateTime } from "../lib/format";
 import { DateField } from "../components/ui/date-field";
+import { Badge } from "../components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/ui/collapsible";
 
 interface ClinicDetail {
   id: string;
@@ -2043,15 +2046,24 @@ interface BillingView {
   eventos: { id: string; tipo: string; en: string; importe: number | null; moneda: string | null }[];
 }
 
-const ESTADO_COBRO: Record<BillingView["estado"], { texto: string; explicacion: string }> = {
-  sin_cobro: { texto: "Sin cobro automático", explicacion: "Todavía no se registró ningún cobro de esta clínica." },
-  al_corriente: { texto: "Al corriente", explicacion: "El último cobro salió bien." },
-  pago_fallido: { texto: "Pago fallido (en reintentos)", explicacion: "Todo sigue funcionando. A los 7 días del primer fallo se suspenden los mensajes automáticos." },
+const ESTADO_COBRO: Record<BillingView["estado"], { texto: string; explicacion: string | null; variante: "secondary" | "outline" | "destructive" }> = {
+  sin_cobro: { texto: "Sin cobro automático", explicacion: "Todavía no se registró ningún cobro de esta clínica.", variante: "outline" },
+  al_corriente: { texto: "Al corriente", explicacion: null, variante: "secondary" },
+  pago_fallido: {
+    texto: "Pago fallido (en reintentos)",
+    explicacion: "Todo sigue funcionando. A los 7 días del primer fallo se suspenden los mensajes automáticos.",
+    variante: "outline",
+  },
   suspendida: {
     texto: "Mensajes automáticos suspendidos",
     explicacion: "No salen recordatorios, seguimientos ni avisos de la clínica; el asistente sigue contestando. A los 14 días del primer fallo queda inactiva.",
+    variante: "destructive",
   },
-  inactiva: { texto: "Inactiva por falta de pago", explicacion: "El asistente no contesta. Se reactiva sola cuando se registra un pago." },
+  inactiva: {
+    texto: "Inactiva por falta de pago",
+    explicacion: "El asistente no contesta. Se reactiva sola cuando se registra un pago.",
+    variante: "destructive",
+  },
 };
 
 const TIPO_EVENTO: Record<string, string> = {
@@ -2061,12 +2073,18 @@ const TIPO_EVENTO: Record<string, string> = {
   suspension: "Mensajes automáticos suspendidos",
   inactivacion: "Clínica inactivada",
   reactivacion: "Clínica reactivada",
+  suscripcion_cancelada: "Suscripción cancelada",
   aviso: "Aviso enviado",
 };
 
+const PROVEEDOR: Record<string, string> = { stripe: "Stripe", manual: "A mano (transferencia)" };
+
+const filaDeEvento = (e: BillingView["eventos"][number]) =>
+  `${formatDateTime(e.en)} — ${TIPO_EVENTO[e.tipo] ?? e.tipo}${e.importe !== null ? ` (${e.importe.toLocaleString("es-MX")} ${e.moneda ?? ""})` : ""}`;
+
 /**
- * El cobro de la membresía de la clínica (`services/billing.ts`): en qué punto del ciclo está, qué tarjeta tiene registrada (solo marca y últimos 4
- * dígitos) y los últimos hechos. «Registrar un pago» sirve para quien paga por transferencia o para regularizar una clínica suspendida.
+ * El cobro de la membresía de la clínica (`services/billing.ts`). Pensado para no crecer: un resumen de dos líneas, los 5 hechos importantes y el
+ * historial completo (paginado, con los avisos enviados aparte) en un diálogo. Registrar un pago a mano queda plegado: es lo raro.
  */
 function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: boolean }) {
   const [vista, setVista] = useState<BillingView | null>(null);
@@ -2075,6 +2093,8 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
   const [importe, setImporte] = useState("");
   const [busy, setBusy] = useState(false);
   const [enlace, setEnlace] = useState<{ url: string; para: "pago" | "portal" } | null>(null);
+  const [pagoAbierto, setPagoAbierto] = useState(false);
+  const [historialAbierto, setHistorialAbierto] = useState(false);
 
   async function generarEnlace(tipo: "checkout-link" | "portal-link") {
     setBusy(true);
@@ -2108,6 +2128,7 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
       toast.success("Pago registrado.");
       setHasta("");
       setImporte("");
+      setPagoAbierto(false);
       cargar();
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "No se pudo registrar el pago");
@@ -2115,6 +2136,19 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
       setBusy(false);
     }
   }
+
+  const resumen = vista
+    ? [
+        vista.monto
+          ? `${vista.monto.importe.toLocaleString("es-MX")} ${vista.monto.moneda ?? ""}${vista.monto.periodo === "anual" ? "/año" : "/mes"} + IVA`
+          : null,
+        vista.tarjeta
+          ? `${(vista.tarjeta.marca ?? "Tarjeta").replace(/^./, (c) => c.toUpperCase())} ${vista.tarjeta.ultimos4}${vista.tarjeta.vence ? ` (vence ${vista.tarjeta.vence})` : ""}`
+          : null,
+        vista.pagadoHasta ? `pagado hasta ${formatDate(vista.pagadoHasta)}` : null,
+        vista.proveedor ? `cobra ${PROVEEDOR[vista.proveedor] ?? vista.proveedor}` : null,
+      ].filter((x): x is string => !!x)
+    : [];
 
   return (
     <div className="card">
@@ -2127,57 +2161,17 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
         <p className="muted">Esta clínica no tiene un precio que cobrar (exonerada o todavía sin precio): no entra al ciclo de cobro.</p>
       ) : (
         <>
-          <p style={{ marginBottom: 4 }}>
-            <strong>{ESTADO_COBRO[vista.estado].texto}</strong>
+          <p style={{ margin: "0 0 4px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Badge variant={ESTADO_COBRO[vista.estado].variante}>{ESTADO_COBRO[vista.estado].texto}</Badge>
+            {resumen.length > 0 && <span>{resumen.join(" · ")}</span>}
           </p>
-          <p className="muted" style={{ marginTop: 0 }}>
-            {ESTADO_COBRO[vista.estado].explicacion}
-          </p>
-          <dl className="detail-list">
-            {vista.monto && (
-              <>
-                <dt>Monto</dt>
-                <dd>
-                  {vista.monto.importe.toLocaleString("es-MX")} {vista.monto.moneda} {vista.monto.periodo ? `(${vista.monto.periodo}, sin IVA)` : ""}
-                </dd>
-              </>
-            )}
-            {vista.tarjeta && (
-              <>
-                <dt>Tarjeta registrada</dt>
-                <dd>
-                  {vista.tarjeta.marca ?? "Tarjeta"} terminada en {vista.tarjeta.ultimos4}
-                  {vista.tarjeta.vence ? ` (vence ${vista.tarjeta.vence})` : ""}
-                </dd>
-              </>
-            )}
-            {vista.proveedor && (
-              <>
-                <dt>Cobra</dt>
-                <dd>{vista.proveedor === "manual" ? "A mano (transferencia)" : vista.proveedor}</dd>
-              </>
-            )}
-            {vista.pagadoHasta && (
-              <>
-                <dt>Pagado hasta</dt>
-                <dd>{formatDateTime(vista.pagadoHasta)}</dd>
-              </>
-            )}
-            {vista.primerFalloEn && (
-              <>
-                <dt>Primer cobro fallido</dt>
-                <dd>
-                  {formatDateTime(vista.primerFalloEn)} · {vista.fallos} intento(s) fallido(s)
-                </dd>
-              </>
-            )}
-            {vista.proximoCorteEnDias !== null && vista.estado !== "al_corriente" && (
-              <>
-                <dt>Próximo paso</dt>
-                <dd>En {vista.proximoCorteEnDias} día(s)</dd>
-              </>
-            )}
-          </dl>
+          {ESTADO_COBRO[vista.estado].explicacion && (
+            <p className="muted" style={{ margin: "4px 0" }}>
+              {ESTADO_COBRO[vista.estado].explicacion}
+              {vista.primerFalloEn ? ` Primer cobro fallido: ${formatDateTime(vista.primerFalloEn)} (${vista.fallos} intento(s)).` : ""}
+              {vista.proximoCorteEnDias !== null ? ` Próximo paso en ${vista.proximoCorteEnDias} día(s).` : ""}
+            </p>
+          )}
 
           {canEdit && (
             <div style={{ margin: "12px 0" }}>
@@ -2217,36 +2211,111 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
           )}
 
           {canEdit && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", margin: "12px 0" }}>
-              <div>
-                <Label htmlFor="pago-hasta">Pagado hasta (opcional)</Label>
-                <DateField id="pago-hasta" value={hasta} onChange={setHasta} />
-              </div>
-              <div>
-                <Label htmlFor="pago-importe">Importe (opcional)</Label>
-                <Input id="pago-importe" type="number" min={0} step="0.01" value={importe} onChange={(e) => setImporte(e.target.value)} style={{ maxWidth: 140 }} />
-              </div>
-              <Button type="button" variant="outline" disabled={busy} onClick={registrarPago}>
-                Registrar un pago
-              </Button>
-            </div>
+            <Collapsible open={pagoAbierto} onOpenChange={setPagoAbierto}>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" aria-expanded={pagoAbierto}>
+                  {pagoAbierto ? "▾" : "▸"} Registrar un pago a mano
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <p className="muted" style={{ margin: "4px 0 8px" }}>
+                  Para quien paga por transferencia, o para regularizar a una clínica suspendida.
+                </p>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
+                  <div>
+                    <Label htmlFor="pago-hasta">Pagado hasta (opcional)</Label>
+                    <DateField id="pago-hasta" value={hasta} onChange={setHasta} />
+                  </div>
+                  <div>
+                    <Label htmlFor="pago-importe">Importe (opcional)</Label>
+                    <Input id="pago-importe" type="number" min={0} step="0.01" value={importe} onChange={(e) => setImporte(e.target.value)} style={{ maxWidth: 140 }} />
+                  </div>
+                  <Button type="button" variant="outline" disabled={busy} onClick={registrarPago}>
+                    Registrar un pago
+                  </Button>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           )}
 
           {vista.eventos.length > 0 && (
             <>
-              <h5 style={{ marginBottom: 4 }}>Últimos hechos</h5>
-              <ul style={{ paddingLeft: 18, marginTop: 0 }}>
+              <h5 style={{ margin: "12px 0 4px" }}>Últimos hechos</h5>
+              <ul style={{ paddingLeft: 18, margin: "0 0 4px" }}>
                 {vista.eventos.map((e) => (
-                  <li key={e.id}>
-                    {formatDateTime(e.en)} — {TIPO_EVENTO[e.tipo] ?? e.tipo}
-                    {e.importe !== null ? ` (${e.importe.toLocaleString("es-MX")} ${e.moneda ?? ""})` : ""}
-                  </li>
+                  <li key={e.id}>{filaDeEvento(e)}</li>
                 ))}
               </ul>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setHistorialAbierto(true)}>
+                Ver historial completo
+              </Button>
+              <HistorialCobro clinicId={clinicId} abierto={historialAbierto} onCerrar={() => setHistorialAbierto(false)} />
             </>
           )}
         </>
       )}
     </div>
+  );
+}
+
+/** El historial completo del cobro: paginado (de a 20) y con los avisos enviados aparte, porque son uno por día mientras la clínica no paga. */
+function HistorialCobro({ clinicId, abierto, onCerrar }: { clinicId: string; abierto: boolean; onCerrar: () => void }) {
+  const [eventos, setEventos] = useState<BillingView["eventos"]>([]);
+  const [siguiente, setSiguiente] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState(false);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pedir(cursor: string | null, reemplazar: boolean) {
+    setCargando(true);
+    setError(null);
+    try {
+      const q = new URLSearchParams({ limit: "20" });
+      if (cursor) q.set("before", cursor);
+      if (avisos) q.set("avisos", "1");
+      const r = await api.get<{ eventos: BillingView["eventos"]; siguiente: string | null }>(`/platform/clinics/${clinicId}/billing/events?${q}`);
+      setEventos((previos) => (reemplazar ? r.eventos : [...previos, ...r.eventos]));
+      setSiguiente(r.siguiente);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudo cargar el historial");
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  // Al abrir, o al cambiar «incluir avisos», se empieza de nuevo desde lo más reciente.
+  useEffect(() => {
+    if (abierto) void pedir(null, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, avisos, clinicId]);
+
+  return (
+    <Dialog open={abierto} onOpenChange={(o) => !o && onCerrar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Historial de cobro</DialogTitle>
+          <DialogDescription>Lo más reciente primero.</DialogDescription>
+        </DialogHeader>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+          <Checkbox checked={avisos} onCheckedChange={(v) => setAvisos(v === true)} aria-label="Incluir los avisos enviados" />
+          <span>Incluir los avisos enviados (uno por día mientras no paga)</span>
+        </label>
+        {error && <p className="error-text">{error}</p>}
+        {eventos.length === 0 && !cargando && !error ? (
+          <p className="muted">Todavía no hay hechos de cobro.</p>
+        ) : (
+          <ul style={{ paddingLeft: 18, maxHeight: 360, overflowY: "auto" }}>
+            {eventos.map((e) => (
+              <li key={e.id}>{filaDeEvento(e)}</li>
+            ))}
+          </ul>
+        )}
+        {siguiente && (
+          <Button type="button" variant="outline" size="sm" disabled={cargando} onClick={() => pedir(siguiente, false)}>
+            Cargar más
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

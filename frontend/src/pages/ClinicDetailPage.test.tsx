@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { ClinicDetailPage } from "./ClinicDetailPage";
 import { renderPantalla, usuario } from "../test/render";
@@ -552,21 +552,29 @@ describe("Detalle de la clínica (plataforma)", () => {
   });
 
   describe("cobro de la membresía", () => {
-    it("muestra el estado, la tarjeta (solo marca y últimos 4) y los últimos hechos", async () => {
+    it("muestra el estado y un resumen de una línea: monto + IVA, tarjeta (solo marca y últimos 4), pagado hasta y quién cobra", async () => {
       abrir();
       expect(await screen.findByText("Al corriente")).toBeInTheDocument();
-      expect(screen.getByText(/visa terminada en 4242 \(vence 03\/2027\)/)).toBeInTheDocument();
-      expect(screen.getByText(/800 MXN \(mensual, sin IVA\)/)).toBeInTheDocument();
+      expect(screen.getByText(/800 MXN\/mes \+ IVA · Visa 4242 \(vence 03\/2027\) · pagado hasta .* · cobra Stripe/)).toBeInTheDocument();
       expect(screen.getByText(/Pago recibido/)).toBeInTheDocument();
+      // Al corriente no hace falta explicar nada más.
+      expect(screen.queryByText(/Todo sigue funcionando/)).not.toBeInTheDocument();
     });
 
-    it("una clínica con el pago fallido explica qué pasa y cuántos días faltan", async () => {
+    it("«Pagado hasta» va solo con la fecha, sin la hora", async () => {
+      abrir(edita, { "GET /platform/clinics/c1/billing": cobro({ pagadoHasta: "2027-01-17T22:25:53.000Z" }) });
+      const linea = await screen.findByText(/pagado hasta/);
+      expect(linea.textContent).toMatch(/pagado hasta \d{2}\/\d{2}\/2027(?! \d)/);
+      expect(linea.textContent).not.toMatch(/pagado hasta \d{2}\/\d{2}\/2027,? \d{1,2}:\d{2}/);
+    });
+
+    it("una clínica con el pago fallido explica qué pasa, desde cuándo y cuántos días faltan", async () => {
       abrir(edita, {
         "GET /platform/clinics/c1/billing": cobro({ estado: "pago_fallido", primerFalloEn: "2026-12-10T10:00:00.000Z", fallos: 2, proximoCorteEnDias: 4 }),
       });
       expect(await screen.findByText("Pago fallido (en reintentos)")).toBeInTheDocument();
-      expect(screen.getByText(/2 intento\(s\) fallido\(s\)/)).toBeInTheDocument();
-      expect(screen.getByText("En 4 día(s)")).toBeInTheDocument();
+      expect(screen.getByText(/2 intento\(s\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Próximo paso en 4 día\(s\)/)).toBeInTheDocument();
     });
 
     it("suspendida e inactiva dicen qué dejó de funcionar", async () => {
@@ -582,6 +590,9 @@ describe("Detalle de la clínica (plataforma)", () => {
 
     it("registrar un pago a mano manda el importe y recarga el estado", async () => {
       const { api, user } = abrir(edita, { "POST /platform/clinics/c1/billing/payment": { estado: "al_corriente" } });
+      // El registro a mano está plegado: es lo raro, y no ocupa lugar si no se necesita.
+      expect(screen.queryByLabelText("Importe (opcional)")).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: /Registrar un pago a mano/ }));
       await user.type(await screen.findByLabelText("Importe (opcional)"), "800");
       await user.click(screen.getByRole("button", { name: "Registrar un pago" }));
       expect(await screen.findByText("Pago registrado.")).toBeInTheDocument();
@@ -631,6 +642,62 @@ describe("Detalle de la clínica (plataforma)", () => {
       abrir(soloVer);
       await screen.findByText("Al corriente");
       expect(screen.queryByRole("button", { name: "Generar enlace de pago" })).not.toBeInTheDocument();
+    });
+
+    describe("historial completo", () => {
+      const evento = (i: number, tipo = "pago_exitoso") => ({ id: `h${i}`, tipo, en: `2026-12-${String(10 + i).padStart(2, "0")}T10:00:00.000Z`, importe: null, moneda: null });
+
+      it("el resumen muestra pocos hechos y el historial completo se abre aparte", async () => {
+        const { api, user } = abrir(edita, {
+          "GET /platform/clinics/c1/billing/events": () => ({ eventos: [evento(5), evento(4)], siguiente: null }),
+        });
+        await screen.findByText("Al corriente");
+        expect(api.de("GET /platform/clinics/c1/billing/events")).toHaveLength(0); // no se pide hasta abrirlo
+        await user.click(screen.getByRole("button", { name: "Ver historial completo" }));
+        const dialogo = await screen.findByRole("dialog", { name: "Historial de cobro" });
+        expect(await within(dialogo).findAllByText(/Pago recibido/)).toHaveLength(2);
+        expect(api.de("GET /platform/clinics/c1/billing/events")[0].query.get("limit")).toBe("20");
+        expect(api.de("GET /platform/clinics/c1/billing/events")[0].query.get("avisos")).toBeNull();
+      });
+
+      it("«Cargar más» sigue desde el cursor y agrega a lo que ya se ve", async () => {
+        const paginas: Record<string, unknown> = {
+          "": { eventos: [evento(5), evento(4)], siguiente: "CURSOR1" },
+          CURSOR1: { eventos: [evento(3)], siguiente: null },
+        };
+        const { api, user } = abrir(edita, {
+          "GET /platform/clinics/c1/billing/events": (p: { query: URLSearchParams }) => paginas[p.query.get("before") ?? ""],
+        });
+        await user.click(await screen.findByRole("button", { name: "Ver historial completo" }));
+        const dialogo = await screen.findByRole("dialog", { name: "Historial de cobro" });
+        expect(await within(dialogo).findAllByText(/Pago recibido/)).toHaveLength(2);
+        await user.click(within(dialogo).getByRole("button", { name: "Cargar más" }));
+        expect(await within(dialogo).findAllByText(/Pago recibido/)).toHaveLength(3);
+        expect(within(dialogo).queryByRole("button", { name: "Cargar más" })).not.toBeInTheDocument();
+        expect(api.de("GET /platform/clinics/c1/billing/events")[1].query.get("before")).toBe("CURSOR1");
+      });
+
+      it("los avisos enviados salen solo si se pide, y al pedirlos se vuelve a empezar", async () => {
+        const { api, user } = abrir(edita, {
+          "GET /platform/clinics/c1/billing/events": (p: { query: URLSearchParams }) =>
+            p.query.get("avisos") === "1"
+              ? { eventos: [evento(2, "aviso"), evento(1)], siguiente: null }
+              : { eventos: [evento(1)], siguiente: null },
+        });
+        await user.click(await screen.findByRole("button", { name: "Ver historial completo" }));
+        const dialogo = await screen.findByRole("dialog", { name: "Historial de cobro" });
+        await within(dialogo).findByText(/Pago recibido/);
+        expect(within(dialogo).queryByText(/Aviso enviado/)).not.toBeInTheDocument();
+        await user.click(within(dialogo).getByRole("checkbox", { name: "Incluir los avisos enviados" }));
+        expect(await within(dialogo).findByText(/Aviso enviado/)).toBeInTheDocument();
+        expect(api.de("GET /platform/clinics/c1/billing/events").at(-1)!.query.get("avisos")).toBe("1");
+      });
+
+      it("si el historial falla muestra el error", async () => {
+        const { user } = abrir(edita, { "GET /platform/clinics/c1/billing/events": { status: 500, body: { error: "Base caída" } } });
+        await user.click(await screen.findByRole("button", { name: "Ver historial completo" }));
+        expect(await within(await screen.findByRole("dialog", { name: "Historial de cobro" })).findByText("Base caída")).toBeInTheDocument();
+      });
     });
 
     it("si la API falla lo muestra", async () => {

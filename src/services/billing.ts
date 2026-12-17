@@ -384,6 +384,45 @@ export async function recordSubscriptionCanceled(clinicId: string, meta: Billing
   return duplicado ? { ok: true, duplicate: true, state } : { ok: true, state };
 }
 
+/** Cuántos hechos importantes trae el resumen de la tarjeta de cobro; el resto se pide paginado. */
+export const RECENT_EVENTS = 5;
+const EVENTS_PAGE = 20;
+
+const eventRow = (e: { id: string; kind: string; createdAt: Date; amount: Prisma.Decimal | null; currency: string | null }) => ({
+  id: e.id,
+  tipo: e.kind,
+  en: e.createdAt,
+  importe: e.amount ? Number(e.amount) : null,
+  moneda: e.currency,
+});
+
+/**
+ * El historial de cobro de una clínica, de lo más nuevo a lo más viejo y **paginado por cursor** (`siguiente`): crece sin límite
+ * (hasta 14 avisos por cada racha de fallos) y no puede viajar entero. Sin `incluirAvisos` salen solo pagos, fallos y cambios de estado.
+ * El cursor (`<fecha>_<id>`) desempata los hechos con la misma fecha, para que ninguno se repita ni se salte entre páginas.
+ */
+export async function listBillingEvents(clinicId: string, opts: { before?: string | null; limit?: number; incluirAvisos?: boolean } = {}) {
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? EVENTS_PAGE), 1), 100);
+  let cursor: Prisma.BillingEventWhereInput = {};
+  if (opts.before) {
+    const [iso, id] = opts.before.split("_");
+    const fecha = new Date(iso);
+    if (Number.isNaN(fecha.getTime()) || !id) return null;
+    cursor = { OR: [{ createdAt: { lt: fecha } }, { createdAt: fecha, id: { lt: id } }] };
+  }
+  const filas = await prisma.billingEvent.findMany({
+    where: { clinicId, ...(opts.incluirAvisos ? {} : { kind: { not: "aviso" } }), ...cursor },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit + 1,
+  });
+  const pagina = filas.slice(0, limit);
+  const ultimo = pagina[pagina.length - 1];
+  return {
+    eventos: pagina.map(eventRow),
+    siguiente: filas.length > limit && ultimo ? `${ultimo.createdAt.toISOString()}_${ultimo.id}` : null,
+  };
+}
+
 /**
  * Cómo va el cobro de una clínica, listo para mostrar. Lo usan plataforma (con todo el historial) y la propia clínica (sin él).
  * **Nunca incluye datos de tarjeta completos ni identificadores de la pasarela**: solo marca, últimos 4 y vencimiento.
@@ -396,7 +435,8 @@ export async function getBillingView(clinicId: string, pasarelaConfigurada: bool
   if (!clinic) return null;
   const [billing, eventos] = await Promise.all([
     prisma.clinicBilling.findUnique({ where: { clinicId } }),
-    prisma.billingEvent.findMany({ where: { clinicId }, orderBy: { createdAt: "desc" }, take: 20 }),
+    // Solo lo importante y pocos: los avisos diarios y el historial largo se piden aparte (`listBillingEvents`).
+    prisma.billingEvent.findMany({ where: { clinicId, kind: { not: "aviso" } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: RECENT_EVENTS }),
   ]);
   return {
     cobrable: isBillable(clinic),
@@ -418,6 +458,6 @@ export async function getBillingView(clinicId: string, pasarelaConfigurada: bool
     inactivadaEn: billing?.inactivatedAt ?? null,
     proximoCorteEnDias: billing?.firstFailureAt ? daysToNextCut(billing.firstFailureAt, now) : null,
     monto: clinic.membershipCost ? { importe: Number(clinic.membershipCost), moneda: clinic.membershipCurrency, periodo: clinic.membershipBillingPeriod } : null,
-    eventos: eventos.map((e) => ({ id: e.id, tipo: e.kind, en: e.createdAt, importe: e.amount ? Number(e.amount) : null, moneda: e.currency })),
+    eventos: eventos.map(eventRow),
   };
 }
