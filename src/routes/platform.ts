@@ -91,6 +91,8 @@ import {
 } from "../services/clinic-groups";
 import { trySendUserInvitation } from "../services/invitations";
 import { recordPaymentSucceeded } from "../services/billing";
+import { describeError } from "../services/system-events";
+import { createCheckoutLink, createPortalLink, isStripeConfigured, StripeNotConfiguredError } from "../services/billing-providers/stripe";
 import { daysToNextCut, isBillable } from "../services/billing-rules";
 import { fetchGoogleBusinessData } from "../services/google-places";
 import {
@@ -1277,9 +1279,11 @@ platformRouter.get("/clinics/:id/billing", requirePermission(PERMISSIONS.CLINICA
   ]);
   res.json({
     cobrable: isBillable(clinic),
+    pasarelaConfigurada: isStripeConfigured(),
+    suscrita: !!billing?.providerSubscriptionId,
     estado: billing?.state ?? "sin_cobro",
     proveedor: billing?.provider ?? null,
-    tarjeta: billing?.cardLast4 ? { marca: billing.cardBrand, ultimos4: billing.cardLast4 } : null,
+    tarjeta: billing?.cardLast4 ? { marca: billing.cardBrand, ultimos4: billing.cardLast4, vence: billing.cardExpMonth && billing.cardExpYear ? `${String(billing.cardExpMonth).padStart(2, "0")}/${billing.cardExpYear}` : null } : null,
     pagadoHasta: billing?.paidThrough ?? null,
     primerFalloEn: billing?.firstFailureAt ?? null,
     fallos: billing?.failureCount ?? 0,
@@ -1289,6 +1293,53 @@ platformRouter.get("/clinics/:id/billing", requirePermission(PERMISSIONS.CLINICA
     monto: clinic.membershipCost ? { importe: Number(clinic.membershipCost), moneda: clinic.membershipCurrency, periodo: clinic.membershipBillingPeriod } : null,
     eventos: eventos.map((e) => ({ id: e.id, tipo: e.kind, en: e.createdAt, importe: e.amount ? Number(e.amount) : null, moneda: e.currency })),
   });
+});
+
+const LINK_MESSAGES = {
+  clinica_no_encontrada: "Clínica no encontrada",
+  no_facturable: "Esta clínica no tiene un precio que cobrar (exonerada o sin precio): fíjale una membresía primero.",
+  ya_suscrita: "Esta clínica ya tiene una suscripción activa: para cambiar la tarjeta usa el enlace del portal.",
+  sin_cliente: "Esta clínica todavía no tiene un cliente en Stripe: genera primero el enlace de pago.",
+} as const;
+
+/** El enlace para que la clínica registre su tarjeta en Stripe y empiece a pagar (cobra el primer período al instante). */
+platformRouter.post("/clinics/:id/billing/checkout-link", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  try {
+    const r = await createCheckoutLink(req.params.id);
+    if (!r.ok) {
+      res.status(r.reason === "clinica_no_encontrada" ? 404 : 409).json({ error: LINK_MESSAGES[r.reason] });
+      return;
+    }
+    enrichAudit(res, { resourceId: req.params.id });
+    res.json({ url: r.url });
+  } catch (error) {
+    if (error instanceof StripeNotConfiguredError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    console.error("No se pudo crear el enlace de pago:", describeError(error));
+    res.status(502).json({ error: "Stripe no pudo crear el enlace. Intenta de nuevo." });
+  }
+});
+
+/** El enlace al portal de Stripe donde la clínica cambia su tarjeta o ve sus facturas. */
+platformRouter.post("/clinics/:id/billing/portal-link", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  try {
+    const r = await createPortalLink(req.params.id);
+    if (!r.ok) {
+      res.status(r.reason === "clinica_no_encontrada" ? 404 : 409).json({ error: LINK_MESSAGES[r.reason] });
+      return;
+    }
+    enrichAudit(res, { resourceId: req.params.id });
+    res.json({ url: r.url });
+  } catch (error) {
+    if (error instanceof StripeNotConfiguredError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    console.error("No se pudo crear el enlace del portal:", describeError(error));
+    res.status(502).json({ error: "Stripe no pudo crear el enlace. Intenta de nuevo." });
+  }
 });
 
 platformRouter.post("/clinics/:id/billing/payment", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {

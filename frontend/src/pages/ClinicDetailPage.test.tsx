@@ -78,9 +78,11 @@ function membresia(over: Record<string, unknown> = {}) {
 function cobro(over: Record<string, unknown> = {}) {
   return {
     cobrable: true,
+    pasarelaConfigurada: true,
+    suscrita: false,
     estado: "al_corriente",
     proveedor: "stripe",
-    tarjeta: { marca: "visa", ultimos4: "4242" },
+    tarjeta: { marca: "visa", ultimos4: "4242", vence: "03/2027" },
     pagadoHasta: "2026-12-31T00:00:00.000Z",
     primerFalloEn: null,
     fallos: 0,
@@ -553,7 +555,7 @@ describe("Detalle de la clínica (plataforma)", () => {
     it("muestra el estado, la tarjeta (solo marca y últimos 4) y los últimos hechos", async () => {
       abrir();
       expect(await screen.findByText("Al corriente")).toBeInTheDocument();
-      expect(screen.getByText(/visa terminada en 4242/)).toBeInTheDocument();
+      expect(screen.getByText(/visa terminada en 4242 \(vence 03\/2027\)/)).toBeInTheDocument();
       expect(screen.getByText(/800 MXN \(mensual, sin IVA\)/)).toBeInTheDocument();
       expect(screen.getByText(/Pago recibido/)).toBeInTheDocument();
     });
@@ -591,6 +593,44 @@ describe("Detalle de la clínica (plataforma)", () => {
       abrir(soloVer);
       await screen.findByText("Al corriente");
       expect(screen.queryByRole("button", { name: "Registrar un pago" })).not.toBeInTheDocument();
+    });
+
+    it("sin suscripción ofrece generar el enlace de pago y lo muestra para copiarlo", async () => {
+      const { api, user } = abrir(edita, { "POST /platform/clinics/c1/billing/checkout-link": { url: "https://checkout.stripe.com/c/pay/abc" } });
+      await user.click(await screen.findByRole("button", { name: "Generar enlace de pago" }));
+      expect(await screen.findByDisplayValue("https://checkout.stripe.com/c/pay/abc")).toHaveAttribute("readonly");
+      expect(screen.getByText(/al registrar su tarjeta se cobra el primer período/)).toBeInTheDocument();
+      expect(api.de("POST /platform/clinics/c1/billing/checkout-link")).toHaveLength(1);
+      expect(screen.queryByRole("button", { name: "Enlace para cambiar la tarjeta" })).not.toBeInTheDocument();
+    });
+
+    it("ya suscrita ofrece el enlace del portal para cambiar la tarjeta, no uno de pago nuevo", async () => {
+      const { api, user } = abrir(edita, {
+        "GET /platform/clinics/c1/billing": cobro({ suscrita: true }),
+        "POST /platform/clinics/c1/billing/portal-link": { url: "https://billing.stripe.com/p/session/xyz" },
+      });
+      expect(screen.queryByRole("button", { name: "Generar enlace de pago" })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: "Enlace para cambiar la tarjeta" }));
+      expect(await screen.findByDisplayValue("https://billing.stripe.com/p/session/xyz")).toBeInTheDocument();
+      expect(api.de("POST /platform/clinics/c1/billing/portal-link")).toHaveLength(1);
+    });
+
+    it("sin Stripe configurado lo dice y no ofrece enlaces", async () => {
+      abrir(edita, { "GET /platform/clinics/c1/billing": cobro({ pasarelaConfigurada: false }) });
+      expect(await screen.findByText(/Stripe todavía no está configurado en el servidor/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Generar enlace de pago" })).not.toBeInTheDocument();
+    });
+
+    it("si Stripe rechaza generar el enlace muestra el motivo", async () => {
+      const { user } = abrir(edita, { "POST /platform/clinics/c1/billing/checkout-link": { status: 503, body: { error: "Stripe no está configurado en el servidor (falta STRIPE_SECRET_KEY)." } } });
+      await user.click(await screen.findByRole("button", { name: "Generar enlace de pago" }));
+      expect(await screen.findByText(/falta STRIPE_SECRET_KEY/)).toBeInTheDocument();
+    });
+
+    it("quien solo puede ver no tiene botones de enlaces", async () => {
+      abrir(soloVer);
+      await screen.findByText("Al corriente");
+      expect(screen.queryByRole("button", { name: "Generar enlace de pago" })).not.toBeInTheDocument();
     });
 
     it("si la API falla lo muestra", async () => {

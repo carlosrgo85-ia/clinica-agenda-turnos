@@ -88,6 +88,22 @@ export function daysToNextCut(firstFailureAt: Date, now: Date): number | null {
   return (dias >= SUSPEND_AFTER_DAYS ? INACTIVATE_AFTER_DAYS : SUSPEND_AFTER_DAYS) - dias;
 }
 
+/** Con cuántos días de anticipación se avisa que la tarjeta registrada está por vencer. */
+export const CARD_EXPIRY_WARNING_DAYS = 30;
+
+/**
+ * Cuántos días le quedan a una tarjeta: vale hasta el último día de su mes de vencimiento. Negativo si ya venció. Devuelve null si
+ * el mes o el año no son válidos.
+ */
+export function cardDaysLeft(expMonth: number, expYear: number, now: Date): number | null {
+  if (!Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12 || !Number.isInteger(expYear) || expYear < 2000) return null;
+  const finDelMes = Date.UTC(expYear, expMonth, 1); // primer instante del mes siguiente
+  return Math.floor((finDelMes - now.getTime()) / DAY_MS);
+}
+
+/** «2027-03»: identifica el vencimiento para el que ya se avisó, así el aviso no se repite. */
+export const cardExpiryKey = (expMonth: number, expYear: number) => `${expYear}-${String(expMonth).padStart(2, "0")}`;
+
 /** A una clínica se le cobra solo si tiene un precio que pagar: la exonerada y la que aún no tiene precio quedan fuera. */
 export function isBillable(clinic: { membershipPricing: "lista" | "especial" | "exonerada" | null }): boolean {
   return clinic.membershipPricing === "lista" || clinic.membershipPricing === "especial";

@@ -36,6 +36,8 @@ export const SYSTEM_EVENT_KINDS = {
   TRANSCRIPCION_FALLO: "transcripcion_fallo",
   /** Llegó una nota de voz y la transcripción no está activa en esa clínica (con el motivo). Un aviso, no un error: se repite como mucho cada 6 horas por clínica. */
   TRANSCRIPCION_INACTIVA: "transcripcion_inactiva",
+  /** No se pudo procesar un aviso de la pasarela de pagos (webhook de Stripe): el cobro de una clínica puede estar desactualizado. */
+  COBRO_WEBHOOK: "cobro_webhook",
 } as const;
 
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[keyof typeof SYSTEM_EVENT_KINDS];
@@ -53,6 +55,7 @@ export const SYSTEM_EVENT_LABELS: Record<SystemEventKind, string> = {
   whatsapp_entrega: "WhatsApp no entregó un mensaje",
   transcripcion_fallo: "No se pudo transcribir una nota de voz",
   transcripcion_inactiva: "Llegó una nota de voz y la transcripción no está activa",
+  cobro_webhook: "No se pudo procesar un aviso de la pasarela de pagos",
 };
 
 const MAX_MESSAGE_LENGTH = 500;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/client";
 import { encryptToken } from "../src/services/crypto";
-import { advanceAllDunning, markOverdueClinics, processClinicDunning, recordPaymentFailed, recordPaymentSucceeded, type DunningDeps } from "../src/services/billing";
+import { advanceAllDunning, markOverdueClinics, warnExpiringCards, type CardExpiryDeps, processClinicDunning, recordPaymentFailed, recordPaymentSucceeded, type DunningDeps } from "../src/services/billing";
 import { DAY_MS } from "../src/services/billing-rules";
 import { clinicMayInitiateMessages, excludeOutreachSuspended } from "../src/repositories/clinics.repository";
 
@@ -248,6 +248,78 @@ describe("la red de seguridad: pagos que vencieron sin que nadie avisara", () =>
     await advanceAllDunning(despues(3), deps);
     expect(await estado(c.id)).toBe("pago_fallido");
     expect(enviados.map((e) => e.stage)).toContain("fallo");
+  });
+});
+
+describe("aviso de tarjeta por vencer", () => {
+  const avisosTarjeta: { vence: string; dias: number; cc?: string[] }[] = [];
+  let falla = false;
+  const expDeps: CardExpiryDeps = {
+    sendExpiry: async (p) => {
+      if (falla) throw new Error("SMTP caído");
+      avisosTarjeta.push({ vence: p.vence, dias: p.diasRestantes, cc: p.cc });
+    },
+    listAdminEmails: async () => ["admin@plataforma.test"],
+  };
+  beforeEach(() => {
+    avisosTarjeta.length = 0;
+    falla = false;
+  });
+
+  async function conTarjeta(mes: number, anio: number) {
+    const c = await clinica();
+    await prisma.clinicBilling.create({
+      data: { clinicId: c.id, state: "al_corriente", provider: "stripe", providerSubscriptionId: "sub_1", cardBrand: "visa", cardLast4: "4242", cardExpMonth: mes, cardExpYear: anio },
+    });
+    return c;
+  }
+
+  it("avisa a 30 días o menos del vencimiento, a la clínica con copia a los administradores", async () => {
+    await conTarjeta(4, 2027);
+    expect(await warnExpiringCards(new Date("2027-04-05T10:00:00Z"), expDeps)).toBeGreaterThanOrEqual(1);
+    expect(avisosTarjeta.at(-1)).toMatchObject({ vence: "04/2027", cc: ["admin@plataforma.test"] });
+    expect(avisosTarjeta.at(-1)!.dias).toBeLessThanOrEqual(30);
+  });
+
+  it("antes de los 30 días no avisa, y una vez avisado no repite aunque el job corra a diario", async () => {
+    await conTarjeta(6, 2027);
+    expect(await warnExpiringCards(new Date("2027-04-20T10:00:00Z"), expDeps)).toBe(0); // la tarjeta vale hasta fines de junio
+    const hoy = new Date("2027-06-05T10:00:00Z");
+    await warnExpiringCards(hoy, expDeps);
+    const n = avisosTarjeta.length;
+    expect(n).toBeGreaterThanOrEqual(1);
+    await warnExpiringCards(new Date("2027-06-06T10:00:00Z"), expDeps);
+    await warnExpiringCards(new Date("2027-06-12T10:00:00Z"), expDeps);
+    expect(avisosTarjeta).toHaveLength(n);
+  });
+
+  it("una tarjeta que ya venció también avisa, y si el correo no sale no se marca como avisada", async () => {
+    const c = await conTarjeta(1, 2027);
+    falla = true;
+    await warnExpiringCards(new Date("2027-02-10T10:00:00Z"), expDeps);
+    expect(avisosTarjeta).toHaveLength(0);
+    expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).cardExpiryNoticeFor).toBeNull();
+    falla = false;
+    await warnExpiringCards(new Date("2027-02-10T11:00:00Z"), expDeps);
+    expect(avisosTarjeta.at(-1)).toMatchObject({ vence: "01/2027" });
+    expect(avisosTarjeta.at(-1)!.dias).toBeLessThan(0);
+  });
+
+  it("si la clínica cambia la tarjeta, el vencimiento nuevo vuelve a poder avisar", async () => {
+    const c = await conTarjeta(4, 2027);
+    await warnExpiringCards(new Date("2027-04-20T10:00:00Z"), expDeps);
+    await prisma.clinicBilling.update({ where: { clinicId: c.id }, data: { cardExpMonth: 5, cardExpYear: 2028 } });
+    avisosTarjeta.length = 0;
+    await warnExpiringCards(new Date("2028-05-05T10:00:00Z"), expDeps);
+    expect(avisosTarjeta.at(-1)).toMatchObject({ vence: "05/2028" });
+  });
+
+  it("no avisa a quien no tiene suscripción (no hay cobro que proteger)", async () => {
+    const c = await clinica();
+    await prisma.clinicBilling.create({ data: { clinicId: c.id, provider: "manual", cardExpMonth: 4, cardExpYear: 2027 } });
+    const antes = avisosTarjeta.length;
+    await warnExpiringCards(new Date("2027-04-20T10:00:00Z"), expDeps);
+    expect(avisosTarjeta.filter((a) => a.vence === "04/2027").length).toBe(antes);
   });
 });
 

@@ -155,7 +155,7 @@ const SENSITIVE_READS: RegExp[] = [
 ];
 
 /** Lo que no se audita: lo manda Meta o es estático, sin ningún usuario detrás. */
-const EXCLUDED_PREFIXES = ["/webhook", "/health", "/ui", "/app"];
+const EXCLUDED_PREFIXES = ["/webhook", "/billing/webhook", "/health", "/ui", "/app"];
 
 export function routePattern(req: Request): string | null {
   const path = req.route?.path;
@@ -236,6 +236,8 @@ export const ROUTE_ACTIONS: Record<string, string> = {
   "DELETE /platform/groups/:groupId/clinics/:clinicId": "group.remove_clinic",
   "POST /platform/groups/:groupId/users": "group.user_create",
   "POST /platform/clinics/:id/billing/payment": "billing.manual_payment",
+  "POST /platform/clinics/:id/billing/checkout-link": "billing.checkout_link",
+  "POST /platform/clinics/:id/billing/portal-link": "billing.portal_link",
   "POST /platform/groups/:groupId/users/:userId/invitation": "group.user_resend_invitation",
   "PUT /platform/groups/:groupId/users/:userId": "group.user_set_active",
   "PUT /platform/clinics/:id": "clinic.update",
@@ -340,6 +342,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "group.remove_clinic": "Sacó una clínica de un grupo",
   "group.user_create": "Creó un usuario de grupo",
   "billing.manual_payment": "Registró un pago de la membresía a mano",
+  "billing.checkout_link": "Generó el enlace de pago de la membresía",
+  "billing.portal_link": "Generó el enlace del portal de pagos de la clínica",
+  "billing.subscribed": "La clínica registró su tarjeta y quedó suscrita",
+  "billing.payment_event": "Se aplicó un aviso de la pasarela de pagos",
   "billing.suspend": "Suspendió los mensajes automáticos de una clínica por falta de pago",
   "billing.inactivate": "Inactivó una clínica por falta de pago",
   "billing.recovered": "Regularizó el cobro de una clínica",

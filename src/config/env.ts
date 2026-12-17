@@ -134,6 +134,17 @@ export const env = {
    */
   platformTimezone: optional("PLATFORM_TIMEZONE") ?? "UTC",
 
+  /**
+   * Stripe, para cobrar la membresía de las clínicas (`services/billing-providers/stripe.ts`). Opcionales: sin la clave, la
+   * plataforma funciona igual y los botones de cobro responden que Stripe no está configurado. `STRIPE_PORTAL_LOGIN_URL` es el
+   * enlace de acceso al portal de clientes (Stripe Dashboard → Configuración → Portal de facturación), que va en los correos.
+   */
+  stripe: {
+    secretKey: optional("STRIPE_SECRET_KEY"),
+    webhookSecret: optional("STRIPE_WEBHOOK_SECRET"),
+    portalLoginUrl: optional("STRIPE_PORTAL_LOGIN_URL"),
+  },
+
   publicBaseUrl: optional("PUBLIC_BASE_URL") ?? `http://localhost:${process.env.PORT ?? 3000}`,
 
   /**

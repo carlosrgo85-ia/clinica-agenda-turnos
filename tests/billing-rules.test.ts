@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS, daysSince, daysToNextCut, dunningStateFor, isBillable, noticeDue } from "../src/services/billing-rules";
+import { CARD_EXPIRY_WARNING_DAYS, DAY_MS, cardDaysLeft, cardExpiryKey, daysSince, daysToNextCut, dunningStateFor, isBillable, noticeDue } from "../src/services/billing-rules";
 
 const t0 = new Date("2026-03-01T10:00:00Z");
 const despues = (dias: number, horas = 0) => new Date(t0.getTime() + dias * DAY_MS + horas * 3600_000);
@@ -65,5 +65,20 @@ describe("plazos del cobro de la membresía", () => {
     expect(isBillable({ membershipPricing: "especial" })).toBe(true);
     expect(isBillable({ membershipPricing: "exonerada" })).toBe(false);
     expect(isBillable({ membershipPricing: null })).toBe(false);
+  });
+
+  it("una tarjeta vale hasta el último día de su mes de vencimiento", () => {
+    const ahora = new Date("2027-03-31T12:00:00Z");
+    expect(cardDaysLeft(3, 2027, ahora)).toBe(0); // vence hoy: todavía sirve
+    expect(cardDaysLeft(3, 2027, new Date("2027-04-01T00:00:01Z"))).toBe(-1);
+    expect(cardDaysLeft(4, 2027, ahora)).toBe(30);
+    expect(cardDaysLeft(12, 2026, new Date("2026-12-17T00:00:00Z"))).toBe(15); // quedan 15 días de diciembre contando hoy
+    expect(CARD_EXPIRY_WARNING_DAYS).toBe(30);
+  });
+
+  it("rechaza meses y años imposibles", () => {
+    for (const [m, y] of [[0, 2027], [13, 2027], [3, 1999], [1.5, 2027]]) expect(cardDaysLeft(m, y, t0)).toBeNull();
+    expect(cardExpiryKey(3, 2027)).toBe("2027-03");
+    expect(cardExpiryKey(12, 2030)).toBe("2030-12");
   });
 });

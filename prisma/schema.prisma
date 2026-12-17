@@ -2239,6 +2239,11 @@ model ClinicBilling {
   providerSubscriptionId String?
   cardBrand              String?
   cardLast4              String?
+  /// Vencimiento de la tarjeta registrada (mes 1 a 12 y año de 4 dígitos): solo para avisar ANTES de que venza. No es el número.
+  cardExpMonth           Int?
+  cardExpYear            Int?
+  /// Para qué vencimiento («2027-03») ya se mandó el aviso de «su tarjeta vence pronto»: no se repite.
+  cardExpiryNoticeFor    String?
 
   /// Hasta cuándo está pagado.
   paidThrough DateTime?

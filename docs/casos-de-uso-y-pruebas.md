@@ -1371,3 +1371,8 @@ cambia su cobertura a **Auto**.
 | CB-09 | Clínica con el pago fallido varios días | Llega UN correo por día (a la clínica, con copia a los administradores), con el texto de la etapa y los días que faltan |
 | CB-10 | Se llega al día 14 | Llega un correo único de inactivación completa y los días siguientes no llega ninguno más |
 | CB-11 | Clínica «al corriente» cuyo «pagado hasta» venció hace más de 2 días sin pago nuevo | El job la pasa a «pago fallido» y empieza el ciclo (cubre un webhook perdido y a quien paga por transferencia) |
+| CB-12 | (Stripe en modo de pruebas) Detalle de una clínica con precio → «Generar enlace de pago» → pagar con la tarjeta `4242…` | La clínica queda «Al corriente» con marca, últimos 4 y vencimiento, «pagado hasta» el fin del período, y el pago en los últimos hechos |
+| CB-13 | (Stripe en modo de pruebas) Pagar con la tarjeta que falla al cobrar | Pasa a «Pago fallido» y llega el correo diario; al reintentar con otra tarjeta desde el portal queda «Al corriente» |
+| CB-14 | Reenviar un webhook desde el panel de Stripe | No se aplica dos veces (un solo pago en el historial) |
+| CB-15 | Tarjeta que vence dentro de 30 días | Llega UN correo a la clínica (con copia a los administradores) con el enlace para cambiarla; no se repite |
+| CB-16 | Sin `STRIPE_SECRET_KEY` | La tarjeta de cobro dice que Stripe no está configurado y los pagos se registran a mano |

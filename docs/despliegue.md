@@ -176,3 +176,21 @@ La migración `20261210050000_wipe_all_patients` **borra todos los pacientes y c
 - Revisa Pacientes y Agenda (vacíos) y Auditoría (`clinic.patients_cleanup`).
 - A los ~10 minutos, el calendario del profesional debe quedar sin las citas viejas y le llegan los correos de cancelación. Si algo falla, mira Monitoreo.
 - Las invitaciones de citas que ya no existían **antes** de esta migración (de borrados anteriores) no están en la cola: se borran a mano del calendario.
+
+
+## Stripe: cobro de la membresía de las clínicas
+
+El código está listo (`services/billing-providers/stripe.ts`); falta la cuenta y configurarla. **Empezar siempre en modo de PRUEBAS** (claves `sk_test_…`) y recorrer todo el flujo antes de pasar a producción.
+
+1. **Cuenta de Stripe México** (persona física con actividad empresarial, firma electrónica del SAT; el nombre legal tiene que coincidir con el RFC).
+2. **Variables en Render, en el servicio WEB** (el worker no las necesita para los webhooks, pero sí `STRIPE_SECRET_KEY` si algún día cobra desde un job):
+   - `STRIPE_SECRET_KEY` — la clave secreta (`sk_test_…` / `sk_live_…`). **Nunca va al repositorio ni a un chat.**
+   - `STRIPE_WEBHOOK_SECRET` — el secreto del webhook del paso 3 (`whsec_…`).
+   - `STRIPE_PORTAL_LOGIN_URL` — (opcional) el enlace de acceso al portal de clientes; va en el correo de «su tarjeta vence pronto».
+3. **Webhook** (Stripe → Desarrolladores → Webhooks → Agregar endpoint): dirección `https://<dominio>/billing/webhook/stripe` y estos eventos, **solo estos**: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`. Copiar el «signing secret» a `STRIPE_WEBHOOK_SECRET`. Un evento con firma inválida responde 400; uno que no usamos, 200.
+4. **Reintentos de cobro** (Stripe → Configuración → Facturación → Suscripciones y correos → «Reintentos» / recuperación de ingresos): que reintente **durante ~1 semana** (idealmente a los días 3, 5 y 7) y que, **al agotarse, NO cancele la suscripción** (dejarla «impaga» o «vencida»): el plazo de 14 días antes de inactivar lo manda Pontic (`billing-rules.ts`), y una suscripción cancelada no se vuelve a cobrar sola al regularizar.
+5. **Portal de clientes** (Configuración → Facturación → Portal de clientes): permitir actualizar el método de pago y ver facturas. **No** permitir cancelar la suscripción desde el portal si la clínica no debe poder darse de baja sola (decisión de negocio). Activar y copiar el enlace de acceso a `STRIPE_PORTAL_LOGIN_URL`.
+6. **Correos de Stripe** (Configuración → Correos de clientes): activar los avisos de cobro fallido y de tarjeta por vencer; se suman a los que manda Pontic.
+7. **Actualización automática de tarjetas** (Stripe la ofrece por defecto en muchas cuentas; **confirmar con Stripe México que está activa para tu cuenta**).
+8. **Probar de punta a punta en modo de pruebas** con las tarjetas de prueba de Stripe: detalle de una clínica con precio → «Generar enlace de pago» → pagar con `4242 4242 4242 4242` → la clínica queda «Al corriente» con la tarjeta; luego con `4000 0000 0000 0341` (falla al cobrar) para ver el ciclo de fallos. En local: `stripe listen --forward-to localhost:3000/billing/webhook/stripe` (Stripe CLI) da un `whsec_` temporal.
+9. **Pasar a producción:** repetir los pasos 2 a 5 con las claves y el webhook de producción.

@@ -2,7 +2,17 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import cookieParser from "cookie-parser";
 import express from "express";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Ninguna llamada sale a Stripe: se simulan los enlaces (el adaptador se prueba aparte, en billing-stripe.test.ts).
+const stripeSim = vi.hoisted(() => ({ checkout: null as null | (() => Promise<unknown>), portal: null as null | (() => Promise<unknown>), configurada: true }));
+vi.mock("../src/services/billing-providers/stripe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/billing-providers/stripe")>()),
+  createCheckoutLink: () => stripeSim.checkout!(),
+  createPortalLink: () => stripeSim.portal!(),
+  isStripeConfigured: () => stripeSim.configurada,
+}));
+import { StripeNotConfiguredError } from "../src/services/billing-providers/stripe";
 import { prisma } from "../src/db/client";
 import { platformRouter } from "../src/routes/platform";
 import { hashPassword, SESSION_COOKIE_NAME, signSession } from "../src/services/auth";
@@ -135,5 +145,64 @@ describe("POST /platform/clinics/:id/billing/payment", () => {
     const c = await clinica("exonerada");
     expect((await llamar("POST", `/clinics/${c.id}/billing/payment`, cookie, {})).status).toBe(409);
     expect((await llamar("POST", `/clinics/no-existe/billing/payment`, cookie, {})).status).toBe(404);
+  });
+});
+
+describe("los enlaces de Stripe desde plataforma", () => {
+  it("el enlace de pago devuelve la dirección y queda auditado el hecho de generarlo", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    stripeSim.checkout = async () => ({ ok: true, url: "https://checkout.stripe.com/c/pay/abc" });
+    const r = await llamar("POST", `/clinics/${c.id}/billing/checkout-link`, cookie);
+    expect(r).toMatchObject({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/abc" } });
+  });
+
+  it("traduce los rechazos: sin precio o ya suscrita es 409, inexistente 404", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    for (const [reason, status] of [["no_facturable", 409], ["ya_suscrita", 409], ["clinica_no_encontrada", 404]] as const) {
+      stripeSim.checkout = async () => ({ ok: false, reason });
+      const r = await llamar("POST", `/clinics/${c.id}/billing/checkout-link`, cookie);
+      expect(r.status, reason).toBe(status);
+      expect(r.json.error).toBeTruthy();
+    }
+  });
+
+  it("sin Stripe configurado responde 503 con el motivo; otra falla de Stripe, 502 sin filtrar el error", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    stripeSim.checkout = async () => {
+      throw new StripeNotConfiguredError();
+    };
+    const sin = await llamar("POST", `/clinics/${c.id}/billing/checkout-link`, cookie);
+    expect(sin.status).toBe(503);
+    expect(sin.json.error).toMatch(/STRIPE_SECRET_KEY/);
+    stripeSim.checkout = async () => {
+      throw new Error("sk_test_SECRETO: invalid api key");
+    };
+    const caido = await llamar("POST", `/clinics/${c.id}/billing/checkout-link`, cookie);
+    expect(caido.status).toBe(502);
+    expect(JSON.stringify(caido.json)).not.toContain("SECRETO");
+  });
+
+  it("el portal: devuelve la dirección, o 409 si la clínica todavía no es cliente de Stripe", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    stripeSim.portal = async () => ({ ok: true, url: "https://billing.stripe.com/p/session/xyz" });
+    expect((await llamar("POST", `/clinics/${c.id}/billing/portal-link`, cookie)).json.url).toContain("billing.stripe.com");
+    stripeSim.portal = async () => ({ ok: false, reason: "sin_cliente" });
+    expect((await llamar("POST", `/clinics/${c.id}/billing/portal-link`, cookie)).status).toBe(409);
+  });
+
+  it("GET billing dice si la pasarela está configurada, si la clínica está suscrita y cuándo vence la tarjeta", async () => {
+    const cookie = await superAdmin();
+    const c = await clinica();
+    await prisma.clinicBilling.create({
+      data: { clinicId: c.id, state: "al_corriente", provider: "stripe", providerSubscriptionId: "sub_1", cardBrand: "visa", cardLast4: "4242", cardExpMonth: 3, cardExpYear: 2027 },
+    });
+    stripeSim.configurada = true;
+    expect((await llamar("GET", `/clinics/${c.id}/billing`, cookie)).json).toMatchObject({ pasarelaConfigurada: true, suscrita: true, tarjeta: { marca: "visa", ultimos4: "4242", vence: "03/2027" } });
+    stripeSim.configurada = false;
+    expect((await llamar("GET", `/clinics/${c.id}/billing`, cookie)).json.pasarelaConfigurada).toBe(false);
   });
 });

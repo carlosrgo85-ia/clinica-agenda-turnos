@@ -358,6 +358,34 @@ export async function sendBillingNoticeEmail(params: {
   });
 }
 
+/** Aviso de que la tarjeta registrada para la membresía está por vencer (o ya venció), para cambiarla antes de que falle un cobro. */
+export async function sendCardExpiryEmail(params: {
+  clinicName: string;
+  to: string[];
+  cc?: string[];
+  /** «03/2027». */
+  vence: string;
+  diasRestantes: number;
+  /** Dónde cambiarla: el acceso al portal de pagos, o la dirección de Pontic si no está configurado. */
+  cambiarUrl: string;
+}): Promise<void> {
+  const yaVencio = params.diasRestantes < 0;
+  const html = `
+    <h2>${yaVencio ? "La tarjeta de su membresía ya venció" : "La tarjeta de su membresía vence pronto"} — ${escapeHtml(params.clinicName)}</h2>
+    <p>La tarjeta registrada para pagar la membresía de Pontic ${yaVencio ? "venció" : "vence"} en <strong>${escapeHtml(params.vence)}</strong>.
+    ${yaVencio ? "El próximo cobro va a fallar." : "Para evitar que un cobro falle y se interrumpa el servicio, actualícela antes."}</p>
+    <p><a href="${escapeHtml(params.cambiarUrl)}">Cambiar la tarjeta</a></p>
+    <p style="color:#666">Si ya la cambió, ignore este aviso.</p>
+  `;
+  await transporter.sendMail({
+    from: env.smtp.user,
+    to: params.to.join(", "),
+    ...(params.cc && params.cc.length > 0 ? { cc: params.cc.join(", ") } : {}),
+    subject: yaVencio ? "La tarjeta de su membresía de Pontic ya venció" : "La tarjeta de su membresía de Pontic vence pronto",
+    html,
+  });
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

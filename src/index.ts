@@ -3,6 +3,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { env } from "./config/env";
 import { webhookRouter } from "./routes/webhook";
+import { billingWebhookRouter } from "./routes/billing-webhook";
 import { dashboardRouter } from "./routes/dashboard";
 import { oauthRouter } from "./routes/oauth";
 import { authRouter } from "./routes/auth";
@@ -13,6 +14,9 @@ import { auditRequests } from "./middleware/audit";
 
 const app = express();
 if (env.trustProxyHops > 0) app.set("trust proxy", env.trustProxyHops);
+// El webhook de la pasarela de pagos necesita el cuerpo CRUDO para verificar la firma: va ANTES del parser de JSON (que lo saltea
+// si el cuerpo ya se leyó).
+app.use("/billing/webhook", express.raw({ type: "application/json", limit: "1mb" }));
 app.use(express.json());
 app.use(cookieParser());
 // Auditoría de TODA la API: global y antes de los routers, para que una ruta nueva
@@ -20,6 +24,7 @@ app.use(cookieParser());
 app.use(auditRequests);
 
 app.use("/webhook", webhookRouter);
+app.use("/billing/webhook", billingWebhookRouter); // avisos de la pasarela de pagos (firmados)
 app.use("/auth", authRouter);
 app.use("/dashboard", dashboardRouter);
 app.use("/dashboard", usersRouter);

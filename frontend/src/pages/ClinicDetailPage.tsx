@@ -2026,9 +2026,13 @@ function NotasDeVoz({ clinicId }: { clinicId: string }) {
 
 interface BillingView {
   cobrable: boolean;
+  /** Stripe está configurado en el servidor (hay clave): sin eso los enlaces de cobro no se pueden generar. */
+  pasarelaConfigurada: boolean;
+  /** Ya tiene una suscripción activa en la pasarela. */
+  suscrita: boolean;
   estado: "sin_cobro" | "al_corriente" | "pago_fallido" | "suspendida" | "inactiva";
   proveedor: string | null;
-  tarjeta: { marca: string | null; ultimos4: string } | null;
+  tarjeta: { marca: string | null; ultimos4: string; vence: string | null } | null;
   pagadoHasta: string | null;
   primerFalloEn: string | null;
   fallos: number;
@@ -2070,6 +2074,20 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
   const [hasta, setHasta] = useState("");
   const [importe, setImporte] = useState("");
   const [busy, setBusy] = useState(false);
+  const [enlace, setEnlace] = useState<{ url: string; para: "pago" | "portal" } | null>(null);
+
+  async function generarEnlace(tipo: "checkout-link" | "portal-link") {
+    setBusy(true);
+    setEnlace(null);
+    try {
+      const r = await api.post<{ url: string }>(`/platform/clinics/${clinicId}/billing/${tipo}`);
+      setEnlace({ url: r.url, para: tipo === "checkout-link" ? "pago" : "portal" });
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "No se pudo generar el enlace");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const cargar = () => {
     setError(null);
@@ -2129,6 +2147,7 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
                 <dt>Tarjeta registrada</dt>
                 <dd>
                   {vista.tarjeta.marca ?? "Tarjeta"} terminada en {vista.tarjeta.ultimos4}
+                  {vista.tarjeta.vence ? ` (vence ${vista.tarjeta.vence})` : ""}
                 </dd>
               </>
             )}
@@ -2159,6 +2178,43 @@ function CobroMembresia({ clinicId, canEdit }: { clinicId: string; canEdit: bool
               </>
             )}
           </dl>
+
+          {canEdit && (
+            <div style={{ margin: "12px 0" }}>
+              {!vista.pasarelaConfigurada ? (
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Stripe todavía no está configurado en el servidor (falta la clave): hasta entonces los pagos se registran a mano.
+                </p>
+              ) : vista.suscrita ? (
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => generarEnlace("portal-link")}>
+                  Enlace para cambiar la tarjeta
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => generarEnlace("checkout-link")}>
+                  Generar enlace de pago
+                </Button>
+              )}
+              {enlace && (
+                <div style={{ marginTop: 8 }}>
+                  <Label htmlFor="enlace-cobro">
+                    {enlace.para === "pago"
+                      ? "Envíaselo a la clínica: al registrar su tarjeta se cobra el primer período (vence en 24 horas)"
+                      : "Enlace al portal de Stripe (dura pocos minutos)"}
+                  </Label>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Input id="enlace-cobro" readOnly value={enlace.url} onFocus={(e) => e.currentTarget.select()} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => navigator.clipboard?.writeText(enlace.url).then(() => toast.success("Enlace copiado."))}
+                    >
+                      Copiar
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {canEdit && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", margin: "12px 0" }}>

@@ -3,9 +3,9 @@ import { prisma } from "../db/client";
 import { env } from "../config/env";
 import { listPlatformAdminEmails } from "../repositories/platform-secrets.repository";
 import { recordSystemAudit } from "./audit";
-import { sendBillingNoticeEmail } from "./email";
+import { sendBillingNoticeEmail, sendCardExpiryEmail } from "./email";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "./system-events";
-import { DAY_MS, OVERDUE_GRACE_DAYS, daysToNextCut, dunningStateFor, isBillable, noticeDue, type NoticeStage } from "./billing-rules";
+import { CARD_EXPIRY_WARNING_DAYS, DAY_MS, OVERDUE_GRACE_DAYS, cardDaysLeft, cardExpiryKey, daysToNextCut, dunningStateFor, isBillable, noticeDue, type NoticeStage } from "./billing-rules";
 import { clinicDateKey } from "./time";
 
 /**
@@ -114,6 +114,8 @@ export async function recordPaymentSucceeded(
     providerSubscriptionId?: string | null;
     cardBrand?: string | null;
     cardLast4?: string | null;
+    cardExpMonth?: number | null;
+    cardExpYear?: number | null;
     /** Quién lo registró, si fue una persona (un pago manual). */
     byUserId?: string | null;
   } = {}
@@ -142,6 +144,8 @@ export async function recordPaymentSucceeded(
       ...(meta.providerSubscriptionId !== undefined ? { providerSubscriptionId: meta.providerSubscriptionId } : {}),
       ...(meta.cardBrand !== undefined ? { cardBrand: meta.cardBrand } : {}),
       ...(meta.cardLast4 !== undefined ? { cardLast4: meta.cardLast4 } : {}),
+      ...(meta.cardExpMonth !== undefined ? { cardExpMonth: meta.cardExpMonth } : {}),
+      ...(meta.cardExpYear !== undefined ? { cardExpYear: meta.cardExpYear } : {}),
     };
     await tx.clinicBilling.upsert({ where: { clinicId }, create: { clinicId, ...datos }, update: datos });
     if (eraInactivaPorNosotros) {
@@ -172,6 +176,52 @@ export interface DunningDeps {
 }
 
 const defaultDeps: DunningDeps = { sendNotice: sendBillingNoticeEmail, listAdminEmails: listPlatformAdminEmails };
+
+export interface CardExpiryDeps {
+  sendExpiry: typeof sendCardExpiryEmail;
+  listAdminEmails: () => Promise<string[]>;
+}
+const defaultExpiryDeps: CardExpiryDeps = { sendExpiry: sendCardExpiryEmail, listAdminEmails: listPlatformAdminEmails };
+
+/**
+ * Avisa cuando la tarjeta registrada está a 30 días de vencer (o ya venció), ANTES de que falle un cobro. Se manda una vez por
+ * vencimiento (`cardExpiryNoticeFor`): si la clínica cambia la tarjeta, el vencimiento nuevo es otro y el aviso queda disponible
+ * para después. Solo se marca avisado si el correo salió. Devuelve a cuántas clínicas se les avisó.
+ */
+export async function warnExpiringCards(now = new Date(), deps: CardExpiryDeps = defaultExpiryDeps): Promise<number> {
+  const filas = await prisma.clinicBilling.findMany({
+    where: { providerSubscriptionId: { not: null }, cardExpMonth: { not: null }, cardExpYear: { not: null }, state: { not: "inactiva" } },
+    select: { clinicId: true, cardExpMonth: true, cardExpYear: true, cardExpiryNoticeFor: true },
+  });
+  let avisadas = 0;
+  for (const f of filas) {
+    try {
+      const dias = cardDaysLeft(f.cardExpMonth!, f.cardExpYear!, now);
+      const clave = cardExpiryKey(f.cardExpMonth!, f.cardExpYear!);
+      if (dias === null || dias > CARD_EXPIRY_WARNING_DAYS || f.cardExpiryNoticeFor === clave) continue;
+      const clinic = await prisma.clinic.findUnique({ where: { id: f.clinicId }, select: { id: true, name: true, email: true } });
+      if (!clinic) continue;
+      await deps.sendExpiry({
+        clinicName: clinic.name,
+        to: [clinic.email],
+        cc: await deps.listAdminEmails(),
+        vence: `${String(f.cardExpMonth).padStart(2, "0")}/${f.cardExpYear}`,
+        diasRestantes: dias,
+        cambiarUrl: env.stripe.portalLoginUrl ?? `${env.frontendUrl}/app/settings`,
+      });
+      await prisma.clinicBilling.update({ where: { clinicId: f.clinicId }, data: { cardExpiryNoticeFor: clave } });
+      avisadas++;
+    } catch (error) {
+      console.error(`No se pudo avisar del vencimiento de la tarjeta de la clínica ${f.clinicId}:`, describeError(error));
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.CORREO_ENVIO,
+        clinicId: f.clinicId,
+        message: `Aviso de tarjeta por vencer no enviado: ${describeError(error)}`,
+      });
+    }
+  }
+  return avisadas;
+}
 
 /**
  * Lleva a una clínica con un cobro fallido al estado que le corresponde por el tiempo transcurrido (suspender, inactivar) y
@@ -278,6 +328,7 @@ export async function markOverdueClinics(now = new Date()): Promise<number> {
 /** El job diario: avanza todas las clínicas con un cobro fallido. Una clínica con problemas no frena a las demás. */
 export async function advanceAllDunning(now = new Date(), deps: DunningDeps = defaultDeps): Promise<number> {
   await markOverdueClinics(now);
+  await warnExpiringCards(now);
   const pendientes = await prisma.clinicBilling.findMany({
     where: { state: { in: ["pago_fallido", "suspendida", "inactiva"] }, firstFailureAt: { not: null } },
     select: { clinicId: true },
@@ -292,4 +343,34 @@ export async function advanceAllDunning(now = new Date(), deps: DunningDeps = de
     }
   }
   return procesadas;
+}
+
+/** Guarda con qué pasarela y con qué identificadores se cobra a la clínica. No cambia el estado del ciclo. */
+export async function linkBillingProvider(
+  clinicId: string,
+  data: { provider: string; providerCustomerId?: string | null; providerSubscriptionId?: string | null }
+): Promise<void> {
+  const campos = {
+    provider: data.provider,
+    ...(data.providerCustomerId !== undefined ? { providerCustomerId: data.providerCustomerId } : {}),
+    ...(data.providerSubscriptionId !== undefined ? { providerSubscriptionId: data.providerSubscriptionId } : {}),
+  };
+  await prisma.clinicBilling.upsert({ where: { clinicId }, create: { clinicId, ...campos }, update: campos });
+}
+
+/**
+ * La suscripción se canceló en la pasarela. **No cambia el estado**: quien la canceló (la propia clínica desde el portal, o un
+ * agotamiento de reintentos) ya no va a generar cobros, y la red de seguridad (`markOverdueClinics`) la marca cuando venza su
+ * «pagado hasta». Solo queda el hecho en el historial y se suelta el identificador de la suscripción.
+ */
+export async function recordSubscriptionCanceled(clinicId: string, meta: BillingEventMeta = {}): Promise<BillingResult> {
+  const clinic = await loadClinic(clinicId);
+  if (!clinic) return { ok: false, reason: "clinica_no_encontrada" };
+  const duplicado = await prisma.$transaction(async (tx) => {
+    if (!(await registerEvent(tx, clinicId, "suscripcion_cancelada", meta))) return true;
+    if (clinic.billing) await tx.clinicBilling.update({ where: { clinicId }, data: { providerSubscriptionId: null } });
+    return false;
+  });
+  const state = clinic.billing?.state ?? "sin_cobro";
+  return duplicado ? { ok: true, duplicate: true, state } : { ok: true, state };
 }
