@@ -5,7 +5,8 @@ import { listPlatformAdminEmails } from "../repositories/platform-secrets.reposi
 import { recordSystemAudit } from "./audit";
 import { sendBillingNoticeEmail } from "./email";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "./system-events";
-import { daysToNextCut, dunningStateFor, isBillable, noticeDue, type NoticeStage } from "./billing-rules";
+import { DAY_MS, OVERDUE_GRACE_DAYS, daysToNextCut, dunningStateFor, isBillable, noticeDue, type NoticeStage } from "./billing-rules";
+import { clinicDateKey } from "./time";
 
 /**
  * El ciclo de cobro de la membresía (2026-12-17). **Es independiente de la pasarela**: quien cobra (Stripe, Fintoc o una
@@ -134,6 +135,7 @@ export async function recordPaymentSucceeded(
       suspendedAt: null,
       inactivatedAt: null,
       lastNoticeStage: null,
+      lastNoticeAt: null,
       ...(meta.paidThrough !== undefined ? { paidThrough: meta.paidThrough } : {}),
       ...(meta.provider ? { provider: meta.provider } : {}),
       ...(meta.providerCustomerId !== undefined ? { providerCustomerId: meta.providerCustomerId } : {}),
@@ -207,7 +209,7 @@ export async function processClinicDunning(clinicId: string, now = new Date(), d
     await auditar(clinic.id, billing.id, "billing.inactivate");
   }
 
-  const aviso = noticeDue(billing.firstFailureAt, billing.lastNoticeStage, now);
+  const aviso = noticeDue(billing.firstFailureAt, billing.lastNoticeStage, billing.lastNoticeAt, now, (d) => clinicDateKey(d, env.platformTimezone));
   if (aviso) await sendNotice(clinic, aviso, billing.firstFailureAt, now, deps);
   void estado;
 }
@@ -234,7 +236,7 @@ async function sendNotice(
       billingUrl: `${env.frontendUrl}/app/settings`,
     });
     // Solo se marca avisado si el correo salió: un SMTP caído se reintenta en la siguiente pasada.
-    await prisma.clinicBilling.update({ where: { clinicId: clinic.id }, data: { lastNoticeStage: stage } });
+    await prisma.clinicBilling.update({ where: { clinicId: clinic.id }, data: { lastNoticeStage: stage, lastNoticeAt: now } });
     await registerNotice(clinic.id, stage);
   } catch (error) {
     console.error(`No se pudo mandar el aviso de cobro (${stage}) a la clínica ${clinic.id}:`, describeError(error));
@@ -250,8 +252,32 @@ async function registerNotice(clinicId: string, stage: NoticeStage) {
   await prisma.billingEvent.create({ data: { clinicId, kind: "aviso", details: { etapa: stage } } });
 }
 
+/**
+ * La red de seguridad del cobro: una clínica «al corriente» cuyo «pagado hasta» ya pasó (más el margen) y de la que nadie avisó
+ * un pago nuevo se trata como un cobro fallido. Cubre un webhook que no llegó y a quien paga por transferencia (nadie le
+ * reporta a Pontic que NO pagó). Idempotente por clínica y por período vencido.
+ */
+export async function markOverdueClinics(now = new Date()): Promise<number> {
+  const limite = new Date(now.getTime() - OVERDUE_GRACE_DAYS * DAY_MS);
+  const vencidas = await prisma.clinicBilling.findMany({
+    where: { state: "al_corriente", paidThrough: { not: null, lt: limite } },
+    select: { clinicId: true, paidThrough: true },
+  });
+  let marcadas = 0;
+  for (const v of vencidas) {
+    try {
+      const r = await recordPaymentFailed(v.clinicId, { providerEventId: `vencido-${v.clinicId}-${v.paidThrough!.toISOString()}`, now });
+      if (r.ok && !r.duplicate) marcadas++;
+    } catch (error) {
+      console.error(`Error marcando vencida la clínica ${v.clinicId}:`, describeError(error));
+    }
+  }
+  return marcadas;
+}
+
 /** El job diario: avanza todas las clínicas con un cobro fallido. Una clínica con problemas no frena a las demás. */
 export async function advanceAllDunning(now = new Date(), deps: DunningDeps = defaultDeps): Promise<number> {
+  await markOverdueClinics(now);
   const pendientes = await prisma.clinicBilling.findMany({
     where: { state: { in: ["pago_fallido", "suspendida", "inactiva"] }, firstFailureAt: { not: null } },
     select: { clinicId: true },

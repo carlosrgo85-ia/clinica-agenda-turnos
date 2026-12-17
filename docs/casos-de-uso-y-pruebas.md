@@ -1368,3 +1368,6 @@ cambia su cobertura a **Auto**.
 | CB-06 | Registrar un pago a una clínica suspendida o inactiva por falta de pago | Vuelve a «Al corriente» y a estar activa; una clínica dada de baja por otro motivo NO se reactiva |
 | CB-07 | En el panel de la clínica con el pago fallido | Aparece el aviso «pago pendiente» (advertencia; bloqueante si está suspendida o inactiva) |
 | CB-08 | El mismo evento de la pasarela llega dos veces | Se aplica una sola vez |
+| CB-09 | Clínica con el pago fallido varios días | Llega UN correo por día (a la clínica, con copia a los administradores), con el texto de la etapa y los días que faltan |
+| CB-10 | Se llega al día 14 | Llega un correo único de inactivación completa y los días siguientes no llega ninguno más |
+| CB-11 | Clínica «al corriente» cuyo «pagado hasta» venció hace más de 2 días sin pago nuevo | El job la pasa a «pago fallido» y empieza el ciclo (cubre un webhook perdido y a quien paga por transferencia) |

@@ -302,29 +302,29 @@ export async function sendGoogleOAuthInvalidAlert(params: { to: string[]; screen
 
 const BILLING_COPY: Record<string, { asunto: string; titulo: string; cuerpo: string }> = {
   fallo: {
-    asunto: "No pudimos cobrar la membresía de Pontic",
+    asunto: "Pendiente: no pudimos cobrar la membresía de Pontic",
     titulo: "No pudimos cobrar su membresía",
-    cuerpo: "El cobro de este mes no se pudo procesar. Vamos a reintentarlo automáticamente. Para evitar cualquier interrupción, revise o actualice la tarjeta registrada.",
+    cuerpo: "El cobro de la membresía no se pudo procesar y sigue pendiente. Se reintenta automáticamente y le avisaremos todos los días mientras siga sin regularizarse. Para evitar cualquier interrupción, revise o actualice la tarjeta registrada o comuníquese con quien administra su cuenta.",
   },
   suspension_proxima: {
-    asunto: "Su membresía de Pontic sigue sin cobrarse",
-    titulo: "En unos días se suspenden los mensajes automáticos",
-    cuerpo: "Todavía no logramos cobrar su membresía. Si no se regulariza, se suspenderán los mensajes que la clínica envía por iniciativa propia (recordatorios, seguimientos y avisos). El asistente seguirá contestando a quienes escriban.",
+    asunto: "Urgente: en pocos días se suspenden los mensajes automáticos de su clínica en Pontic",
+    titulo: "Se acerca la suspensión de los mensajes automáticos",
+    cuerpo: "La membresía sigue sin cobrarse. Si no se regulariza, se suspenderán los mensajes que la clínica envía por iniciativa propia (recordatorios, seguimientos y avisos). El asistente seguirá contestando a quienes escriban.",
   },
   suspendida: {
-    asunto: "Se suspendieron los mensajes automáticos de su clínica en Pontic",
+    asunto: "Mensajes automáticos suspendidos en su clínica en Pontic",
     titulo: "Mensajes automáticos suspendidos",
-    cuerpo: "Por falta de pago se suspendieron los mensajes que la clínica envía por iniciativa propia (recordatorios, seguimientos y avisos). El asistente sigue contestando a quienes escriben. Se reactivan en cuanto se regularice el pago.",
+    cuerpo: "Por falta de pago se suspendieron los mensajes que la clínica envía por iniciativa propia (recordatorios, seguimientos y avisos). El asistente sigue contestando a quienes escriben. Si el pago no se regulariza, la clínica quedará inactiva. Todo se reactiva en cuanto se regularice el pago.",
   },
   inactivacion_proxima: {
-    asunto: "Su clínica se va a desactivar en Pontic",
-    titulo: "En unos días se desactiva la clínica",
+    asunto: "Urgente: su clínica se va a desactivar en Pontic",
+    titulo: "Se acerca la inactivación de la clínica",
     cuerpo: "Si no se regulariza el pago, la clínica quedará inactiva y el asistente dejará de contestar a los pacientes. Se reactiva automáticamente al pagar.",
   },
   inactiva: {
-    asunto: "Su clínica quedó inactiva en Pontic",
+    asunto: "Su clínica quedó inactiva en Pontic por falta de pago",
     titulo: "Clínica inactiva por falta de pago",
-    cuerpo: "La clínica quedó inactiva: el asistente ya no contesta a los pacientes. Se reactiva automáticamente en cuanto se regularice el pago.",
+    cuerpo: "Por falta de pago, la clínica quedó inactiva por completo: el asistente de WhatsApp ya no contesta a los pacientes que escriben, no se envían recordatorios ni avisos y no se pueden agendar citas por ese medio. Sus datos, pacientes y citas se conservan. Para reactivarla basta regularizar el pago: se reactiva automáticamente. Este es el último aviso automático.",
   },
 };
 

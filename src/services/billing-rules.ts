@@ -17,6 +17,13 @@
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Cuántos días después de la fecha «pagado hasta» se da por vencida una clínica a la que nadie le avisó que falló (la pasarela no
+ * mandó el evento, o paga por transferencia y no pagó). Es la red de seguridad: sin ella, un webhook perdido deja a la clínica
+ * «al corriente» para siempre. Margen para que alcancen los reintentos de la pasarela y la demora de un webhook.
+ */
+export const OVERDUE_GRACE_DAYS = 2;
+
 /** A los cuántos días del primer fallo se suspende lo que inicia la clínica. */
 export const SUSPEND_AFTER_DAYS = 7;
 /** A los cuántos días del primer fallo la clínica queda inactiva. */
@@ -24,7 +31,7 @@ export const INACTIVATE_AFTER_DAYS = 14;
 
 export type DunningState = "pago_fallido" | "suspendida" | "inactiva";
 
-/** Los avisos de una racha de fallos, en orden. Cada uno se manda una sola vez. */
+/** Los avisos de una racha de fallos, en orden: cambia el texto con la etapa y se repite una vez al día dentro de cada una. */
 export const NOTICE_STAGES = ["fallo", "suspension_proxima", "suspendida", "inactivacion_proxima", "inactiva"] as const;
 export type NoticeStage = (typeof NOTICE_STAGES)[number];
 
@@ -42,10 +49,21 @@ export function dunningStateFor(firstFailureAt: Date, now: Date): DunningState {
 }
 
 /**
- * El aviso que corresponde mandar ahora, o null si ya se mandó o todavía no toca. Devuelve siempre el MÁS AVANZADO que
- * ya toca: si el job estuvo caído y se saltó etapas, no se mandan los intermedios atrasados.
+ * El aviso que corresponde mandar ahora, o null si hoy ya se mandó uno.
+ *
+ * **Mientras la clínica no paga se avisa todos los días** (decidido el 2026-12-17) —por correo, a la clínica y con copia a los
+ * administradores— y además **siempre al cambiar de etapa**. El de `inactiva` es el último: la inactivación se avisa UNA vez
+ * (completa, con lo que pasó y cómo reactivarla) y después no se sigue escribiendo todos los días a quien ya no tiene el servicio.
+ * Si el job estuvo caído manda el aviso vigente, no los atrasados. `dayKey` dice a qué día pertenece un instante (el de la
+ * plataforma, no el del servidor): así «todos los días» no depende de a qué hora corra el job.
  */
-export function noticeDue(firstFailureAt: Date, lastNotice: string | null, now: Date): NoticeStage | null {
+export function noticeDue(
+  firstFailureAt: Date,
+  lastNotice: string | null,
+  lastNoticeAt: Date | null,
+  now: Date,
+  dayKey: (d: Date) => string
+): NoticeStage | null {
   const dias = daysSince(firstFailureAt, now);
   const toca: NoticeStage =
     dias >= INACTIVATE_AFTER_DAYS
@@ -57,8 +75,10 @@ export function noticeDue(firstFailureAt: Date, lastNotice: string | null, now: 
           : dias >= SUSPEND_AFTER_DAYS - 2
             ? "suspension_proxima"
             : "fallo";
-  const yaMandado = lastNotice ? NOTICE_STAGES.indexOf(lastNotice as NoticeStage) : -1;
-  return NOTICE_STAGES.indexOf(toca) > yaMandado ? toca : null;
+  if (toca === "inactiva") return lastNotice === "inactiva" ? null : toca;
+  if (toca !== lastNotice) return toca;
+  if (!lastNoticeAt || dayKey(lastNoticeAt) !== dayKey(now)) return toca;
+  return null;
 }
 
 /** Cuántos días faltan para el siguiente corte (suspensión o inactivación), o null si ya está inactiva. */

@@ -2252,6 +2252,8 @@ model ClinicBilling {
   inactivatedAt   DateTime?
   /// Último aviso mandado de la racha (`NOTICE_STAGES`): evita repetirlo cada vez que corre el job.
   lastNoticeStage String?
+  /// Cuándo se mandó ese último aviso: mientras la clínica no paga se avisa UNA VEZ POR DÍA (y siempre al cambiar de etapa).
+  lastNoticeAt    DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

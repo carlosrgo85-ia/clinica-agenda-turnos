@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/db/client";
 import { encryptToken } from "../src/services/crypto";
-import { advanceAllDunning, processClinicDunning, recordPaymentFailed, recordPaymentSucceeded, type DunningDeps } from "../src/services/billing";
+import { advanceAllDunning, markOverdueClinics, processClinicDunning, recordPaymentFailed, recordPaymentSucceeded, type DunningDeps } from "../src/services/billing";
 import { DAY_MS } from "../src/services/billing-rules";
 import { clinicMayInitiateMessages, excludeOutreachSuspended } from "../src/repositories/clinics.repository";
 
@@ -131,14 +131,30 @@ describe("el tiempo sin pago", () => {
     expect(lista.map((c) => c.id)).toEqual([buena.id]);
   });
 
-  it("repetir el job no repite transiciones ni avisos", async () => {
+  it("repetir el job el mismo día no repite transiciones ni avisos", async () => {
     const c = await fallida();
     await processClinicDunning(c.id, despues(7), deps);
     await processClinicDunning(c.id, despues(7), deps);
-    await processClinicDunning(c.id, despues(8), deps);
     expect(enviados.map((e) => e.stage)).toEqual(["suspendida"]);
     const suspensiones = await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "suspension" } });
     expect(suspensiones).toBe(1);
+  });
+
+  it("mientras no paga, se avisa todos los días; la inactivación se avisa una vez y después se calla", async () => {
+    const c = await fallida();
+    for (const dia of [0, 1, 2, 3, 4]) await processClinicDunning(c.id, despues(dia), deps);
+    expect(enviados.map((e) => e.stage)).toEqual(["fallo", "fallo", "fallo", "fallo", "fallo"]);
+    for (const dia of [5, 6, 7, 8]) await processClinicDunning(c.id, despues(dia), deps);
+    expect(enviados.slice(5).map((e) => e.stage)).toEqual(["suspension_proxima", "suspension_proxima", "suspendida", "suspendida"]);
+    enviados.length = 0;
+    for (const dia of [12, 13, 14, 15, 16, 30]) await processClinicDunning(c.id, despues(dia), deps);
+    expect(enviados.map((e) => e.stage)).toEqual(["inactivacion_proxima", "inactivacion_proxima", "inactiva"]);
+  });
+
+  it("todos los avisos van a la clínica con copia a los administradores", async () => {
+    const c = await fallida();
+    for (const dia of [0, 1, 14]) await processClinicDunning(c.id, despues(dia), deps);
+    expect(enviados.every((e) => e.to[0] === "clinica@cobro.test" && e.cc?.[0] === "admin@plataforma.test")).toBe(true);
   });
 
   it("los avisos llegan a la clínica con copia a los administradores de la plataforma", async () => {
@@ -184,6 +200,54 @@ describe("el tiempo sin pago", () => {
     expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).inactivatedAt).toBeNull();
     await recordPaymentSucceeded(c.id, { providerEventId: "ok", now: despues(15) });
     expect(await activa(c.id)).toBe(false);
+  });
+});
+
+describe("la red de seguridad: pagos que vencieron sin que nadie avisara", () => {
+  async function alCorriente(paidThrough: Date) {
+    const c = await clinica();
+    await recordPaymentSucceeded(c.id, { providerEventId: `ok-${c.id}`, paidThrough });
+    return c;
+  }
+
+  it("una clínica al corriente cuyo «pagado hasta» ya pasó (con margen) se trata como cobro fallido", async () => {
+    const c = await alCorriente(t0);
+    expect(await markOverdueClinics(despues(1))).toBe(0); // dentro del margen de 2 días
+    expect(await estado(c.id)).toBe("al_corriente");
+    expect(await markOverdueClinics(despues(3))).toBeGreaterThanOrEqual(1);
+    expect(await estado(c.id)).toBe("pago_fallido");
+    const b = await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } });
+    expect(b.firstFailureAt?.toISOString()).toBe(despues(3).toISOString());
+  });
+
+  it("es idempotente: repetirlo no suma fallos", async () => {
+    const c = await alCorriente(t0);
+    await markOverdueClinics(despues(3));
+    await markOverdueClinics(despues(4));
+    expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).failureCount).toBe(1);
+  });
+
+  it("si el pago llega a tiempo (o se registra después) no se marca nada", async () => {
+    const c = await alCorriente(despues(40));
+    await markOverdueClinics(despues(3));
+    expect(await estado(c.id)).toBe("al_corriente");
+    await recordPaymentSucceeded(c.id, { providerEventId: "renovo", paidThrough: despues(70) });
+    await markOverdueClinics(despues(45));
+    expect(await estado(c.id)).toBe("al_corriente");
+  });
+
+  it("sin «pagado hasta» no hay nada que vencer", async () => {
+    const c = await clinica();
+    await recordPaymentSucceeded(c.id, { providerEventId: "sin-fecha" });
+    await markOverdueClinics(despues(400));
+    expect(await estado(c.id)).toBe("al_corriente");
+  });
+
+  it("el job diario la corre antes de avanzar los plazos", async () => {
+    const c = await alCorriente(t0);
+    await advanceAllDunning(despues(3), deps);
+    expect(await estado(c.id)).toBe("pago_fallido");
+    expect(enviados.map((e) => e.stage)).toContain("fallo");
   });
 });
 

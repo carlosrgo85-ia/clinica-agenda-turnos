@@ -20,21 +20,37 @@ describe("plazos del cobro de la membresía", () => {
     expect(daysSince(t0, new Date(t0.getTime() - DAY_MS))).toBe(0);
   });
 
-  it("los avisos van en orden y cada uno se manda una sola vez", () => {
-    expect(noticeDue(t0, null, t0)).toBe("fallo");
-    expect(noticeDue(t0, "fallo", despues(3))).toBeNull();
-    expect(noticeDue(t0, "fallo", despues(5))).toBe("suspension_proxima");
-    expect(noticeDue(t0, "suspension_proxima", despues(6))).toBeNull();
-    expect(noticeDue(t0, "suspension_proxima", despues(7))).toBe("suspendida");
-    expect(noticeDue(t0, "suspendida", despues(11))).toBeNull();
-    expect(noticeDue(t0, "suspendida", despues(12))).toBe("inactivacion_proxima");
-    expect(noticeDue(t0, "inactivacion_proxima", despues(14))).toBe("inactiva");
-    expect(noticeDue(t0, "inactiva", despues(30))).toBeNull();
+  // El día de un instante, en UTC: así los tests no dependen de la zona de la máquina.
+  const dia = (d: Date) => d.toISOString().slice(0, 10);
+  const aviso = (lastNotice: string | null, lastAt: Date | null, now: Date) => noticeDue(t0, lastNotice, lastAt, now, dia);
+
+  it("el primer aviso sale al fallar y, mientras no pague, se repite UNA vez por día", async () => {
+    expect(aviso(null, null, t0)).toBe("fallo");
+    expect(aviso("fallo", t0, despues(0, 5))).toBeNull(); // el mismo día: ya se avisó
+    expect(aviso("fallo", t0, despues(1))).toBe("fallo");
+    expect(aviso("fallo", despues(1), despues(1, 6))).toBeNull();
+    expect(aviso("fallo", despues(2), despues(3))).toBe("fallo");
+  });
+
+  it("al cambiar de etapa se avisa aunque ya se haya avisado hoy", () => {
+    expect(aviso("fallo", despues(4), despues(5))).toBe("suspension_proxima");
+    expect(aviso("suspension_proxima", despues(5), despues(6))).toBe("suspension_proxima");
+    expect(aviso("suspension_proxima", despues(6), despues(7))).toBe("suspendida");
+    // Mismo día: la etapa cambió, así que sale aunque ya hubiera salido otro aviso hoy.
+    expect(aviso("suspension_proxima", despues(6, 20), despues(7, 1))).toBe("suspendida");
+    expect(aviso("suspendida", despues(8), despues(9))).toBe("suspendida");
+    expect(aviso("suspendida", despues(11), despues(12))).toBe("inactivacion_proxima");
+  });
+
+  it("la inactivación se avisa UNA vez, completa, y después no se sigue escribiendo todos los días", () => {
+    expect(aviso("inactivacion_proxima", despues(13), despues(14))).toBe("inactiva");
+    expect(aviso("inactiva", despues(14), despues(15))).toBeNull();
+    expect(aviso("inactiva", despues(14), despues(60))).toBeNull();
+    expect(aviso(null, null, despues(20))).toBe("inactiva");
   });
 
   it("si el job estuvo caído manda el aviso vigente, no los atrasados", () => {
-    expect(noticeDue(t0, "fallo", despues(8))).toBe("suspendida");
-    expect(noticeDue(t0, null, despues(20))).toBe("inactiva");
+    expect(aviso("fallo", despues(2), despues(8))).toBe("suspendida");
   });
 
   it("cuántos días faltan para el siguiente corte", () => {
