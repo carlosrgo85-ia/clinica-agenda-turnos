@@ -1,3 +1,4 @@
+import { isValidConfirmationFollowUps } from "../services/confirmation-cadence";
 import {
   isValidLeadFollowUpAfterMinutes,
   isValidLeadFollowUpAttempts,
@@ -467,6 +468,10 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
     res.status(400).json({ error: "`waitlistOffersEnabled` tiene que ser booleano." });
     return;
   }
+  if (b.confirmationFollowUps !== undefined && !isValidConfirmationFollowUps(b.confirmationFollowUps)) {
+    res.status(400).json({ error: "`confirmationFollowUps` tiene que ser un entero de 0 a 2 (0 = solo el recordatorio)." });
+    return;
+  }
   if (b.leadFollowUpMaxAttempts !== undefined && !isValidLeadFollowUpAttempts(b.leadFollowUpMaxAttempts)) {
     res.status(400).json({ error: "`leadFollowUpMaxAttempts` tiene que ser un entero de 0 a 5 (0 = sin seguimiento)." });
     return;
@@ -559,6 +564,7 @@ platformRouter.put("/clinics/:id", requirePermission(PERMISSIONS.CLINICAS_EDITAR
   if (b.nextVisitOutreachEnabled !== undefined) data.nextVisitOutreachEnabled = b.nextVisitOutreachEnabled;
   if (b.waitlistOffersEnabled !== undefined) data.waitlistOffersEnabled = b.waitlistOffersEnabled;
   if (b.leadFollowUpMaxAttempts !== undefined) data.leadFollowUpMaxAttempts = b.leadFollowUpMaxAttempts;
+  if (b.confirmationFollowUps !== undefined) data.confirmationFollowUps = b.confirmationFollowUps;
   if (b.leadFollowUpAfterMinutes !== undefined) data.leadFollowUpAfterMinutes = b.leadFollowUpAfterMinutes;
   if (b.leadFollowUpIntervalMinutes !== undefined) data.leadFollowUpIntervalMinutes = b.leadFollowUpIntervalMinutes;
   if (b.campaignFollowUpEnabled !== undefined) data.campaignFollowUpEnabled = b.campaignFollowUpEnabled;

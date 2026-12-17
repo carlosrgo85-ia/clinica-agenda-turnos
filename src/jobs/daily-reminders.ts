@@ -11,6 +11,9 @@ import { rememberTemplateSent } from "../services/template-history";
 import { sendPatientReminderEmail } from "../services/email";
 import { clinicDateKey, formatWallTime } from "../services/time";
 import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "../services/system-events";
+import { describeProfessionalLabel } from "../prompts/professional-label";
+import { isStageDue, type ConfirmationStage } from "../services/confirmation-cadence";
+import { clinicWeekday } from "../services/time";
 
 const HORA_MS = 3_600_000;
 
@@ -60,6 +63,10 @@ export async function runReminderRound(params: {
           params.now,
           { clinicName: clinic.name, clinicEmail: clinic.email, clinicAddress: clinic.address }
         );
+        // El recordatorio «de 24 h» y sus seguimientos de confirmación van en la misma pasada.
+        if (params.hoursAhead === 24) {
+          await sendConfirmationFollowUps(clinic, clinicWhatsAppCreds(clinic), params.now);
+        }
       } catch (error) {
         await reportJobError(
           params.job,
@@ -112,20 +119,39 @@ export async function sendRemindersForWindow(
   const horaEnPunto = Math.floor(now.getTime() / HORA_MS) * HORA_MS;
   const from = new Date(horaEnPunto + (hoursAhead - 1) * HORA_MS);
   const to = new Date(horaEnPunto + hoursAhead * HORA_MS);
+  const include = { patient: true, professional: { include: { title: true } } } as const;
 
-  const appointments = await prisma.appointment.findMany({
-    where: {
-      clinicId,
-      status: "confirmado",
-      // (from, to]: abierto al principio y CERRADO al final, para que una cita en punto reciba el aviso a EXACTAMENTE `hoursAhead` horas
-      // (con [from, to) una cita de las 10:00 recibía el de «2 h» a las 09:00, o sea una hora antes: 2026-12-11). Las dos pasadas
-      // seguidas siguen empalmando sin hueco ni repetición.
-      startTime: { gt: from, lte: to },
-      // Chat de pruebas: a un paciente de prueba no se le escribe.
-      NOT: { patient: SANDBOX_PATIENT_FILTER },
-    },
-    include: { patient: true },
-  });
+  // El recordatorio «de 24 h» ya NO sale «exactamente 24 h antes» sino a una hora fija de la clínica (9:00 del día anterior; ver
+  // `services/confirmation-cadence.ts`): con el cálculo exacto una cita a las 8:00 o a las 20:00 lo recibía de madrugada o de noche. El de
+  // 2 h sigue siendo exacto.
+  const appointments =
+    hoursAhead === 24
+      ? (
+          await prisma.appointment.findMany({
+            where: {
+              clinicId,
+              status: "confirmado",
+              reminder24SentAt: null,
+              // La cota de arriba solo acota la consulta: el momento exacto lo decide `isStageDue`.
+              startTime: { gt: now, lte: new Date(now.getTime() + 48 * HORA_MS) },
+              NOT: { patient: SANDBOX_PATIENT_FILTER },
+            },
+            include,
+          })
+        ).filter((a) => isStageDue({ stage: 1, now, startTime: a.startTime, createdAt: a.createdAt, timezone, openingMinute: null, previousSentAt: null }))
+      : await prisma.appointment.findMany({
+          where: {
+            clinicId,
+            status: "confirmado",
+            // (from, to]: abierto al principio y CERRADO al final, para que una cita en punto reciba el aviso a EXACTAMENTE `hoursAhead` horas
+            // (con [from, to) una cita de las 10:00 recibía el de «2 h» a las 09:00, o sea una hora antes: 2026-12-11). Las dos pasadas
+            // seguidas siguen empalmando sin hueco ni repetición.
+            startTime: { gt: from, lte: to },
+            // Chat de pruebas: a un paciente de prueba no se le escribe.
+            NOT: { patient: SANDBOX_PATIENT_FILTER },
+          },
+          include,
+        });
 
   // Qué marca guarda que este recordatorio ya salió (el de 24 h y el de 2 h son independientes).
   const marca = REMINDER_MARK[hoursAhead];
@@ -156,6 +182,8 @@ export async function sendRemindersForWindow(
       reminderDate(appt.startTime, timezone),
       formatWallTime(appt.startTime, timezone),
       appt.service,
+      // Quién lo atiende, con su título («Dr. Rodrigo López»), como lo ve el paciente en todo lo demás.
+      describeProfessionalLabel(appt.professional.name, appt.professional.title?.name ?? null),
     ];
     try {
       await sendTemplateMessage(creds, appt.patient.phone, templateName, "es", parametros);
@@ -223,4 +251,83 @@ export async function emailForReminder(clinicId: string, patient: { phone: strin
     select: { email: true },
   });
   return titular?.email ?? null;
+}
+
+/** Las plantillas de los mensajes 2 y 3 (`CLINIC_TEMPLATES`). Son fijas, no por clínica. */
+export const CONFIRMATION_TEMPLATES = { 2: "confirmacion_pendiente", 3: "recordatorio_cita_hoy" } as const;
+const CONFIRMATION_MARK = { 2: "confirmNotice2SentAt", 3: "confirmNotice3SentAt" } as const;
+const PREVIOUS_MARK = { 2: "reminder24SentAt", 3: "confirmNotice2SentAt" } as const;
+
+/**
+ * Los mensajes 2 y 3 de confirmación, a quien todavía no confirmó (`Clinic.confirmationFollowUps` los habilita: 0 = ninguno, 1 = solo el 2,
+ * 2 = los dos). **Solo WhatsApp por plantilla** (no correo). Cada uno se RECLAMA antes de mandar y se libera si falla; si falla, se corta la
+ * tanda de la clínica con UN solo evento en Monitoreo (con la plantilla sin aprobar fallaría para todos). Nunca cancela nada.
+ *
+ * No se le escribe a quien ya confirmó, ni con «Sin notificaciones» ni «No contactar» (es insistir, no un aviso de lo ya agendado), ni a un
+ * paciente de pruebas. Devuelve cuántos mandó.
+ */
+export async function sendConfirmationFollowUps(
+  clinic: { id: string; timezone: string; confirmationFollowUps: number },
+  creds: ClinicWhatsAppCreds,
+  now: Date = new Date()
+): Promise<{ sent: number; failed: number }> {
+  if (clinic.confirmationFollowUps <= 0) return { sent: 0, failed: 0 };
+  const etapas = ([2, 3] as ConfirmationStage[]).filter((e) => e <= clinic.confirmationFollowUps + 1) as (2 | 3)[];
+  const citas = await prisma.appointment.findMany({
+    where: {
+      clinicId: clinic.id,
+      status: "confirmado",
+      confirmedByPatientAt: null,
+      reminder24SentAt: { not: null },
+      startTime: { gt: now, lte: new Date(now.getTime() + 48 * HORA_MS) },
+      NOT: { patient: SANDBOX_PATIENT_FILTER },
+    },
+    include: { patient: true, professional: { include: { title: true } } },
+    orderBy: { startTime: "asc" },
+  });
+  // Cuándo abre la clínica cada día de la semana (el horario de la clínica, no el de cada profesional).
+  const horarios = await prisma.workingHours.findMany({ where: { clinicId: clinic.id, professionalId: null } });
+  const aperturaDe = (inicio: Date): number | null => {
+    const dia = clinicWeekday(inicio, clinic.timezone);
+    const minutos = horarios.filter((h) => h.weekday === dia).map((h) => h.startMinute);
+    return minutos.length ? Math.min(...minutos) : null;
+  };
+
+  let sent = 0;
+  let failed = 0;
+  for (const cita of citas) {
+    if (!cita.patient.phone || cita.patient.notificationsOff || cita.patient.outreachOptOut) continue;
+    // El mensaje que le toca es el primero de los habilitados que todavía no salió (nunca dos en la misma pasada).
+    const etapa = etapas.find((e) => cita[CONFIRMATION_MARK[e]] === null);
+    if (!etapa) continue;
+    const previa = cita[PREVIOUS_MARK[etapa]];
+    if (!isStageDue({ stage: etapa, now, startTime: cita.startTime, createdAt: cita.createdAt, timezone: clinic.timezone, openingMinute: aperturaDe(cita.startTime), previousSentAt: previa })) continue;
+
+    const marca = CONFIRMATION_MARK[etapa];
+    const reclamo = await prisma.appointment.updateMany({ where: { id: cita.id, [marca]: null, confirmedByPatientAt: null }, data: { [marca]: new Date() } });
+    if (reclamo.count === 0) continue;
+
+    const profesional = describeProfessionalLabel(cita.professional.name, cita.professional.title?.name ?? null);
+    const nombre = cita.patient.name ?? "paciente";
+    const fecha = reminderDate(cita.startTime, clinic.timezone);
+    const hora = formatWallTime(cita.startTime, clinic.timezone);
+    // [nombre, fecha, hora, profesional] el 2; [nombre, hora, profesional] el 3.
+    const parametros = etapa === 2 ? [nombre, fecha, hora, profesional] : [nombre, hora, profesional];
+    const plantilla = CONFIRMATION_TEMPLATES[etapa];
+    try {
+      await sendTemplateMessage(creds, cita.patient.phone, plantilla, "es", parametros);
+      await rememberTemplateSent({ clinicId: clinic.id, patientPhone: cita.patient.phone, templateName: plantilla, parameters: parametros });
+      sent += 1;
+    } catch (error) {
+      failed += 1;
+      await prisma.appointment.updateMany({ where: { id: cita.id }, data: { [marca]: null } }).catch(() => undefined);
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.WHATSAPP_ENVIO,
+        clinicId: clinic.id,
+        message: `Seguimiento de confirmación (plantilla ${plantilla}): ${describeError(error).replace(/\d{8,}/g, "[teléfono]")}`,
+      });
+      break; // con la plantilla sin aprobar fallaría para todos: un solo evento
+    }
+  }
+  return { sent, failed };
 }

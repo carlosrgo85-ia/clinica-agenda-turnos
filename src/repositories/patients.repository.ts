@@ -293,7 +293,8 @@ export type StageChangeReason =
   | "asistencia_confirmada"
   | "seguimiento_automatico"
   | "no_asistio"
-  | "no_asistio_deshecho";
+  | "no_asistio_deshecho"
+  | "confirmacion_del_paciente";
 
 /**
  * Quién y por qué cambia la etapa. **Obligatorio**: cada cambio de etapa del CRM se

@@ -423,6 +423,7 @@ dashboardRouter.get(
           // Para el selector de paquete y el "atendida" del diálogo de la Agenda.
           packageId: true,
           attendedAt: true,
+          confirmedByPatientAt: true,
           noShowNoticeSentAt: true,
           package: { select: { serviceName: true, totalSessions: true, usedSessions: true } },
           patient: { select: { id: true, name: true, phone: true, birthDate: true, email: true, priorHistory: true } },

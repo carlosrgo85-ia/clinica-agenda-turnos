@@ -118,6 +118,11 @@ export function parseAgentResponse(text: string): ClaudeAgentResponse | null {
   candidate.fecha_nacimiento =
     typeof candidate.fecha_nacimiento === "string" && candidate.fecha_nacimiento.trim() ? candidate.fecha_nacimiento.trim() : null;
 
+  // `confirma_asistencia` es opcional: solo `true` cuenta. El id de la cita se valida DESPUÉS, en el código.
+  candidate.confirma_asistencia = candidate.confirma_asistencia === true;
+  candidate.turno_que_confirma =
+    typeof candidate.turno_que_confirma === "string" && candidate.turno_que_confirma.trim() ? candidate.turno_que_confirma.trim() : null;
+
   // `dejar_de_contactar` es opcional: que falte significa que no pidió nada. Solo `true` cuenta.
   candidate.dejar_de_contactar = candidate.dejar_de_contactar === true;
   // `notificaciones` también: solo «apagar» o «prender» cuentan; cualquier otro valor es «no pidió nada».

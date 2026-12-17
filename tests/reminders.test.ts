@@ -116,16 +116,36 @@ afterEach(async () => {
 });
 
 describe("la ventana: quién recibe el recordatorio", () => {
-  it("el de 24 h avisa a quien tiene la cita entre 23 y 24 horas después de la hora en punto", async () => {
+  it("el primer mensaje sale a una hora FIJA (9:00 del día anterior), no «exactamente 24 h antes»: avisa a las citas de mañana, y a las de hoy con 3 h o más de margen", async () => {
     const c = await crearClinica();
-    const dentro = await cita(c, new Date(BASE + 23.5 * HORA));
-    await cita(c, new Date(BASE + 22.5 * HORA)); // ya le tocó en una pasada anterior
-    await cita(c, new Date(BASE + 24.5 * HORA)); // le toca en la próxima
+    const maniana = await cita(c, new Date(BASE + 23.5 * HORA)); // 13/06 09:30
+    const mananaTarde = await cita(c, new Date(BASE + 33 * HORA)); // 13/06 19:00: también le toca hoy a las 9:00
+    const hoyTarde = await cita(c, new Date(BASE + 4 * HORA)); // 12/06 14:00: se agendó tarde, faltan 3 h 40 min
+    await cita(c, new Date(BASE + 1 * HORA)); // 12/06 11:00: falta menos de 3 h, ya no vale la pena
+    await cita(c, new Date(BASE + 14 * HORA + 24 * HORA)); // pasado mañana: todavía no es el día anterior
 
     const r = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA);
 
-    expect(r).toEqual({ sent: 1, failed: 0 });
-    expect(enviadosA()).toEqual([dentro.patient.phone]);
+    expect(r).toEqual({ sent: 3, failed: 0 });
+    expect(enviadosA().sort()).toEqual([maniana, mananaTarde, hoyTarde].map((x) => x.patient.phone).sort());
+  });
+
+  it("fuera del horario de la clínica (antes de las 8 o desde las 18) no se manda ningún recordatorio", async () => {
+    const c = await crearClinica();
+    await cita(c, new Date(BASE + 23.5 * HORA));
+    const madrugada = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", new Date("2030-06-12T05:20:00.000Z"));
+    const noche = await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", new Date("2030-06-12T18:20:00.000Z"));
+    expect(madrugada).toEqual({ sent: 0, failed: 0 });
+    expect(noche).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it("a quien acaba de agendar su cita (hace menos de 3 h) no se le pide confirmar de inmediato", async () => {
+    const c = await crearClinica();
+    const nueva = await cita(c, new Date(BASE + 23.5 * HORA));
+    await prisma.appointment.update({ where: { id: nueva.id }, data: { createdAt: new Date(AHORA.getTime() - 30 * 60_000) } });
+    expect(await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", AHORA)).toEqual({ sent: 0, failed: 0 });
+    // Tres horas después ya se le pregunta.
+    expect(await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "UTC", new Date(AHORA.getTime() + 3 * HORA))).toEqual({ sent: 1, failed: 0 });
   });
 
   it("una cita en punto recibe el de 2 h a exactamente 2 horas, no a 1", async () => {
@@ -257,23 +277,24 @@ describe("lo que ve el paciente", () => {
     const c = await crearClinica();
     const a = await cita(c, new Date(BASE + 23.5 * HORA), { servicio: "Control" }); // mañana 09:30 UTC
     await sendRemindersForWindow(c.id, creds, "mi_plantilla", 24, "UTC", AHORA);
-    expect(sendTemplateMessage).toHaveBeenCalledWith(creds, a.patient.phone, "mi_plantilla", "es", ["María López", "13/06/2030", "09:30", "Control"]);
+    expect(sendTemplateMessage).toHaveBeenCalledWith(creds, a.patient.phone, "mi_plantilla", "es", ["María López", "13/06/2030", "09:30", "Control", "Gómez"]);
   });
 
   it("la fecha y la hora son las de la clínica, no las del servidor: un paciente de México no ve la hora corrida", async () => {
     const c = await crearClinica({ timezone: "America/Mexico_City" }); // UTC-6 en junio
-    await cita(c, new Date("2030-06-13T09:30:00.000Z")); // en la ventana de 24 h; en México son las 03:30
-    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "America/Mexico_City", AHORA);
-    expect(sendTemplateMessage.mock.calls[0][4]).toEqual(["María López", "13/06/2030", "03:30", "Limpieza"]);
+    await cita(c, new Date("2030-06-13T09:30:00.000Z")); // mañana; en México son las 03:30
+    // 16:20 UTC son las 10:20 en México: dentro del horario de la clínica (a las 10:20 UTC allá serían las 4 de la madrugada).
+    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "America/Mexico_City", new Date("2030-06-12T16:20:00.000Z"));
+    expect(sendTemplateMessage.mock.calls[0][4]).toEqual(["María López", "13/06/2030", "03:30", "Limpieza", "Gómez"]);
   });
 
   it("si en la clínica ya es otro día que en UTC, avisa el día de la clínica", async () => {
     const c = await crearClinica({ timezone: "America/Mexico_City" });
-    // 02:30 UTC del 13 son las 20:30 del 12 en México: en UTC es otro día. La pasada de las 03:20 UTC del 12
-    // mira las citas entre las 02:00 y las 03:00 UTC del 13.
+    // 02:30 UTC del 13 son las 20:30 del 12 en México: en UTC es otro día. A las 10:20 de México del 12 (16:20 UTC)
+    // la cita es de esa misma tarde y el paciente tiene que ver la fecha de la clínica, no la de UTC.
     await cita(c, new Date("2030-06-13T02:30:00.000Z"));
-    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "America/Mexico_City", new Date("2030-06-12T03:20:00.000Z"));
-    expect(sendTemplateMessage.mock.calls[0][4]).toEqual(["María López", "12/06/2030", "20:30", "Limpieza"]);
+    await sendRemindersForWindow(c.id, creds, "recordatorio_turno", 24, "America/Mexico_City", new Date("2030-06-12T16:20:00.000Z"));
+    expect(sendTemplateMessage.mock.calls[0][4]).toEqual(["María López", "12/06/2030", "20:30", "Limpieza", "Gómez"]);
   });
 
   it("un paciente sin nombre recibe 'paciente'", async () => {

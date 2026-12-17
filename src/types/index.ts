@@ -70,6 +70,13 @@ export interface ClaudeAgentResponse {
   campana_mencionada?: string | null;
   turno_a_modificar: string | null; // id de Appointment, si aplica
   /**
+   * `true` solo si quien escribe CONFIRMA CON CLARIDAD que asistirá a una cita (típicamente responde «sí» o «ahí estaré» al
+   * recordatorio). El silencio, un «gracias» o un «ok» suelto a otra cosa NO cuentan. Opcional: que falte significa `false`.
+   * `turno_que_confirma` es el id de la cita (del bloque de turnos existentes), o null si no está claro cuál.
+   */
+  confirma_asistencia?: boolean;
+  turno_que_confirma?: string | null;
+  /**
    * El profesional que pidió el paciente, copiado de la lista de
    * profesionales de la clínica, o null si no pidió ninguno. El código lo
    * resuelve a un id (`services/professional-match.ts`) y recién ahí filtra

@@ -651,7 +651,7 @@ const SEED_PLANS: Array<{ name: string; description: string; features: string[] 
   {
     name: "Plus",
     description:
-      "Todo lo de Base más recordatorio a 2hs, cobro de seña, seguimiento post-visita, contacto por próxima cita, seguimiento de campañas, seguimiento a interesados y notas de voz.",
+      "Todo lo de Base más recordatorio a 2hs, seguimiento post-visita, contacto por próxima cita, seguimiento de campañas, seguimiento a interesados y notas de voz.",
     features: [
       PLAN_FEATURES.DEPOSIT,
       PLAN_FEATURES.REMINDER_2H,

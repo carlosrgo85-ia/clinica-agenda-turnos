@@ -47,6 +47,7 @@ interface ClinicDetail {
   nextVisitOutreachEnabled: boolean;
   waitlistOffersEnabled: boolean;
   leadFollowUpMaxAttempts?: number;
+  confirmationFollowUps?: number;
   leadFollowUpAfterMinutes?: number;
   leadFollowUpIntervalMinutes?: number;
   campaignFollowUpEnabled: boolean;
@@ -201,6 +202,7 @@ export function ClinicDetailPage() {
     nextVisitOutreachEnabled: false,
     waitlistOffersEnabled: true,
     leadFollowUpMaxAttempts: "2",
+    confirmationFollowUps: "0",
     leadFollowUpAfterMinutes: "90",
     leadFollowUpIntervalMinutes: "120",
     campaignFollowUpEnabled: false,
@@ -267,6 +269,7 @@ export function ClinicDetailPage() {
         nextVisitOutreachEnabled: clinicData.nextVisitOutreachEnabled ?? false,
         waitlistOffersEnabled: clinicData.waitlistOffersEnabled ?? true,
         leadFollowUpMaxAttempts: String(clinicData.leadFollowUpMaxAttempts ?? 2),
+        confirmationFollowUps: String(clinicData.confirmationFollowUps ?? 0),
         leadFollowUpAfterMinutes: String(clinicData.leadFollowUpAfterMinutes ?? 90),
         leadFollowUpIntervalMinutes: String(clinicData.leadFollowUpIntervalMinutes ?? 120),
         campaignFollowUpEnabled: clinicData.campaignFollowUpEnabled ?? false,
@@ -321,6 +324,11 @@ export function ClinicDetailPage() {
     const topeMuyVencidos = Number(form.maxDormantPerDay);
     if (form.maxDormantPerDay.trim() === "" || !Number.isInteger(topeMuyVencidos) || topeMuyVencidos < 0 || topeMuyVencidos > 200) {
       setFormError("El tope diario de pacientes muy vencidos tiene que ser un entero entre 0 y 200.");
+      return;
+    }
+    const seguimientosConfirmacion = Number(form.confirmationFollowUps);
+    if (form.confirmationFollowUps.trim() === "" || !Number.isInteger(seguimientosConfirmacion) || seguimientosConfirmacion < 0 || seguimientosConfirmacion > 2) {
+      setFormError("Los seguimientos de confirmación tienen que ser un entero entre 0 y 2.");
       return;
     }
     const intentos = Number(form.leadFollowUpMaxAttempts);
@@ -384,6 +392,7 @@ export function ClinicDetailPage() {
         nextVisitOutreachEnabled: form.nextVisitOutreachEnabled,
         waitlistOffersEnabled: form.waitlistOffersEnabled,
         leadFollowUpMaxAttempts: intentos,
+        confirmationFollowUps: seguimientosConfirmacion,
         leadFollowUpAfterMinutes: seguimientoEspera,
         leadFollowUpIntervalMinutes: seguimientoIntervalo,
         campaignFollowUpEnabled: form.campaignFollowUpEnabled,
@@ -975,6 +984,27 @@ export function ClinicDetailPage() {
             que aprobar en el WABA de esta clínica (y puede reclasificarla como Marketing): <strong>mientras no esté aprobada el aviso falla</strong> y
             queda un evento en Monitoreo; revisa su estado en "Plantillas de WhatsApp". Con esto apagado la lista de espera igual funciona (anotar, ver
             y quitar); solo no se manda ningún aviso. Se avisa a varios a la vez y gana quien confirme primero.
+          </p>
+        </div>
+
+        <div className="field" style={{ marginTop: 12 }}>
+          <Label htmlFor="detail-confirmation-followups">Seguimientos de confirmación de la cita (0 a 2)</Label>
+          <Input
+            id="detail-confirmation-followups"
+            type="number"
+            min={0}
+            max={2}
+            step={1}
+            disabled={!canEdit}
+            value={form.confirmationFollowUps}
+            onChange={(e) => setForm((f) => ({ ...f, confirmationFollowUps: e.target.value }))}
+          />
+          <p className="muted" style={{ fontSize: "0.9em", margin: "4px 0 8px" }}>
+            A quien no confirmó su cita: <strong>0</strong> = solo el recordatorio (el primero sale a las 9:00 del día anterior);{" "}
+            <strong>1</strong> = además un segundo a las 17:00 del día anterior (plantilla <code>confirmacion_pendiente</code>); <strong>2</strong> = además
+            un tercero al abrir la clínica el día de la cita (plantilla <code>recordatorio_cita_hoy</code>). Nunca cancela la cita ni libera el lugar.
+            <strong> Meta tiene que aprobar esas plantillas en el WABA de esta clínica</strong> antes de subirlo de 0 (revisa «Plantillas de WhatsApp»);
+            mientras no estén aprobadas el envío falla y queda un evento en Monitoreo. Mide en Reportes → Confirmaciones si conviene dejar dos o tres mensajes.
           </p>
         </div>
 

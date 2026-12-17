@@ -751,7 +751,7 @@ export async function updateAppointment(params: {
           startTime: start,
           endTime: end,
           // Otra hora = otro recordatorio: si la cambió de horario, los avisos ya mandados no valen.
-          ...(start.getTime() !== actual.startTime.getTime() ? { reminder24SentAt: null, reminder2hSentAt: null } : {}),
+          ...(start.getTime() !== actual.startTime.getTime() ? { reminder24SentAt: null, reminder2hSentAt: null, confirmedByPatientAt: null, confirmNotice2SentAt: null, confirmNotice3SentAt: null } : {}),
           preferredRoomUnavailable: verdict.preferredRoomUnavailable,
           // Lo que está forzado AHORA: si se arregló, se limpia.
           forcedRules: forced,

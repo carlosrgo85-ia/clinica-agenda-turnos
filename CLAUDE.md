@@ -607,8 +607,7 @@ la preferencia; un valor ausente cuenta como prendido. Quién avisa qué:
 - **Reprogramar por WhatsApp** (`booking.ts`): mismo profesional → UNA `modificada` (no una baja más una cita nueva); otro profesional → `cancelada` al anterior y `agendada` al nuevo.
 - **Mail**: la invitación del `.ics` se actualiza o se saca del calendario del profesional: misma `UID` (`<id>@pontic`) y `SEQUENCE` creciente
   (segundos desde la época). **El `UID` es el de la PRIMERA cita de la cadena de reprogramaciones** (`services/ics-uid.ts` → `resolveIcsRootId()`, sigue `rescheduledFromId`): reagendar por WhatsApp crea una cita con otro id, y con el id de cada fila el calendario del profesional dejaba la vieja y sumaba otra al lado (2026-12-08); un fallo del mail ahora también deja un evento `correo_envio` en Monitoreo; la cancelación va con `METHOD:CANCEL` y `STATUS:CANCELLED`. **WhatsApp**: dos plantillas nuevas en `CLINIC_TEMPLATES`,
-  `cita_modificada_profesional` y `cita_cancelada_profesional` (5 variables cada una, Utilidad); **hay que correr «Crear las que falten» en cada WABA y
-  esperar la aprobación de Meta**: hasta entonces ese aviso falla y queda en Monitoreo.
+  `cita_modificada_profesional` y `cita_cancelada_profesional` (5 variables cada una, Utilidad); **en cada WABA nuevo hay que correr «Crear las que falten» y esperar la aprobación de Meta** (aprobadas en el de la clínica piloto, 2026-12-16): hasta entonces ese aviso falla y queda en Monitoreo.
 - No cubre: avisar al profesional cuando lo único que cambia es su espacio habitual sin tocar nada más ni los bloqueos manuales; el aviso de WhatsApp
   de una `modificada` no dice qué había antes (solo cómo quedó).
 
@@ -1068,8 +1067,8 @@ propio rastro.
 
 **La IP** es `req.ip`: detrás de un proxy o balanceador **no es la del cliente** hasta
 que se configure `trust proxy` en Express, y eso es una decisión de despliegue (si se
-configura mal, `X-Forwarded-For` se puede falsificar). Pendiente para cuando haya
-ambientes.
+configura mal, `X-Forwarded-For` se puede falsificar). **Resuelto (2026-12-16):** en producción
+`TRUST_PROXY_HOPS=3` y la IP registrada es la real.
 
 ### Eventos de cada cita (`AppointmentEvent`)
 
@@ -1088,6 +1087,7 @@ falla. Las **definiciones**, de las que dependen los reportes:
 | `desmarcada` | Una persona deshizo la asistencia. |
 | `no_asistio` | Una persona marcó que el paciente NO fue (2026-12-14); `details.eraAutomaticaAtendida` si el job ya la había dado por atendida. |
 | `no_asistio_deshecha` | Una persona deshizo el «no asistió» (vuelve a `confirmado`). |
+| `confirmada_por_paciente` | El paciente respondió «sí» al recordatorio (`actorKind: paciente`). No cambia el estado de la cita. |
 
 - **Reagendar por WhatsApp** da de baja la cita vieja y crea una nueva: el evento es UN
   `reagendada` en la **nueva**, con `relatedAppointmentId` = la vieja y
@@ -1190,13 +1190,13 @@ queja y el id de la cita).
 
 ### No asistió (2026-12-14)
 
-`AppointmentStatus.no_asistio`: una persona de la clínica marca que el paciente **no fue** (`services/no-show.ts`; `POST/DELETE .../appointments/:id/no-show`, permiso `citas.gestionar`, auditoría `appointment.mark_no_show` / `unmark_no_show`; botón «No asistió» en el diálogo de la cita de la Agenda, y se ve «No asistió» en Citas y tachada en la Agenda). Antes solo existía lo contrario: una cita a la que nadie fue quedaba `confirmado` hasta que `jobs/post-visit-followup.ts` la daba por «atendida» a las 24 h. **Reglas:** solo desde que la cita **empezó**; **no consume la sesión de un paquete** y deja de reservarla (`packageCapacity()` y el panel de pendientes la excluyen); no pisa una asistencia confirmada por una persona (`ya_atendida`: hay que deshacerla antes) pero sí una «atendida» automática; reversible; deja `AppointmentEvent` `no_asistio` / `no_asistio_deshecha`. **Efectos:** el job de seguimiento solo mira las `confirmado`, así que a quien no fue NO se le escribe el «¿cómo se siente?»; el Resumen trae «No asistieron», «Tasa de inasistencia» (sobre las citas ya pasadas que no se cancelaron) y la tabla por profesional. **Etapa del CRM (2026-12-15):** al marcar «No asistió», si el paciente NO tiene otra cita confirmada por venir y su etapa era «cita agendada», «cita confirmada» o «cumplida», pasa a la etapa nueva **`no_asistio`** (`PatientStage.no_asistio`, motivo `no_asistio`, origen `panel`, auditada como todo cambio de etapa); al deshacerlo, vuelve a `turno_agendado`. Antes la etapa seguía diciendo «Cita agendada» y en Conversaciones parecía que tenía una cita pendiente. Agendar otra cita o confirmar una asistencia la mueve como siempre. **A propósito NO es «interesado»**: eso activaría el seguimiento automático a interesados (`lead-followup`), que le escribiría «quedamos pendientes de dejarle agendada su cita» a quien acaba de faltar; con una etapa propia ese job no se dispara. Aparece en «Pacientes por etapa» del Resumen. **Avisar al paciente que no asistió y ofrecerle reagendar (2026-12-14):** plantilla **`cita_no_asistida`** ([nombre, servicio, fecha, clínica]; Utilidad; **hay que correr «Crear las que falten» en cada WABA y esperar la aprobación de Meta**). Dos formas: **automático** si la clínica prendió `Clinic.noShowAutoContact` (detalle de la clínica, super-admin; **apagado por defecto**) al marcar «No asistió» (`POST .../no-show` devuelve `avisoAlPaciente`), o con el botón **«Avisar al paciente y ofrecerle reagendar»** de la cita (`POST .../no-show-notice`). `notifyPatientOfNoShow()` (`patient-notifications.ts`): **un solo aviso por cita** (se reclama `Appointment.noShowNoticeSentAt` antes de mandar y se libera si falla), respeta «Sin notificaciones», «No contactar», pacientes sin WhatsApp y de pruebas, **y no ofrece reagendar a quien ya tiene otra cita confirmada por venir** (si la asistente le dio otra cita directo en la Agenda; el sistema NO enlaza la cita nueva con la que faltó, no hay `rescheduledFromId` ni métrica de «recuperadas»), deja lo mandado en la conversación (si responde, el asistente le ofrece horarios) y nunca falla el marcado. **Faltas por paciente:** la ficha dice «No asistió a N citas» y la lista trae la etiqueta «N faltas» (`PatientRow.noShows`, cuenta por ficha). **Recuperadas:** el Resumen trae «De ellas, con una cita posterior» y «Tasa de recuperación» (de los que no asistieron, cuántos volvieron a tener una cita confirmada o atendida DESPUÉS); se infiere por el mismo paciente porque reagendar a mano en la Agenda no enlaza las dos citas. **No cubre:** un cargo o penalización por inasistir (no hay cobros y exige que el paciente lo haya aceptado antes; Profeco) ni marcar «no asistió» por WhatsApp (quien avisa antes ya cancela o reprograma). Pruebas: `tests/no-show.test.ts`, `tests/no-show-notice.test.ts`.
+`AppointmentStatus.no_asistio`: una persona de la clínica marca que el paciente **no fue** (`services/no-show.ts`; `POST/DELETE .../appointments/:id/no-show`, permiso `citas.gestionar`, auditoría `appointment.mark_no_show` / `unmark_no_show`; botón «No asistió» en el diálogo de la cita de la Agenda, y se ve «No asistió» en Citas y tachada en la Agenda). Antes solo existía lo contrario: una cita a la que nadie fue quedaba `confirmado` hasta que `jobs/post-visit-followup.ts` la daba por «atendida» a las 24 h. **Reglas:** solo desde que la cita **empezó**; **no consume la sesión de un paquete** y deja de reservarla (`packageCapacity()` y el panel de pendientes la excluyen); no pisa una asistencia confirmada por una persona (`ya_atendida`: hay que deshacerla antes) pero sí una «atendida» automática; reversible; deja `AppointmentEvent` `no_asistio` / `no_asistio_deshecha`. **Efectos:** el job de seguimiento solo mira las `confirmado`, así que a quien no fue NO se le escribe el «¿cómo se siente?»; el Resumen trae «No asistieron», «Tasa de inasistencia» (sobre las citas ya pasadas que no se cancelaron) y la tabla por profesional. **Etapa del CRM (2026-12-15):** al marcar «No asistió», si el paciente NO tiene otra cita confirmada por venir y su etapa era «cita agendada», «cita confirmada» o «cumplida», pasa a la etapa nueva **`no_asistio`** (`PatientStage.no_asistio`, motivo `no_asistio`, origen `panel`, auditada como todo cambio de etapa); al deshacerlo, vuelve a `turno_agendado`. Antes la etapa seguía diciendo «Cita agendada» y en Conversaciones parecía que tenía una cita pendiente. Agendar otra cita o confirmar una asistencia la mueve como siempre. **A propósito NO es «interesado»**: eso activaría el seguimiento automático a interesados (`lead-followup`), que le escribiría «quedamos pendientes de dejarle agendada su cita» a quien acaba de faltar; con una etapa propia ese job no se dispara. Aparece en «Pacientes por etapa» del Resumen. **Avisar al paciente que no asistió y ofrecerle reagendar (2026-12-14):** plantilla **`cita_no_asistida`** ([nombre, servicio, fecha, clínica]; Utilidad; **aprobada en el WABA de la clínica piloto el 2026-12-16; en cada WABA nuevo hay que correr «Crear las que falten» y esperar la aprobación de Meta**). Dos formas: **automático** si la clínica prendió `Clinic.noShowAutoContact` (detalle de la clínica, super-admin; **apagado por defecto**) al marcar «No asistió» (`POST .../no-show` devuelve `avisoAlPaciente`), o con el botón **«Avisar al paciente y ofrecerle reagendar»** de la cita (`POST .../no-show-notice`). `notifyPatientOfNoShow()` (`patient-notifications.ts`): **un solo aviso por cita** (se reclama `Appointment.noShowNoticeSentAt` antes de mandar y se libera si falla), respeta «Sin notificaciones», «No contactar», pacientes sin WhatsApp y de pruebas, **y no ofrece reagendar a quien ya tiene otra cita confirmada por venir** (si la asistente le dio otra cita directo en la Agenda; el sistema NO enlaza la cita nueva con la que faltó, no hay `rescheduledFromId` ni métrica de «recuperadas»), deja lo mandado en la conversación (si responde, el asistente le ofrece horarios) y nunca falla el marcado. **Faltas por paciente:** la ficha dice «No asistió a N citas» y la lista trae la etiqueta «N faltas» (`PatientRow.noShows`, cuenta por ficha). **Recuperadas:** el Resumen trae «De ellas, con una cita posterior» y «Tasa de recuperación» (de los que no asistieron, cuántos volvieron a tener una cita confirmada o atendida DESPUÉS); se infiere por el mismo paciente porque reagendar a mano en la Agenda no enlaza las dos citas. **No cubre:** un cargo o penalización por inasistir (no hay cobros y exige que el paciente lo haya aceptado antes; Profeco) ni marcar «no asistió» por WhatsApp (quien avisa antes ya cancela o reprograma). Pruebas: `tests/no-show.test.ts`, `tests/no-show-notice.test.ts`.
 
 ## Reportes de citas
 
 La pantalla "Reportes" (`/reports`, permiso `reportes.ver`) y `GET /dashboard/clinics/:id/reports/:report`
 (`options` da los filtros; `?formato=csv` descarga). Todo vive en `services/reports.ts`; la ruta solo
-valida y traduce. Trece informes con la misma forma (`ReportResult`: indicadores, tablas de
+valida y traduce. Catorce informes con la misma forma (`ReportResult`: indicadores, tablas de
 resumen, detalle, notas), así que la pantalla solo dibuja lo que llega:
 
 - **resumen** — por fecha de la cita: atendidas, confirmadas, automáticas, canceladas, sin confirmar,
@@ -2014,7 +2014,7 @@ real detrás). `prisma/seed.ts` siembra dos planes de arranque:
 | Multi-profesional + validación de espacio/equipo | — (siempre activo) | sí | sí |
 | Dashboard de métricas / auditoría / CRM | — (siempre activo) | sí | sí |
 | Recordatorio adicional a 2hs | `recordatorio_2h` | no | sí |
-| Cobro de seña/adelanto al agendar | `deposito_sena` (+ `Clinic.depositPercentage`) | no | sí |
+| Cobro de seña/adelanto al agendar (**PENDIENTE: todavía no funciona**, ver «Pendientes antes de salir a producción») | `deposito_sena` (+ `Clinic.depositPercentage`) | no | sí |
 | Seguimiento post-consulta | `seguimiento_post_visita` | no | sí |
 | Contacto por próxima cita sugerida (plantilla `proximo_control`) | `contacto_proxima_cita` (+ `Clinic.nextVisitOutreachEnabled`) | no | sí |
 | Seguimiento de quienes llegaron por una campaña (plantilla `seguimiento_campana`) | `seguimiento_campanas` (+ `Clinic.campaignFollowUpEnabled`) | no | sí |
@@ -2242,7 +2242,32 @@ Tres detalles que no son obvios:
   el día se pinta cerrado solo si NADIE atiende (un feriado de la clínica), no
   por la vacación de uno solo. Antes, con "Todos", la grilla no pintaba nada.
 
-**El bloque de cada cita muestra su estado (2026-12-15).** `frontend/src/lib/cita-status.ts` → `estadoDeCita()` lo calcula de `status`, `attendedAt` y la hora: **Pendiente**, **Por marcar** (ya pasó y nadie la marcó atendida ni «no asistió»: lo que más se olvida; borde ámbar y «!»), **Atendida** (✓ verde: una persona lo confirmó), **Atendida (auto)** (✓ tenue: el sistema la dio por atendida a las 24 h sin confirmar) y **No asistió** (✗ rojo, tachada). El icono va junto al nombre y, en citas de unos 48 minutos o más (`calendar-cita--alta`), una línea de etiquetas con el estado, **«1ª vez»** (`primeraVez`: es la primera cita no cancelada del paciente y no viene migrado con `priorHistory`), **«N faltas»** (`patient.noShows`) y **«datos»** (`patient.faltan`); en las cortas todo está en el tooltip. `GET .../calendar` calcula `primeraVez` y `noShows` en dos consultas para los pacientes del rango. Las canceladas siguen sin mostrarse. **No cubre (pendiente):** «Confirmó asistencia» (que el paciente confirme al recibir el recordatorio; hoy «confirmado» solo significa «agendada»), edad, origen de la cita ni un interruptor «Ver canceladas».
+**El bloque de cada cita muestra su estado (2026-12-15).** `frontend/src/lib/cita-status.ts` → `estadoDeCita()` lo calcula de `status`, `attendedAt` y la hora: **Pendiente**, **Por marcar** (ya pasó y nadie la marcó atendida ni «no asistió»: lo que más se olvida; borde ámbar y «!»), **Atendida** (✓ verde: una persona lo confirmó), **Atendida (auto)** (✓ tenue: el sistema la dio por atendida a las 24 h sin confirmar) y **No asistió** (✗ rojo, tachada). El icono va junto al nombre y, en citas de unos 48 minutos o más (`calendar-cita--alta`), una línea de etiquetas con el estado, **«1ª vez»** (`primeraVez`: es la primera cita no cancelada del paciente y no viene migrado con `priorHistory`), **«N faltas»** (`patient.noShows`) y **«datos»** (`patient.faltan`); en las cortas todo está en el tooltip. `GET .../calendar` calcula `primeraVez` y `noShows` en dos consultas para los pacientes del rango. Las canceladas siguen sin mostrarse. **«Confirmó asistencia» está hecho (2026-12-16, ver la sección siguiente).** **No cubre (pendiente):** edad, origen de la cita ni un interruptor «Ver canceladas».
+
+## Confirmación de asistencia del paciente (2026-12-16)
+
+El recordatorio de 24 h le pide al paciente que responda **SÍ** para confirmar, y ese «sí» queda registrado. Nació de cómo trabaja la clínica piloto: manda el recordatorio, y si no contestan **insiste por su cuenta**; **nunca cancela** ni libera el lugar por eso (si nadie ocupa el espacio, se pierde).
+
+- **Dato:** `Appointment.confirmedByPatientAt`. **No es `status`** (`confirmado` solo significa «agendada») **ni `attendedAt`** (lo pone una persona cuando el paciente ya fue). Mover la cita de hora desde la Agenda la borra (otro horario, otra confirmación); reagendar por WhatsApp crea una cita nueva, que nace sin ella.
+- **Quién la marca:** el modelo devuelve `confirma_asistencia: true` (+ `turno_que_confirma`, el id) solo ante una respuesta CLARA («sí», «ahí estaré», «confirmo»). **El silencio, un «gracias» o un «ok» suelto NO confirman**, y «no podré ir» sigue la regla de reprogramar. El **código** (`services/patient-confirmation.ts` → `confirmAttendanceByPatient()`) valida el id (acotado por clínica y por las fichas de ese número; un id ajeno o inventado no confirma nada), y sin id confirma las citas de las próximas **72 h**. Es idempotente (UPDATE condicionado).
+- **Efectos:** un `AppointmentEvent` `confirmada_por_paciente` (`actorKind: paciente`), la auditoría `appointment.patient_confirm` (origen `whatsapp`, solo el nombre del campo) y la etapa del CRM pasa de `turno_agendado` a **`turno_confirmado`** (motivo `confirmacion_del_paciente`; hasta ahora esa etapa no se activaba nunca). **No cancela, no libera el lugar y no cambia la cita.**
+- **Agenda:** una etiqueta verde **«Confirmó»** en la cita, y ámbar **«Sin confirmar»** cuando faltan 48 h o menos y no contestó (`confirmacionDeCita()` en `frontend/src/lib/cita-status.ts`). Es una señal para que la asistente insista, no una cancelación.
+- **La cadencia de mensajes (2026-12-16): horas FIJAS de la clínica, no «exactamente 24 h antes»** (`services/confirmation-cadence.ts`, reglas puras; el envío está en `jobs/daily-reminders.ts`, que corre cada hora). Antes una cita a las 8:00 o a las 20:00 recibía el recordatorio de madrugada o de noche.
+
+  | Mensaje | Cuándo | Plantilla | Parámetros | Marca |
+  |---|---|---|---|---|
+  | 1 | **9:00 del día anterior** | `recordatorio_turno` | nombre, fecha, hora, servicio, **profesional con su título** | `reminder24SentAt` |
+  | 2 | **17:00 del día anterior**, si no confirmó | `confirmacion_pendiente` | nombre, fecha, hora, profesional | `confirmNotice2SentAt` |
+  | 3 | **al abrir la clínica el día de la cita** (nunca antes de las 8:00), si sigue sin confirmar | `recordatorio_cita_hoy` | nombre, hora, profesional | `confirmNotice3SentAt` |
+
+  Todo solo entre las **8:00 y las 18:00** de la clínica. **La cita agendada tarde** (después de la hora del mensaje 1) igual lo recibe, en la siguiente hora hábil, si faltan **3 h o más** y **no la agendaron hace menos de 3 h** (si la persona acaba de pedirla, confirmar sobra). Cada mensaje exige que el anterior haya salido (el 2 con 4 h de diferencia, el 3 con 3 h), el 2 solo sale la víspera y el 3 solo si faltan 2 h o más. El mensaje 1 sigue yendo también **por correo** a quien lo dio; el 2 y el 3 son solo WhatsApp. El recordatorio de 2 h (plan Plus) sigue siendo exacto y lleva ahora también al profesional (misma plantilla).
+- **`Clinic.confirmationFollowUps` (0 a 2, CHECK en la base, por defecto 0):** cuántos seguimientos se mandan: **0** = solo el mensaje 1, **1** = también el 2, **2** = los tres. Lo edita el super-admin en el detalle de la clínica. **Arranca en 0 a propósito:** el 2 y el 3 van por plantillas que Meta tiene que aprobar en cada WABA (mientras no estén, el envío falla y queda UN evento en Monitoreo). **No se le insiste** a quien ya confirmó, ni con «No contactar» ni con «Sin notificaciones», ni a pacientes de pruebas. **Nunca cancela ni libera el lugar.** Mover la cita de hora borra las tres marcas y la confirmación.
+- **Plantillas (hay que crearlas y aprobarlas en cada WABA; el alta de una clínica nueva las crea sola):** el texto vigente está en `CLINIC_TEMPLATES`. **En los WABA ya creados (RL) hay que editar `recordatorio_turno` en el WhatsApp Manager** (conserva el nombre; vuelve a revisión) y **correr «Crear las que falten» para las dos nuevas**. **Cuidado: la plantilla de `recordatorio_turno` cambia de 4 a 5 parámetros y el código ya manda 5: hasta que Meta apruebe la versión nueva, el recordatorio de RL falla** (Meta valida la cantidad al enviar). Desplegar el código y aprobar la plantilla tienen que ir juntos.
+- **Cambia el comportamiento de todas las clínicas:** el mensaje 1 ya no sale «exactamente 24 h antes» sino a las 9:00 del día anterior.
+- **Medido con el modelo real:** 12 de 12 («Sí», «Sí, ahí estaré» y «Confirmo» confirman; «Gracias», «Ok» y «No podré ir» no). Regla de prompt: probabilística.
+- **Sin respuesta:** la etiqueta «Sin confirmar» en la Agenda y, si la clínica lo habilita, los mensajes 2 y 3 (arriba). Meta no deja escribir texto libre fuera de la ventana de 24 h, por eso van por plantillas.
+- **Se mide desde el día uno: reporte «Confirmaciones»** (Reportes, `confirmaciones` en `services/reports.ts`): de las citas ya pasadas con recordatorio, cuántos confirmaron con el mensaje 1, cuántos necesitaron el 2 o el 3, cuántos **nunca confirmaron** y de esos cuántos **asistieron igual** (solo cuenta lo que una persona marcó; el «atendida» automático va a «Sin dato»). **Si ese último grupo es grande, la cadena genera ruido y hay que recortarla** (bajar `confirmationFollowUps`). Antes del 2026-12-16 no hay confirmaciones que medir.
+- **No cubre todavía:** una lista «Por confirmar» fuera de la Agenda. Pruebas: `tests/patient-confirmation.test.ts`, `tests/confirmation-cadence.test.ts`, `tests/reports-confirmations.test.ts`, `tests/reminders.test.ts`, `tests/agent-turn.test.ts` («confirmar asistencia») y `frontend/src/lib/cita-status.test.ts`.
 
 ## Filtros del buscador de turnos
 
@@ -3212,7 +3237,7 @@ esperándola. Si falla, el turno ya está creado y es válido — se devuelve
   (independientes entre sí). `sendRemindersForWindow()` **reclama la marca antes de mandar** (UPDATE condicionado a null: dos pasadas
   seguidas o dos instancias del worker no duplican el aviso, solo una gana) y **la libera si el envío falla** para que un reintento lo
   mande; lo que Meta aceptó no se repite. **Mover la cita de hora desde la Agenda borra las dos marcas** (otro horario = otro aviso;
-  `updateAppointment()`); reagendar por WhatsApp crea una cita nueva, que nace sin marcas. **Que Meta acepte un mensaje no es que se entregue** (2026-12-09): la Graph API contesta 200 al aceptarlo y avisa después, por el mismo webhook, en un aviso de estado (`statuses`); `services/delivery-status.ts` registra en Monitoreo (`whatsapp_entrega`, con código y motivo, sin teléfono) los que dicen `failed`; `sent`, `delivered` y `read` no se guardan. Hace falta que el campo `messages` del webhook siga suscrito (ahí viajan los estados). **Un recordatorio que falla queda en Monitoreo** (`whatsapp_envio`, con la plantilla y el motivo, el teléfono tapado; 2026-12-09: con la plantilla sin crear en el WABA nuevo no salía ninguno y no se veía nada). **El de 24 h solo alcanza a las citas agendadas con más de 24 h de anticipación** (la ventana es de 23 a 24 h antes de la hora en punto): una cita tomada para dentro de menos de un día no lo recibe nunca, y el de 2 h es solo del plan que incluye `recordatorio_2h`. Lo que no cubre: las citas que ya existían
+  `updateAppointment()`); reagendar por WhatsApp crea una cita nueva, que nace sin marcas. **Que Meta acepte un mensaje no es que se entregue** (2026-12-09): la Graph API contesta 200 al aceptarlo y avisa después, por el mismo webhook, en un aviso de estado (`statuses`); `services/delivery-status.ts` registra en Monitoreo (`whatsapp_entrega`, con código y motivo, sin teléfono) los que dicen `failed`; `sent`, `delivered` y `read` no se guardan. Hace falta que el campo `messages` del webhook siga suscrito (ahí viajan los estados). **Un recordatorio que falla queda en Monitoreo** (`whatsapp_envio`, con la plantilla y el motivo, el teléfono tapado; 2026-12-09: con la plantilla sin crear en el WABA nuevo no salía ninguno y no se veía nada). **El primer mensaje ya no es «de 24 h exactas» (2026-12-16): sale a las 9:00 del día anterior, y una cita agendada tarde lo recibe en la siguiente hora hábil si faltan 3 h o más** (ver «Confirmación de asistencia del paciente»); el de 2 h es exacto y solo del plan que incluye `recordatorio_2h`. Lo que no cubre: las citas que ya existían
   al desplegar tienen las marcas en null, así que una cita de las próximas horas puede recibir un aviso que ya había salido (una sola vez).
 
 ### Funcionalidades futuras, después de salir al piloto (anotado el 2026-11-20, sin diseñar)
@@ -3256,7 +3281,7 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
   incorporar una clínica bajo este modelo. Mientras no estén los topes, **sumar clínicas de a una y vigilar Costos** cada semana.
 
 - **Lista de espera: CONSTRUIDA el 2026-12-09** (ver la sección «Lista de espera»; el mismo día se sumaron los avisos encendidos por defecto, ofrecer el lugar al borrar o mover un bloqueo manual, editar una espera y el vencimiento
-  cuando llega la cita original). **Falta, antes de usarla en una clínica:** que Meta apruebe `lugar_disponible` en su WABA (correr «Crear las que falten» en el detalle) y probar el recorrido real con WhatsApp
+  cuando llega la cita original). **Falta, antes de usarla en una clínica:** (la plantilla `lugar_disponible` ya está aprobada en el WABA de la clínica piloto; en uno nuevo hay que correr «Crear las que falten») probar el recorrido real con WhatsApp
   (casos LE-12 a LE-14); revisar la categoría que le dé Meta (Utilidad o Marketing) y cargar la tarifa en Costos; y revisar con un abogado lo que se le promete a la persona (política 1.1, sección 3;
   `docs/legal/pendientes-antes-de-publicar.md`, 3 septies quater). **No cubre todavía:** la lista por Instagram o Facebook, y que el asistente de WhatsApp ofrezca por su cuenta anotarse sin que lo pida (el prompt se lo
   permite cuando no hay lugar, es probabilístico).
@@ -3341,9 +3366,7 @@ y **no bloquea la salida**. Ninguno está diseñado todavía; lo anotado son los
 
 ### Campañas: lo que falta para usarlas de verdad (2026-11-18)
 
-- **Meta tiene que aprobar `seguimiento_campana` en cada WABA** (y puede reclasificarla como Marketing: pedir la revisión de
-  categoría). El alta de clínicas nuevas la crea sola; en los WABA ya creados hay que correr
-  `POST /platform/clinics/:id/whatsapp/templates`. Hasta entonces, no prender `campaignFollowUpEnabled`.
+- **`seguimiento_campana` ya está aprobada en el WABA de la clínica piloto (2026-12-16).** En cada WABA nuevo el alta la crea sola y hay que esperar la aprobación de Meta (puede reclasificarla como Marketing: pedir la revisión de categoría); en los ya creados, `POST /platform/clinics/:id/whatsapp/templates`. Hasta que esté aprobada, no prender `campaignFollowUpEnabled`.
 - **Probar el recorrido real**: un anuncio Click-to-WhatsApp de Meta (que `referral.source_id` llegue como se espera) y un
   link con texto prellenado. El webhook no tiene tests (caso CA-01).
 - **Que el modelo cuente bien la promoción** (caso CA-02): solo lo que figura en la descripción, sin inventar precios.
@@ -3388,7 +3411,7 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   Meta y la aplicación. Dicen cosas que el producto todavía no hace (exportar o borrar los datos de un paciente, retención definida, cobro):
   la lista está en `pendientes-antes-de-publicar.md`. Si cambia lo que se envía al modelo de IA, los proveedores o los permisos de Google,
   **hay que actualizar la política**.
-- **Retención cero (ZDR) con Anthropic para datos de salud (decidido pedirla el 2026-11-20, falta enviarla).** Es un trámite con su equipo comercial y se
+- **Retención cero (ZDR) con Anthropic para datos de salud (decidido pedirla el 2026-11-20; ENVIADA el 2026-12-16, falta la respuesta de Anthropic).** Es un trámite con su equipo comercial y se
   activa **por organización**: separar una organización de Anthropic para producción (la `ANTHROPIC_API_KEY` de producción tiene que salir de ella) y no
   usar la Consola/Workbench con datos reales. Texto y pasos en `docs/legal/solicitud-retencion-cero-anthropic.md`. Hoy la plataforma usa solo Mensajes +
   caché de prompt con `claude-sonnet-5` (elegibles); **cambiar de modelo o usar lotes, Files API, herramientas, etc. puede dejarla fuera de ZDR** y obliga
@@ -3442,12 +3465,7 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   **Lo que no cubre:** una clínica ya creada sin horario (ej. una de antes de
   este cambio) queda sin poder agendar hasta que lo cargue; no se migra nada
   solo, porque inventarle un horario sería peor.
-- **Falta que Meta apruebe `aviso_configuracion` en cada WABA.** El código
-  la manda, pero hasta que esté aprobada el WhatsApp de configuración falla
-  (se loguea y sigue; el email igual sale). Ojo: **no** es una plantilla por
-  plataforma —lo decía este archivo y era incorrecto—, es por WABA, y cada
-  clínica tiene el suyo. Ver "Plantillas de WhatsApp" más arriba: el alta ya
-  las crea sola, lo que falta es la aprobación, que la hace Meta.
+- ~~**Falta que Meta apruebe `aviso_configuracion` en cada WABA.**~~ **Resuelto (2026-12-16):** las plantillas del catálogo ya están corregidas y aprobadas en el WABA de la clínica piloto. En cada clínica nueva el alta las crea y hay que esperar su aprobación (son por WABA).
 - **El banner es lo único que hay de frontend.** No hay dashboard: ni
   auditoría de conversaciones, ni métricas, ni editor de horarios. El
   editor de tramos por día es el que más falta — es la acción del único
@@ -3519,8 +3537,9 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   `AppointmentEvent`); (4) el monto (`Clinic.depositPercentage`, default 30, o un valor por servicio) y qué pasa al cancelar o
   reprogramar (reembolso o crédito); (5) credenciales de la pasarela cifradas por clínica, como el token de WhatsApp;
   (6) lo cobrado en los reportes y los costos de la pasarela en "Costos"; (7) el prompt: que el asistente explique la seña sin
-  inventar importes ni condiciones, y que el cobro del paquete se resuelva con el mismo mecanismo. Mientras tanto,
-  conviene quitar "cobro de seña" de la descripción del plan Plus en `prisma/seed.ts`, o aclarar que está próximamente.
+  inventar importes ni condiciones, y que el cobro del paquete se resuelva con el mismo mecanismo. **Hecho el 2026-12-16:**
+  se quitó de la descripción del plan Plus en `prisma/seed.ts` (hay que correr `npm run db:seed` en cada ambiente para que se actualice) y el
+  catálogo de `plan-features.ts` dice «próximamente: todavía no funciona». El identificador `deposito_sena` sigue en el plan para no romper nada.
 - **Falta el frontend de configuración de calendarios.** La API ya está
   completa, OAuth incluido: `GET /dashboard/clinics/:id/calendars` (estado
   + link para conectar), `GET .../google-accounts/:id/calendars` (lista
@@ -3646,16 +3665,7 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
 - ~~El alta de un paciente por WhatsApp y el cambio de etapa del CRM no tenían auditoría~~
   **Hecho (2026-11-13)**: ver "El origen: lo que NO hace un usuario del panel". Queda por probar
   con una conversación real (caso AU-27) que el webhook, que no tiene tests, deja el rastro.
-- **PENDIENTE — capturar la IP del dispositivo que hace el cambio (2026-11-13).** Hoy
-  `AuditLog.ip` es `req.ip`, que detrás de un proxy o balanceador **es la del balanceador, no la
-  del dispositivo**. Hay que configurar `trust proxy` en Express al desplegar (con el número de
-  saltos real: mal configurado, `X-Forwarded-For` se puede falsificar) y verificar que lo que
-  se guarda es la IP del cliente. Dos matices: (1) esto cubre lo que se hace **desde el panel**;
-  (2) lo que se hace **por WhatsApp** llega por el webhook de Meta, así que la IP que se ve es
-  la de Meta y **la del dispositivo del paciente no existe para nosotros**: en esos casos el
-  origen que se puede registrar es el número de WhatsApp (conviene guardarlo hasheado o
-  enmascarado, por ser un dato personal). Considerar también registrar el user agent (ya se
-  guarda) y un identificador de sesión para los cambios desde el panel.
+- ~~**PENDIENTE — capturar la IP del dispositivo que hace el cambio (2026-11-13).**~~ **Hecho y verificado (2026-12-16):** `trust proxy` configurado (`TRUST_PROXY_HOPS=3` en Render) y la auditoría registra la IP real del cliente. Si se conecta un dominio propio con proxy de Cloudflare, volver a comprobar el número de saltos. Matiz que sigue valiendo: lo que se hace **por WhatsApp** llega por el webhook de Meta, así que la IP es la de Meta y **la del dispositivo del paciente no existe para nosotros** (el origen que se puede registrar es el número de WhatsApp, conviene guardarlo hasheado o enmascarado); considerar además un identificador de sesión para los cambios desde el panel.
 - **Auditoría: otros pendientes (2026-11-13).** (1) **Política de retención**: `AuditLog` no se
   borra nunca. **Decidido el 2026-11-25: 2 años** (la ley privada mexicana no fija un mínimo para este registro; lo habitual es 1 a 2) y ya figura así
   en la política de privacidad, pero **el job que lo aplique todavía no existe** (con `app.audit_maintenance`): hay que hacerlo antes de publicar la política. (2) **Los jobs que modifican datos y no son del CRM** (el sync de
@@ -3718,13 +3728,13 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
   por `servicio_no_ofrecido` deja un evento `servicio_sin_match` en Monitoreo con
   el texto que devolvió el modelo. Falta mirar esos eventos con uso real para
   ver cuántos son falsos y ajustar el prompt.
-- ~~**Pedido (2026-12-09): que las derivaciones no lleguen solo por correo~~ **Hecho (2026-12-10)**, ver «Escalamiento a una persona»; falta la aprobación de Meta de `derivacion_pendiente` en cada WABA. (Texto original:) **Pedido (2026-12-09): que las derivaciones no lleguen solo por correo sino también por WhatsApp a un número de la clínica.** Es el mismo pendiente de
+- ~~**Pedido (2026-12-09): que las derivaciones no lleguen solo por correo~~ **Hecho (2026-12-10)**, ver «Escalamiento a una persona»; `derivacion_pendiente` ya está aprobada en el WABA de la clínica piloto (2026-12-16). (Texto original:) **Pedido (2026-12-09): que las derivaciones no lleguen solo por correo sino también por WhatsApp a un número de la clínica.** Es el mismo pendiente de
   `Clinic.urgencyNotifyPhone` (ver abajo y «Escalamiento a una persona»): `registrarEscalamiento()` ya guarda la fila y manda el mail; falta mandar **también**
   un WhatsApp por una **plantilla aprobada en cada WABA** (quien está de guardia no le escribió al bot, la ventana de 24 h está cerrada), sin datos de salud en el texto (solo
   «tiene una derivación pendiente, revísala en Pontic»), y que cada canal falle por su cuenta (si el mail rebota, el WhatsApp sale igual; el mail sigue siendo el que marca `notifiedByEmail`). Hace
   falta una marca propia (`notifiedByWhatsapp`), la plantilla en `CLINIC_TEMPLATES` (cuidando que Meta no la rechace por las variables ni la pase a Marketing), el costo en Costos, la nota en la pantalla y
   `config-health`. Es independiente de Instagram y Facebook y de la lista de espera.
-- ~~**Falta la plantilla de WhatsApp para avisar urgencias.**~~ **Hecho (2026-12-10)**: `derivacion_pendiente`; falta su aprobación en Meta. (Texto anterior:) **Falta la plantilla de WhatsApp para avisar urgencias.** Hoy la derivación
+- ~~**Falta la plantilla de WhatsApp para avisar urgencias.**~~ **Hecho (2026-12-10)**: `derivacion_pendiente`, aprobada en Meta (2026-12-16). (Texto anterior:) **Falta la plantilla de WhatsApp para avisar urgencias.** Hoy la derivación
   se registra y se avisa por mail; el aviso por WhatsApp a
   `Clinic.urgencyNotifyPhone` necesita una plantilla aprobada en Meta que
   todavía no existe.
@@ -3752,7 +3762,7 @@ El código está hecho y probado con Google simulado (commit `3f8f168`); falta l
 
 ## Cosas que no hay que hacer
 
-- **Migración que borra TODOS los pacientes y citas (2026-12-10): `20261210050000_wipe_all_patients`** (pedida por Carlos, aplicada con `migrate deploy`, una vez). **Se repitió el 2026-12-11 a pedido de Carlos con `20261211170000_wipe_all_patients_again`** (mismo SQL, otro nombre porque Prisma no reaplica una migración ya corrida; también marcada como aplicada en desarrollo sin ejecutarla; `tests/wipe-migration.test.ts` protege las dos). **Corre en CUALQUIER base con `migrate deploy`: respaldo antes.** **No cambia el cuidado de abajo, lo resuelve en dos pasos:** antes de borrar deja en `PendingCalendarCleanup` (sin datos de pacientes) el evento espejo de cada cita no
+- **Migración que borra TODOS los pacientes y citas (2026-12-10): `20261210050000_wipe_all_patients`** (pedida por Carlos, aplicada con `migrate deploy`, una vez). **Se volvió a repetir con `20261215120000_wipe_all_patients_3` y con `20261216220000_wipe_all_patients_4` (2026-12-16, a pedido de Carlos; las dos se marcaron como aplicadas en desarrollo sin ejecutarlas)** — **en cualquier base donde corra `migrate deploy` borra todos los pacientes y citas: respaldo antes**. **Se repitió el 2026-12-11 a pedido de Carlos con `20261211170000_wipe_all_patients_again`** (mismo SQL, otro nombre porque Prisma no reaplica una migración ya corrida; también marcada como aplicada en desarrollo sin ejecutarla; `tests/wipe-migration.test.ts` protege las dos). **Corre en CUALQUIER base con `migrate deploy`: respaldo antes.** **No cambia el cuidado de abajo, lo resuelve en dos pasos:** antes de borrar deja en `PendingCalendarCleanup` (sin datos de pacientes) el evento espejo de cada cita no
   cancelada y el UID de la invitación (el de la primera cita de la cadena de reprogramaciones, con un CTE recursivo) de las confirmadas a futuro; después, el job `calendar-orphan-cleanup` del worker (cada 10 min) borra los eventos (404/410 = ya estaba) y manda la cancelación `METHOD:CANCEL` al profesional
   (respeta sus preferencias; reintenta hasta 5 veces y deja UN evento en Monitoreo si se agota). **Se aplica en CUALQUIER base donde corra `migrate deploy`**: en desarrollo local se marcó como aplicada sin ejecutarla (`prisma migrate resolve --applied`). Probada aplicándola con `migrate deploy` sobre una base de pruebas con una cadena de reprogramaciones y un paquete; `tests/wipe-migration.test.ts`
   protege que borre solo las tablas de pacientes. Pasos y precauciones en `docs/despliegue.md`. El script `scripts/cleanup-clinic-patients.ts` sigue siendo la forma de limpiar UNA clínica, con simulación.

@@ -52,11 +52,31 @@ export const CLINIC_TEMPLATES: TemplateDefinition[] = [
     name: "recordatorio_turno",
     categoria: "UTILITY",
     descripcion: "Recordatorio de cita al paciente (24hs antes, y 2hs en el plan Plus)",
-    // jobs/daily-reminders.ts → [nombre, fecha, hora, servicio]
+    // jobs/daily-reminders.ts → [nombre, fecha, hora, servicio, profesional con su título]
     body:
-      "Hola {{1}}, le recordamos su cita del {{2}} a las {{3}} para {{4}}. " +
-      "Si no puede asistir, responda este mensaje y se la reprogramamos.",
-    ejemplos: ["María", "18/09/2026", "09:30", "consulta"],
+      "Hola {{1}}, le recordamos su cita del {{2}} a las {{3}} para {{4}} con {{5}}. " +
+      "Responda SÍ para confirmar su asistencia. Si no puede asistir, responda este mensaje y se la reprogramamos.",
+    ejemplos: ["María", "18/09/2026", "09:30", "consulta", "Dr. Rodrigo López"],
+  },
+  {
+    name: "confirmacion_pendiente",
+    categoria: "UTILITY",
+    descripcion: "Segundo mensaje: la tarde anterior, a quien todavía no confirmó su cita",
+    // jobs/daily-reminders.ts (sendConfirmationFollowUps, 17:00 del día anterior) → [nombre, fecha, hora, profesional]
+    body:
+      "Hola {{1}}, todavía no recibimos su confirmación. Para reservarle su lugar en su cita del {{2}} a las {{3}} con {{4}}, responda SÍ. " +
+      "Si necesita cambiarla, escríbanos y con gusto le ayudamos.",
+    ejemplos: ["María", "18/09/2026", "09:30", "Dr. Rodrigo López"],
+  },
+  {
+    name: "recordatorio_cita_hoy",
+    categoria: "UTILITY",
+    descripcion: "Tercer mensaje: la mañana de la cita, a quien sigue sin confirmar",
+    // jobs/daily-reminders.ts (sendConfirmationFollowUps, al abrir la clínica el día de la cita) → [nombre, hora, profesional]
+    body:
+      "Hola {{1}}, le recordamos que hoy a las {{2}} tiene su cita con {{3}}. " +
+      "Si todavía no nos confirmó su asistencia, responda SÍ para reservarle su lugar, o escríbanos si necesita cambiarla.",
+    ejemplos: ["María", "09:30", "Dr. Rodrigo López"],
   },
   {
     name: "seguimiento_post_consulta",

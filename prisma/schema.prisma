@@ -280,6 +280,9 @@ model Clinic {
   /// de la ventana de 24 horas de WhatsApp (no usa plantilla): se le escribe una o dos horas después de su último mensaje, y solo
   /// mientras esa ventana siga abierta. `leadFollowUpMaxAttempts` = 0 lo apaga. Los límites los impone también un CHECK.
   leadFollowUpMaxAttempts     Int @default(2)
+  /// Cuántos mensajes de seguimiento de confirmación se mandan a quien no confirmó su cita (0 a 2; 0 = solo el recordatorio). Apagado por defecto:
+  /// van por plantillas que Meta tiene que aprobar en cada WABA. El 2.º sale a las 17:00 del día anterior y el 3.º al abrir el día de la cita.
+  confirmationFollowUps       Int @default(0)
   /// Cuántos minutos después de su último mensaje se le escribe por primera vez.
   leadFollowUpAfterMinutes    Int @default(90)
   /// Cuántos minutos entre un seguimiento y el siguiente.
@@ -1279,6 +1282,13 @@ model Appointment {
   /// de hora se borran: es otro horario y corresponde un aviso nuevo.
   reminder24SentAt DateTime?
   reminder2hSentAt DateTime?
+  /// Cuándo el PACIENTE confirmó por WhatsApp que va a ir (respondió «sí» al recordatorio). Solo una respuesta clara cuenta: el silencio
+  /// NO confirma. Nunca cancela ni libera el lugar. Al mover la cita de hora se borra (es otro horario).
+  confirmedByPatientAt DateTime?
+  /// Cuándo salieron el 2.º y el 3.º mensaje de confirmación (`services/confirmation-cadence.ts`). El 1.º es `reminder24SentAt`. Se RECLAMAN antes de
+  /// mandar y se liberan si el envío falla. Al mover la cita de hora se borran.
+  confirmNotice2SentAt DateTime?
+  confirmNotice3SentAt DateTime?
   /// Id de `User`, sin relación (auditoría).
   attendedByUserId String?
   service          String // nombre del servicio en texto libre, siempre presente

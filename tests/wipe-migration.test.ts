@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * `prisma migrate deploy` sobre una base de pruebas; esto evita que una edición posterior le agregue un borrado de más (profesionales, usuarios, clínicas…) o
  * le saque el paso que deja en cola la limpieza de los calendarios.
  */
-const MIGRACIONES = ["20261210050000_wipe_all_patients", "20261211170000_wipe_all_patients_again", "20261215120000_wipe_all_patients_3"];
+const MIGRACIONES = ["20261210050000_wipe_all_patients", "20261211170000_wipe_all_patients_again", "20261215120000_wipe_all_patients_3", "20261216220000_wipe_all_patients_4"];
 
 for (const nombre of MIGRACIONES) {
 const sql = readFileSync(`prisma/migrations/${nombre}/migration.sql`, "utf8");

@@ -40,6 +40,7 @@ import {
   correctPatientName,
   updatePatientStage,
 } from "../repositories/patients.repository";
+import { confirmAttendanceByPatient } from "./patient-confirmation";
 import { listActiveInsurerGroups } from "../repositories/insurers.repository";
 import { findSlotsForPatient, type AvailableSlotsResult } from "./availability-slots";
 import { matchRequestedProfessional } from "./professional-match";
@@ -637,6 +638,22 @@ export async function runAgentTurn(
       }
     } catch (error) {
       console.error(`No se pudo marcar "no contactar" (clínica ${clinic.id}):`, error);
+    }
+  }
+
+  /**
+   * Confirmó con claridad que asistirá a su cita (respondió «sí» al recordatorio): se marca `Appointment.confirmedByPatientAt` y la
+   * etapa pasa a `turno_confirmado`. El silencio no confirma y esto nunca cancela nada. Nunca puede tumbar el turno.
+   */
+  if (primera.confirma_asistencia) {
+    try {
+      await confirmAttendanceByPatient({
+        clinicId: clinic.id,
+        patientIds: personasDelNumero.map((p) => p.id),
+        appointmentId: primera.turno_que_confirma ?? null,
+      });
+    } catch (error) {
+      console.error(`No se pudo registrar la confirmación de asistencia (clínica ${clinic.id}):`, error);
     }
   }
 

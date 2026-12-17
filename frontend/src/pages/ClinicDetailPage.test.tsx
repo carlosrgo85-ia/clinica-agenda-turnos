@@ -179,6 +179,18 @@ describe("Detalle de la clínica (plataforma)", () => {
       expect(api.de("PUT /platform/clinics/c1")[0].cuerpo).toMatchObject({ whatsappToken: "EAAnuevo", whatsappPhoneNumberId: "999888777" });
     });
 
+    it("los seguimientos de confirmación (0 a 2) viajan al guardar; con 3 el navegador frena el envío", async () => {
+      const { api, user } = abrir(edita, { "PUT /platform/clinics/c1": {} });
+      const campo = await screen.findByLabelText(/Seguimientos de confirmación de la cita/);
+      expect(campo).toHaveValue(0);
+      expect(campo).toHaveAttribute("max", "2");
+      await user.clear(campo);
+      await user.type(campo, "2");
+      await guardarDatos(user);
+      expect(await screen.findByText("Clínica actualizada.")).toBeInTheDocument();
+      expect(api.de("PUT /platform/clinics/c1")[0].cuerpo).toMatchObject({ confirmationFollowUps: 2 });
+    });
+
     it("muestra el rechazo del servidor (número ya en uso) y conserva lo escrito", async () => {
       const { user } = abrir(edita, { "PUT /platform/clinics/c1": { status: 409, body: { error: "Ese número ya lo tiene otra clínica" } } });
       await user.clear(await screen.findByLabelText("WhatsApp phone number ID"));

@@ -860,6 +860,14 @@
   background: #e4eefc;
   color: #1f4e9c;
 }
+.calendar-cita__chip--confirmo {
+  background: #def3e3;
+  color: #1d6b34;
+}
+.calendar-cita__chip--sin-confirmar {
+  background: #fdf0d5;
+  color: #8a5a00;
+}
 .calendar-cita__chip--faltas {
   background: #fde4e1;
   color: #a12c20;

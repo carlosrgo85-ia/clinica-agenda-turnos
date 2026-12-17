@@ -2013,6 +2013,51 @@ describe("dejar de escribirle: respuesta al seguimiento de interesados", () => {
   });
 });
 
+describe("confirmar asistencia: respuesta «sí» al recordatorio", () => {
+  async function conCita(horas = 20) {
+    const { clinic, patient } = await crearClinica();
+    const prof = await prisma.professional.findFirstOrThrow({ where: { clinicId: clinic.id } });
+    const sala = await prisma.room.findFirstOrThrow({ where: { clinicId: clinic.id } });
+    // La ficha que recibe el asistente llega recién leída de la base: con la etapa ya en «cita agendada».
+    const actualizada = await prisma.patient.update({ where: { id: patient.id }, data: { stage: "turno_agendado" } });
+    const inicio = new Date(Date.now() + horas * 3_600_000);
+    const cita = await prisma.appointment.create({
+      data: { clinicId: clinic.id, patientId: patient.id, professionalId: prof.id, roomId: sala.id, service: "Consulta", startTime: inicio, endTime: new Date(inicio.getTime() + 1_800_000), status: "confirmado" },
+    });
+    return { clinic, patient: actualizada, cita };
+  }
+
+  it("con confirma_asistencia marca la cita, deja el evento y la etapa, y NO la cancela ni la mueve", async () => {
+    const { clinic, patient, cita } = await conCita();
+    const { deps } = fakeDeps({ respuestas: [respuesta({ intent: "consultar_info", confirma_asistencia: true, turno_que_confirma: cita.id, respuesta_al_paciente: "Perfecto, queda confirmada." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "sí, ahí estaré" }, deps);
+    const despues = await prisma.appointment.findUniqueOrThrow({ where: { id: cita.id } });
+    expect(despues.confirmedByPatientAt).not.toBeNull();
+    expect(despues.status).toBe("confirmado");
+    expect(despues.startTime).toEqual(cita.startTime);
+    expect(await prisma.appointmentEvent.count({ where: { appointmentId: cita.id, type: "confirmada_por_paciente" } })).toBe(1);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).stage).toBe("turno_confirmado");
+  });
+
+  it("sin la marca (silencio, «gracias») no se confirma nada", async () => {
+    const { clinic, patient, cita } = await conCita();
+    const { deps } = fakeDeps({ respuestas: [respuesta({ intent: "consultar_info", respuesta_al_paciente: "Con gusto." })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "gracias" }, deps);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: cita.id } })).confirmedByPatientAt).toBeNull();
+  });
+
+  it("un id inventado o de otra persona no confirma nada, y sin id rige la ventana de 72 h", async () => {
+    const { clinic, patient, cita } = await conCita();
+    const falso = fakeDeps({ respuestas: [respuesta({ intent: "consultar_info", confirma_asistencia: true, turno_que_confirma: "id-inventado" })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "sí" }, falso.deps);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: cita.id } })).confirmedByPatientAt).toBeNull();
+
+    const sinId = fakeDeps({ respuestas: [respuesta({ intent: "consultar_info", confirma_asistencia: true, turno_que_confirma: null })] });
+    await runAgentTurn({ clinic, patient, from: patient.phone, text: "sí" }, sinId.deps);
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: cita.id } })).confirmedByPatientAt).not.toBeNull();
+  });
+});
+
 describe("correo electrónico del paciente: lo da, lo corrige o lo quita por WhatsApp", () => {
   const correoDe = async (id: string) => (await prisma.patient.findUniqueOrThrow({ where: { id } })).email;
 
