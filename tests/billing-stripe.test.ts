@@ -226,6 +226,25 @@ describe("los avisos de Stripe (webhook)", () => {
     expect(b.cardLast4).toBeNull();
   });
 
+  it("una factura SUELTA (sin suscripción) cuenta como pago pero no borra la suscripción ni retrocede «pagado hasta»", async () => {
+    const c = await clinica();
+    await handleStripeEvent(evento("invoice.paid", facturaPagada(c.id)), fakeStripe().client);
+    const antes = await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } });
+    const suelta = facturaPagada(c.id, { parent: null, lines: { data: [{ period: { start: 1_700_000_000, end: 1_700_000_100 } }] } });
+    expect(await handleStripeEvent(evento("invoice.paid", suelta), fakeStripe().client)).toMatchObject({ handled: true });
+    const despues = await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } });
+    expect(despues.providerSubscriptionId).toBe("sub_1");
+    expect(despues.paidThrough?.getTime()).toBe(antes.paidThrough?.getTime());
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "pago_exitoso" } })).toBe(2);
+  });
+
+  it("un pago fuera de orden (de un período anterior) no retrocede «pagado hasta»", async () => {
+    const c = await clinica();
+    await handleStripeEvent(evento("invoice.paid", facturaPagada(c.id, { lines: { data: [{ period: { start: 1_782_592_000, end: 1_785_184_000 } }] } })), fakeStripe().client);
+    await handleStripeEvent(evento("invoice.paid", facturaPagada(c.id, { lines: { data: [{ period: { start: 1_780_000_000, end: 1_782_592_000 } }] } })), fakeStripe().client);
+    expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).paidThrough?.getTime()).toBe(1_785_184_000 * 1000);
+  });
+
   it("encuentra a la clínica por el cliente de Stripe cuando el evento no trae metadatos", async () => {
     const c = await clinica();
     await prisma.clinicBilling.create({ data: { clinicId: c.id, provider: "stripe", providerCustomerId: "cus_sin_meta" } });

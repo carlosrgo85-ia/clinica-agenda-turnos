@@ -187,12 +187,16 @@ export async function handleStripeEvent(event: Stripe.Event, client: Stripe = ge
       if (!clinicId) return { handled: false, reason: "sin_clinica" };
       const subscriptionId = idOf(details?.subscription);
       const finPeriodo = Math.max(0, ...inv.lines.data.map((l) => l.period?.end ?? 0));
+      // **Solo una factura de la SUSCRIPCIÓN mueve «pagado hasta» y el enlace con la suscripción.** Una factura suelta (un cobro
+      // aparte) también cuenta como pago, pero su período es «ahora»: usarlo retrocedería la fecha y la red de seguridad marcaría
+      // como vencida a una clínica al corriente; y no trae suscripción, así que borraría la que ya tiene.
+      const deLaSuscripcion = !!subscriptionId;
       const r = await recordPaymentSucceeded(clinicId, {
         providerEventId: event.id,
         provider: "stripe",
         providerCustomerId: idOf(inv.customer),
-        providerSubscriptionId: subscriptionId,
-        paidThrough: finPeriodo > 0 ? new Date(finPeriodo * 1000) : null,
+        ...(deLaSuscripcion ? { providerSubscriptionId: subscriptionId } : {}),
+        ...(deLaSuscripcion && finPeriodo > 0 ? { paidThrough: new Date(finPeriodo * 1000) } : {}),
         amount: inv.amount_paid / 100,
         currency: inv.currency.toUpperCase(),
         ...(await cardDetails(client, subscriptionId)),

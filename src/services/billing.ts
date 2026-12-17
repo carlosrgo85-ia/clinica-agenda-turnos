@@ -138,7 +138,16 @@ export async function recordPaymentSucceeded(
       inactivatedAt: null,
       lastNoticeStage: null,
       lastNoticeAt: null,
-      ...(meta.paidThrough !== undefined ? { paidThrough: meta.paidThrough } : {}),
+      // «Pagado hasta» solo retrocede si una persona lo fija a mano: un aviso de la pasarela (un reenvío, un pago fuera de orden) nunca
+      // lo adelanta hacia atrás, porque la red de seguridad marcaría como vencida a una clínica al corriente.
+      ...(meta.paidThrough !== undefined
+        ? {
+            paidThrough:
+              meta.provider === "manual" || !meta.paidThrough || !clinic.billing?.paidThrough || meta.paidThrough > clinic.billing.paidThrough
+                ? meta.paidThrough
+                : clinic.billing.paidThrough,
+          }
+        : {}),
       ...(meta.provider ? { provider: meta.provider } : {}),
       ...(meta.providerCustomerId !== undefined ? { providerCustomerId: meta.providerCustomerId } : {}),
       ...(meta.providerSubscriptionId !== undefined ? { providerSubscriptionId: meta.providerSubscriptionId } : {}),
