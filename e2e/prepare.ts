@@ -74,6 +74,12 @@ async function main() {
   await prisma.professional.create({
     data: { clinicId: clinica.id, name: PROFESIONAL, services: { connect: [{ id: servicio.id }] } },
   });
+  // Más profesionales (un equipo grande) para probar la Agenda con muchas columnas.
+  for (let i = 1; i <= 9; i++) {
+    await prisma.professional.create({
+      data: { clinicId: clinica.id, name: `Equipo ${String(i).padStart(2, "0")}`, services: { connect: [{ id: servicio.id }] } },
+    });
+  }
   await prisma.patient.create({
     data: { clinicId: clinica.id, phone: PACIENTE.telefono, name: `${PACIENTE.nombre} ${PACIENTE.apellido}`, firstName: PACIENTE.nombre, lastName: PACIENTE.apellido },
   });
