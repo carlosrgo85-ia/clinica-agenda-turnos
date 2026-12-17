@@ -10,9 +10,10 @@ import { Badge } from "../components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
+import { MembershipCard } from "../components/billing/MembershipCard";
 
 interface ConfigIssue {
-  code: "sin_horario_de_atencion" | "feriados_sin_cargar" | "sin_pais_configurado" | "sin_calendario_enlazado" | "calendario_revocado";
+  code: "sin_horario_de_atencion" | "feriados_sin_cargar" | "sin_pais_configurado" | "sin_calendario_enlazado" | "calendario_revocado" | "pago_pendiente";
   severidad: "bloqueante" | "advertencia";
   mensaje: string;
   accion: string;
@@ -96,6 +97,8 @@ export function ConfigurationPage() {
           <p>{health.paisesSoportados.find((c) => c.id === health.country)?.name ?? health.country ?? "Sin configurar"}</p>
         )}
       </div>
+
+      {clinicId && hasPermission("membresia.ver") && <MembershipCard clinicId={clinicId} />}
 
       {health.ok ? (
         <div className="card" style={{ display: "flex", alignItems: "center", gap: 10 }}>

@@ -237,6 +237,8 @@ export const ROUTE_ACTIONS: Record<string, string> = {
   "POST /platform/groups/:groupId/users": "group.user_create",
   "POST /platform/clinics/:id/billing/payment": "billing.manual_payment",
   "POST /platform/clinics/:id/billing/checkout-link": "billing.checkout_link",
+  "POST /dashboard/clinics/:clinicId/billing/checkout": "billing.checkout_link",
+  "POST /dashboard/clinics/:clinicId/billing/portal": "billing.portal_link",
   "POST /platform/clinics/:id/billing/portal-link": "billing.portal_link",
   "POST /platform/groups/:groupId/users/:userId/invitation": "group.user_resend_invitation",
   "PUT /platform/groups/:groupId/users/:userId": "group.user_set_active",

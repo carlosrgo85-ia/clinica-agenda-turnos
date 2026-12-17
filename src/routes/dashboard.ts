@@ -20,6 +20,9 @@ import {
   weekdayFromDateKey,
 } from "../services/time";
 import { getConfigHealth } from "../services/config-health";
+import { getBillingView } from "../services/billing";
+import { createCheckoutLink, createPortalLink, isStripeConfigured } from "../services/billing-providers/stripe";
+import { respondWithBillingLink } from "./billing-links";
 import {
   applyHolidays,
   holidaySuggestionsForClinic,
@@ -3046,6 +3049,31 @@ function estadoDeEspera(reason: WaitlistFailure): number {
  * La lista de espera: quién espera un lugar, para qué servicio y cuándo. Por default solo las activas (es una cola de trabajo).
  * `?status=todas|activa|cumplida|cancelada|vencida`, `?service=`, `?professionalId=`, `?q=` (nombre o teléfono).
  */
+/**
+ * La membresía de Pontic desde la propia clínica (2026-12-17): cómo va el pago y registrar o cambiar la tarjeta en Stripe. Es un dato
+ * de la clínica y no de sus pacientes, así que no es una lectura sensible. Sin el historial de eventos ni nada de la pasarela: solo
+ * lo que la clínica necesita para actuar. La tarjeta se captura en la página de Stripe, nunca acá.
+ */
+dashboardRouter.get("/clinics/:clinicId/billing", requirePermission(PERMISSIONS.MEMBRESIA_VER), async (req, res) => {
+  const vista = await getBillingView(req.params.clinicId, isStripeConfigured());
+  if (!vista) {
+    res.status(404).json({ error: "Clínica no encontrada" });
+    return;
+  }
+  const { eventos: _eventos, proveedor: _proveedor, ...paraLaClinica } = vista;
+  res.json(paraLaClinica);
+});
+
+/** «Registrar mi tarjeta»: la clínica sin suscripción paga el primer período y queda cobrándose sola. */
+dashboardRouter.post("/clinics/:clinicId/billing/checkout", requirePermission(PERMISSIONS.MEMBRESIA_GESTIONAR), (req, res) =>
+  respondWithBillingLink(res, req.params.clinicId, () => createCheckoutLink(req.params.clinicId))
+);
+
+/** «Cambiar mi tarjeta»: el portal de Stripe, para la clínica que ya está suscrita. */
+dashboardRouter.post("/clinics/:clinicId/billing/portal", requirePermission(PERMISSIONS.MEMBRESIA_GESTIONAR), (req, res) =>
+  respondWithBillingLink(res, req.params.clinicId, () => createPortalLink(req.params.clinicId))
+);
+
 dashboardRouter.get(
   "/clinics/:clinicId/waitlist",
   requirePermission(PERMISSIONS.ESPERA_VER),

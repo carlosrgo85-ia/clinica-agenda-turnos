@@ -1376,3 +1376,7 @@ cambia su cobertura a **Auto**.
 | CB-14 | Reenviar un webhook desde el panel de Stripe | No se aplica dos veces (un solo pago en el historial) |
 | CB-15 | Tarjeta que vence dentro de 30 días | Llega UN correo a la clínica (con copia a los administradores) con el enlace para cambiarla; no se repite |
 | CB-16 | Sin `STRIPE_SECRET_KEY` | La tarjeta de cobro dice que Stripe no está configurado y los pagos se registran a mano |
+| CB-17 | Panel de la clínica (administrador) → Configuración | Se ve «Membresía de Pontic» con el estado, el monto más IVA, la tarjeta con su vencimiento y «Cambiar mi tarjeta» (o «Registrar mi tarjeta» si no tiene suscripción) |
+| CB-18 | «Cambiar mi tarjeta» (Stripe en modo de pruebas) | Lleva al portal de Stripe; al volver, la tarjeta nueva figura con su vencimiento (puede tardar unos segundos) |
+| CB-19 | Usuario de la clínica con solo `membresia.ver` | Ve la tarjeta pero no tiene botón de tarjeta, y se le dice a quién pedirlo; sin `membresia.ver` no ve la tarjeta |
+| CB-20 | Una clínica exonerada o sin precio | No ve la tarjeta de membresía |

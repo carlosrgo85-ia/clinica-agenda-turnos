@@ -34,6 +34,24 @@ describe("Configuración", () => {
     expect(await screen.findByText("La configuración de Clínica Demo está completa.")).toBeInTheDocument();
   });
 
+  it("la tarjeta de la membresía aparece solo con el permiso de membresía", async () => {
+    const membresia = {
+      cobrable: true, pasarelaConfigurada: true, suscrita: true, estado: "al_corriente", tarjeta: null, pagadoHasta: null, primerFalloEn: null, proximoCorteEnDias: null,
+      monto: { importe: 800, moneda: "MXN", periodo: "mensual" },
+    };
+    const rutas = { [`GET ${BASE}/config-health`]: salud({ ok: true }), [`GET ${BASE}/billing`]: membresia } as never;
+    const con = renderPantalla(<ConfigurationPage />, { sesion: usuario({ permissions: ["configuracion.ver", "membresia.ver"] }), rutas });
+    expect(await screen.findByRole("heading", { name: "Membresía de Pontic" })).toBeInTheDocument();
+    expect(con.api.de(`GET ${BASE}/billing`)).toHaveLength(1);
+  });
+
+  it("sin el permiso de membresía no se muestra ni se consulta", async () => {
+    const { api } = renderPantalla(<ConfigurationPage />, { sesion: soloVer, rutas: { [`GET ${BASE}/config-health`]: salud({ ok: true }) } });
+    await screen.findByText(/está completa/);
+    expect(screen.queryByRole("heading", { name: "Membresía de Pontic" })).not.toBeInTheDocument();
+    expect(api.de(`GET ${BASE}/billing`)).toHaveLength(0);
+  });
+
   it("cada pendiente se muestra con su gravedad, qué pasa y a dónde ir a resolverlo", async () => {
     renderPantalla(<ConfigurationPage />, {
       sesion: soloVer,

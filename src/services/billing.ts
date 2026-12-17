@@ -374,3 +374,41 @@ export async function recordSubscriptionCanceled(clinicId: string, meta: Billing
   const state = clinic.billing?.state ?? "sin_cobro";
   return duplicado ? { ok: true, duplicate: true, state } : { ok: true, state };
 }
+
+/**
+ * Cómo va el cobro de una clínica, listo para mostrar. Lo usan plataforma (con todo el historial) y la propia clínica (sin él).
+ * **Nunca incluye datos de tarjeta completos ni identificadores de la pasarela**: solo marca, últimos 4 y vencimiento.
+ */
+export async function getBillingView(clinicId: string, pasarelaConfigurada: boolean, now = new Date()) {
+  const clinic = await prisma.clinic.findUnique({
+    where: { id: clinicId },
+    select: { id: true, active: true, membershipPricing: true, membershipCost: true, membershipCurrency: true, membershipBillingPeriod: true },
+  });
+  if (!clinic) return null;
+  const [billing, eventos] = await Promise.all([
+    prisma.clinicBilling.findUnique({ where: { clinicId } }),
+    prisma.billingEvent.findMany({ where: { clinicId }, orderBy: { createdAt: "desc" }, take: 20 }),
+  ]);
+  return {
+    cobrable: isBillable(clinic),
+    pasarelaConfigurada,
+    suscrita: !!billing?.providerSubscriptionId,
+    estado: billing?.state ?? ("sin_cobro" as ClinicBillingState),
+    proveedor: billing?.provider ?? null,
+    tarjeta: billing?.cardLast4
+      ? {
+          marca: billing.cardBrand,
+          ultimos4: billing.cardLast4,
+          vence: billing.cardExpMonth && billing.cardExpYear ? `${String(billing.cardExpMonth).padStart(2, "0")}/${billing.cardExpYear}` : null,
+        }
+      : null,
+    pagadoHasta: billing?.paidThrough ?? null,
+    primerFalloEn: billing?.firstFailureAt ?? null,
+    fallos: billing?.failureCount ?? 0,
+    suspendidaEn: billing?.suspendedAt ?? null,
+    inactivadaEn: billing?.inactivatedAt ?? null,
+    proximoCorteEnDias: billing?.firstFailureAt ? daysToNextCut(billing.firstFailureAt, now) : null,
+    monto: clinic.membershipCost ? { importe: Number(clinic.membershipCost), moneda: clinic.membershipCurrency, periodo: clinic.membershipBillingPeriod } : null,
+    eventos: eventos.map((e) => ({ id: e.id, tipo: e.kind, en: e.createdAt, importe: e.amount ? Number(e.amount) : null, moneda: e.currency })),
+  };
+}
