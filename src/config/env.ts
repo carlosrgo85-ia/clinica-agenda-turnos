@@ -142,7 +142,10 @@ export const env = {
    * usuario vuelve a loguearse.
    */
   jwtSecret: required("JWT_SECRET"),
-  jwtExpiresIn: optional("JWT_EXPIRES_IN") ?? "8h",
+  /** El TOPE ABSOLUTO de una sesión desde que se inicia (aunque se esté usando): pasado esto hay que volver a entrar. */
+  jwtExpiresIn: optional("JWT_EXPIRES_IN") ?? "12h",
+  /** Minutos sin actividad después de los cuales la sesión se cierra. Cada pedido a la API renueva este plazo (hasta el tope absoluto). */
+  sessionIdleMinutes: Number(optional("SESSION_IDLE_MINUTES") ?? "30"),
 
   /**
    * Origen público del frontend (la SPA). Se usa para armar los links de

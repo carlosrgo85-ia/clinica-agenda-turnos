@@ -8,6 +8,8 @@ const BASE = "/dashboard/clinics/c1";
 
 // Un lunes. Solo se congela la fecha: los temporizadores reales siguen andando.
 beforeEach(() => {
+  // Lo que la Agenda recuerda (profesionales elegidos, ocultar cerrados) no puede filtrarse de una prueba a otra.
+  window.localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-06-17T12:00:00.000Z") });
 });
 afterEach(() => {
@@ -101,9 +103,91 @@ describe("Agenda", () => {
     const { user } = renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: rutas() });
     await screen.findByText("Dr. Ruiz");
     await user.click(screen.getByLabelText("Profesional"));
-    await user.click(await screen.findByRole("option", { name: "Dra. Gómez" }));
-    await waitFor(() => expect(screen.queryByText("Dr. Ruiz")).not.toBeInTheDocument());
+    // Elegir a uno de los dos: se destilda el otro.
+    await user.click(await screen.findByRole("checkbox", { name: "Dr. Ruiz" }));
+    await waitFor(() => expect(screen.queryByText("Dr. Ruiz", { selector: ".calendar-grid__col-title" })).not.toBeInTheDocument());
     expect(screen.getByText(/Ana Torres/)).toBeInTheDocument();
+  });
+
+  describe("muchos profesionales: elegir varios, recordarlo y ocultar a quien no atiende", () => {
+    const LUNA = { id: "pr3", name: "Dra. Luna" };
+    const MORA = { id: "pr4", name: "Dr. Mora" };
+    const cerrado = (professionalId: string) => ({ professionalId, dateKey: "2030-06-17", tramos: [], cerrado: true, motivo: null });
+    const abierto = (professionalId: string) => ({ professionalId, dateKey: "2030-06-17", tramos: [{ startMinute: 540, endMinute: 1080 }], cerrado: false, motivo: null });
+    const cuatro = (over: Record<string, unknown> = {}) =>
+      rutas({ [`GET ${BASE}/calendar`]: calendario({ profesionales: [GOMEZ, RUIZ, LUNA, MORA], disponibilidad: [abierto("pr1"), abierto("pr2"), cerrado("pr3"), cerrado("pr4")], ...over }) });
+    const titulos = () => [...document.querySelectorAll(".calendar-grid__col-title")].map((e) => e.textContent);
+
+    it("elegir varios deja solo esas columnas, el botón lo dice y la elección se recuerda al volver", async () => {
+      const { user, unmount } = renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro() });
+      await screen.findByText("Dra. Gómez");
+      await user.click(screen.getByLabelText("Profesional"));
+      await user.click(await screen.findByRole("checkbox", { name: "Dra. Luna" })); // estaban todos: se quita Luna
+      await user.click(screen.getByRole("checkbox", { name: "Dr. Mora" })); // y Mora
+      await waitFor(() => expect(titulos()).toEqual(["Dra. Gómez", "Dr. Ruiz"]));
+      expect(screen.getByLabelText("Profesional")).toHaveTextContent("2 de 4 profesionales");
+      expect(JSON.parse(window.localStorage.getItem("agenda.profesionales.c1")!)).toEqual(["pr1", "pr2"]);
+
+      unmount();
+      renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro() });
+      await screen.findByText("Dra. Gómez");
+      expect(titulos()).toEqual(["Dra. Gómez", "Dr. Ruiz"]);
+    });
+
+    it("«Mostrar todos» vuelve a verlos a todos, y elegirlos a todos equivale a no filtrar", async () => {
+      window.localStorage.setItem("agenda.profesionales.c1", JSON.stringify(["pr1"]));
+      const { user } = renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro({ disponibilidad: [] }) });
+      await waitFor(() => expect(titulos()).toEqual(["Dra. Gómez"]));
+      await user.click(screen.getByLabelText("Profesional"));
+      await user.click(await screen.findByRole("button", { name: "Mostrar todos" }));
+      await waitFor(() => expect(titulos()).toHaveLength(4));
+      expect(JSON.parse(window.localStorage.getItem("agenda.profesionales.c1")!)).toEqual([]);
+    });
+
+    it("un profesional que ya no existe en la elección guardada no deja la Agenda vacía", async () => {
+      window.localStorage.setItem("agenda.profesionales.c1", JSON.stringify(["dado-de-baja"]));
+      renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro({ disponibilidad: [] }) });
+      await screen.findByText("Dra. Gómez");
+      expect(titulos()).toHaveLength(4);
+    });
+
+    it("oculta a quien no atiende ese día (y lo avisa), salvo a quien tiene una cita", async () => {
+      const citaDeLuna = { ...CITA, id: "a9", professionalId: "pr3", patient: { id: "p9", name: "Rosa Díaz", phone: "5215500000009" } };
+      renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro({ citas: [CITA, citaDeLuna] }) });
+      await screen.findByText("Dra. Gómez");
+      // Mora no atiende y no tiene nada: se oculta. Luna no atiende pero tiene una cita guardada: se ve.
+      expect(titulos()).toEqual(["Dra. Gómez", "Dr. Ruiz", "Dra. Luna"]);
+      expect(screen.getByText(/Se oculta 1 profesional que no atiende este día/)).toBeInTheDocument();
+    });
+
+    it("«Mostrarlos» y la casilla muestran a todos y se recuerdan; con uno elegido a mano no se oculta a nadie", async () => {
+      const { user } = renderPantalla(<CalendarPage />, { sesion: soloLectura, rutas: cuatro() });
+      await screen.findByText("Dra. Gómez");
+      expect(titulos()).toEqual(["Dra. Gómez", "Dr. Ruiz"]);
+      await user.click(screen.getByRole("button", { name: "Mostrarlos" }));
+      await waitFor(() => expect(titulos()).toHaveLength(4));
+      expect(window.localStorage.getItem("agenda.ocultarCerrados.c1")).toBe("no");
+      expect(screen.getByRole("checkbox", { name: /Ocultar a quien no atiende hoy/ })).not.toBeChecked();
+
+      // Quien eligió a alguien en particular lo quiere ver aunque no atienda.
+      await user.click(screen.getByRole("checkbox", { name: /Ocultar a quien no atiende hoy/ }));
+      await waitFor(() => expect(titulos()).toEqual(["Dra. Gómez", "Dr. Ruiz"]));
+      await user.click(screen.getByLabelText("Profesional"));
+      await user.click(await screen.findByRole("checkbox", { name: "Dra. Gómez" }));
+      await user.click(screen.getByRole("checkbox", { name: "Dr. Ruiz" }));
+      await user.click(screen.getByRole("checkbox", { name: "Dr. Mora" }));
+      await waitFor(() => expect(titulos()).toEqual(["Dra. Luna"]));
+    });
+
+    it("si todos están cerrados (un feriado) se muestran todos y no se avisa de ocultos", async () => {
+      renderPantalla(<CalendarPage />, {
+        sesion: soloLectura,
+        rutas: cuatro({ citas: [], disponibilidad: [cerrado("pr1"), cerrado("pr2"), cerrado("pr3"), cerrado("pr4")] }),
+      });
+      await screen.findByText("Dra. Gómez");
+      expect(titulos()).toHaveLength(4);
+      expect(screen.queryByText(/profesional(es)? que no atiende/)).not.toBeInTheDocument();
+    });
   });
 
   it("si la API falla muestra el error y permite reintentar", async () => {

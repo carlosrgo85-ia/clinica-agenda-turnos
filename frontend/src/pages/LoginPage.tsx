@@ -18,6 +18,8 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const redirect = searchParams.get("redirect");
+  // La mandó acá `RequireAuth` porque la sesión que estaba abierta venció.
+  const sesionVencida = searchParams.get("expirada") === "1";
 
   // Ya había sesión (ej. volvió a /login con el back del browser): manda
   // para adelante en vez de mostrar el formulario de nuevo.
@@ -47,6 +49,11 @@ export function LoginPage() {
         <form className="card" onSubmit={handleSubmit}>
           <BrandHeader />
           <h1>Iniciar sesión</h1>
+          {sesionVencida && (
+            <p role="status" className="muted" style={{ margin: "0 0 12px" }}>
+              Tu sesión venció por inactividad o por llevar muchas horas abierta. Vuelve a iniciar sesión para continuar: regresarás a la pantalla en la que estabas.
+            </p>
+          )}
           <div className="field">
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

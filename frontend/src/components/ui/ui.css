@@ -741,9 +741,71 @@
   position: relative;
 }
 .calendar-grid__gutter {
-  position: relative;
+  /* Sticky (y no relative): con muchas columnas la hora queda a la vista al desplazarse hacia los lados. Sigue siendo un elemento
+     posicionado, así que los rótulos absolutos de adentro se ubican igual. */
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: var(--card, #fff);
   width: 56px;
   flex-shrink: 0;
+}
+/* La grilla se desplaza dentro de su propia caja (a los lados y hacia abajo) para que el encabezado con los nombres quede fijo arriba. */
+.calendar-grid-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 230px);
+  min-height: 320px;
+}
+.calendar-grid__header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--card, #fff);
+  border-bottom: 1px solid var(--border);
+}
+.calendar-grid__header .calendar-grid__gutter {
+  z-index: 7;
+}
+.agenda-ocultos {
+  margin: 0 0 8px;
+}
+.agenda-ocultar__etiqueta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-top: 22px;
+  font-size: 0.9em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.agenda-filtro-prof {
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agenda-filtro-prof__contenido {
+  width: min(320px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agenda-filtro-prof__lista {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.agenda-filtro-prof__fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.agenda-filtro-prof__fila:hover {
+  background: var(--muted, #eee);
 }
 .calendar-grid__col-title {
   flex: 1;

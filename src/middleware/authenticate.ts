@@ -1,8 +1,12 @@
 import type { NextFunction, Request, Response } from "express";
 import type { PermissionKey } from "../config/permissions";
-import { SESSION_COOKIE_NAME, verifySession } from "../services/auth";
+import { renewedSessionToken, SESSION_COOKIE_NAME, setSessionCookie, verifySessionDetails } from "../services/auth";
 import { findUserWithPermissionsById } from "../repositories/users.repository";
 import { resolvePermissions } from "../services/permissions";
+
+/** El encabezado con que la pantalla marca un pedido automático (no es actividad de una persona). */
+export const BACKGROUND_HEADER = "X-Actividad";
+export const BACKGROUND_VALUE = "automatica";
 
 export interface AuthenticatedUser {
   id: string;
@@ -28,7 +32,7 @@ declare global {
  */
 export async function authenticate(req: Request, res: Response, next: NextFunction) {
   const token = req.cookies?.[SESSION_COOKIE_NAME];
-  const payload = token ? verifySession(token) : null;
+  const payload = token ? verifySessionDetails(token) : null;
   if (!payload) {
     res.status(401).json({ error: "No autenticado" });
     return;
@@ -38,6 +42,13 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   if (!user || !user.active) {
     res.status(401).json({ error: "No autenticado" });
     return;
+  }
+
+  // La sesión se renueva con el uso (vence por inactividad), salvo los pedidos que la pantalla hace sola, sin que nadie esté ahí
+  // (por ejemplo el refresco automático de Monitoreo): esos no cuentan como actividad. Nunca pasa del tope absoluto.
+  if (req.get(BACKGROUND_HEADER) !== BACKGROUND_VALUE) {
+    const renovado = renewedSessionToken(payload);
+    if (renovado) setSessionCookie(res, renovado);
   }
 
   req.user = {

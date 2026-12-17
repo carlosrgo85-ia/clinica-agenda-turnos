@@ -221,7 +221,7 @@ export function CalendarGrid(props: Props) {
   }
 
   return (
-    <div className="card" style={{ overflowX: "auto" }}>
+    <div className="card calendar-grid-scroll">
       <div className="calendar-grid" style={{ minWidth: 120 + columnas.length * 160 }}>
         <div className="calendar-grid__header">
           <div className="calendar-grid__gutter" />
