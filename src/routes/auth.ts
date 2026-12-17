@@ -7,6 +7,7 @@ import {
   hashPassword,
   SESSION_COOKIE_NAME,
   signSession,
+  setSessionCookie,
   verifyPassword,
 } from "../services/auth";
 import { resolvePermissions } from "../services/permissions";
@@ -25,20 +26,6 @@ import { prisma } from "../db/client";
 
 export const authRouter = Router();
 
-const isProduction = process.env.NODE_ENV === "production";
-
-/**
- * Sin `maxAge`: es una cookie de sesión de browser, se borra al cerrarlo.
- * La expiración real la impone el JWT (`env.jwtExpiresIn`) — evita
- * mantener dos valores de expiración sincronizados a mano.
- */
-function setSessionCookie(res: import("express").Response, token: string) {
-  res.cookie(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "lax",
-  });
-}
 
 // Protege contra fuerza bruta de contraseña y contra saturar el envío de
 // emails de recuperación. Por IP, no por cuenta — más simple para el MVP.

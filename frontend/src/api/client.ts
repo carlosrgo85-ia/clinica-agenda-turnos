@@ -14,12 +14,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Quién avisa que la sesión venció. Una respuesta 401 de la API (fuera de `/auth/…`, donde un 401 es «contraseña incorrecta» o «todavía
+ * no entró») significa que la cookie de sesión ya no vale: `AuthProvider` registra acá lo que hay que hacer (volver al inicio de sesión).
+ */
+let alVencerLaSesion: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  alVencerLaSesion = fn;
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...options,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...options.headers },
   });
+
+  if (res.status === 401 && !path.startsWith("/auth/")) alVencerLaSesion?.();
 
   if (res.status === 204) return undefined as T;
 

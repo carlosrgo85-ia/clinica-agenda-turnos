@@ -623,6 +623,9 @@ function FormularioDePlantilla({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Al editar, el formulario de alta sigue en la página: sin ids propios los dos compartían `plantilla-nombre`,
+  // y la etiqueta del diálogo apuntaba al campo de otro formulario.
+  const pref = plantilla ? `plantilla-${plantilla.id}` : "plantilla";
   const total = Number(sesiones);
   const valido = nombre.trim().length > 0 && Boolean(servicio) && Number.isInteger(total) && total >= 1 && total <= 200;
 
@@ -654,9 +657,9 @@ function FormularioDePlantilla({
     <>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <div className="field" style={{ flex: "2 1 220px" }}>
-          <Label htmlFor="plantilla-nombre">Nombre del paquete</Label>
+          <Label htmlFor={`${pref}-nombre`}>Nombre del paquete</Label>
           <Input
-            id="plantilla-nombre"
+            id={`${pref}-nombre`}
             placeholder="Ej. Láser piernas completas"
             maxLength={80}
             value={nombre}
@@ -664,9 +667,9 @@ function FormularioDePlantilla({
           />
         </div>
         <div className="field" style={{ flex: "0 1 140px" }}>
-          <Label htmlFor="plantilla-sesiones">Sesiones</Label>
+          <Label htmlFor={`${pref}-sesiones`}>Sesiones</Label>
           <Input
-            id="plantilla-sesiones"
+            id={`${pref}-sesiones`}
             type="number"
             min={1}
             max={200}
@@ -678,9 +681,9 @@ function FormularioDePlantilla({
       </div>
 
       <div className="field">
-        <Label htmlFor="plantilla-servicio">Servicio</Label>
+        <Label htmlFor={`${pref}-servicio`}>Servicio</Label>
         <select
-          id="plantilla-servicio"
+          id={`${pref}-servicio`}
           className="input"
           value={servicio}
           disabled={servicios.length === 0}
@@ -709,8 +712,8 @@ function FormularioDePlantilla({
       </div>
 
       <div className="field">
-        <Label htmlFor="plantilla-notas">Notas (opcional)</Label>
-        <Input id="plantilla-notas" value={notas} onChange={(e) => setNotas(e.target.value)} />
+        <Label htmlFor={`${pref}-notas`}>Notas (opcional)</Label>
+        <Input id={`${pref}-notas`} value={notas} onChange={(e) => setNotas(e.target.value)} />
       </div>
 
       {plantilla && plantilla.asignados > 0 && (

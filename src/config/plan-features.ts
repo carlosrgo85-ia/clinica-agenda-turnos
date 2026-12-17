@@ -25,7 +25,7 @@ interface PlanFeatureDefinition {
 }
 
 export const PLAN_FEATURE_CATALOG: PlanFeatureDefinition[] = [
-  { id: PLAN_FEATURES.DEPOSIT, description: "Cobro de seña/adelanto al agendar" },
+  { id: PLAN_FEATURES.DEPOSIT, description: "Cobro de seña/adelanto al agendar (próximamente: todavía no funciona)" },
   { id: PLAN_FEATURES.REMINDER_2H, description: "Recordatorio adicional a las 2 horas" },
   { id: PLAN_FEATURES.POST_VISIT_FOLLOWUP, description: "Seguimiento post-consulta" },
   { id: PLAN_FEATURES.NEXT_VISIT_OUTREACH, description: "Contactar al paciente cuando se acerca su próxima cita sugerida" },

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, Plus, Ban } from "lucide-react";
+import { CalendarDays, CalendarPlus, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Plus, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, useEffectiveClinicId } from "../auth/AuthContext";
 import { ClinicScopeRequired } from "../components/shell/ClinicScopeRequired";
 import { api, ApiError } from "../api/client";
 import { Button } from "../components/ui/button";
 import { Label } from "../components/ui/label";
+import { Checkbox } from "../components/ui/checkbox";
+import { Input } from "../components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
@@ -62,6 +65,39 @@ interface ConfirmacionDeReglas {
 
 const TODOS = "__todos__";
 
+/*
+ * Lo que la persona eligió en la Agenda se recuerda en este navegador, por clínica (con muchos profesionales, volver a filtrar cada día
+ * cansa). Siempre dentro de try/catch: el almacenamiento puede estar bloqueado y la Agenda tiene que funcionar igual.
+ */
+const claveSeleccion = (clinicId: string) => `agenda.profesionales.${clinicId}`;
+const claveOcultar = (clinicId: string) => `agenda.ocultarCerrados.${clinicId}`;
+
+export function leerSeleccionGuardada(clinicId: string | null): string[] {
+  if (!clinicId) return [];
+  try {
+    const crudo = window.localStorage.getItem(claveSeleccion(clinicId));
+    const valor: unknown = crudo ? JSON.parse(crudo) : [];
+    return Array.isArray(valor) ? valor.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function leerOcultarGuardado(clinicId: string | null): boolean {
+  if (!clinicId) return true;
+  try {
+    return window.localStorage.getItem(claveOcultar(clinicId)) !== "no";
+  } catch {
+    return true;
+  }
+}
+function guardar(clave: string, valor: string) {
+  try {
+    window.localStorage.setItem(clave, valor);
+  } catch {
+    // Sin almacenamiento: no se recuerda, y nada más.
+  }
+}
+
 /**
  * La agenda de la clínica.
  *
@@ -88,6 +124,10 @@ export function CalendarPage() {
   const [vista, setVista] = useState<"dia" | "semana">("dia");
   const [ancla, setAncla] = useState(() => hoyEnZona());
   const [profesionalId, setProfesionalId] = useState(TODOS);
+  // Vista día: los profesionales que se ven (vacío = todos) y si se oculta a quien no atiende ese día.
+  const [seleccion, setSeleccion] = useState<string[]>(() => leerSeleccionGuardada(clinicId));
+  const [ocultarCerrados, setOcultarCerrados] = useState(() => leerOcultarGuardado(clinicId));
+  const [busquedaProf, setBusquedaProf] = useState("");
   const [data, setData] = useState<RespuestaCalendario | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,9 +186,34 @@ export function CalendarPage() {
       .catch(() => setOpciones(null));
   }, [clinicId, puedeGestionar, version]);
 
+  // Al cambiar de clínica (un super-admin que entra a otra) se vuelve a leer lo recordado de esa clínica.
+  useEffect(() => {
+    setSeleccion(leerSeleccionGuardada(clinicId));
+    setOcultarCerrados(leerOcultarGuardado(clinicId));
+  }, [clinicId]);
+
   if (!clinicId) return <ClinicScopeRequired />;
 
   const profesionales = data?.profesionales ?? [];
+  // Solo cuentan los elegidos que todavía existen (alguien pudo darse de baja desde que se guardó la elección).
+  const idsElegidos = seleccion.filter((id) => profesionales.some((p) => p.id === id));
+  /** El profesional «actual» para precargar los diálogos: el único elegido (día) o el de la semana. */
+  const profesionalPorDefecto =
+    vista === "dia" ? (idsElegidos.length === 1 ? idsElegidos[0] : undefined) : profesionalId !== TODOS ? profesionalId : undefined;
+  const cambiarSeleccion = (ids: string[]) => {
+    // Elegirlos a todos es lo mismo que no filtrar.
+    const normal = ids.length >= profesionales.length ? [] : ids;
+    setSeleccion(normal);
+    guardar(claveSeleccion(clinicId), JSON.stringify(normal));
+  };
+  const alternarProfesional = (id: string) =>
+    cambiarSeleccion(
+      idsElegidos.length === 0
+        ? profesionales.map((p) => p.id).filter((x) => x !== id) // estaban todos: se quita este
+        : idsElegidos.includes(id)
+          ? idsElegidos.filter((x) => x !== id)
+          : [...idsElegidos, id]
+    );
   const timezone = data?.timezone ?? "UTC";
   // El día de una cita en la zona de la clínica (no el día UTC del ISO).
   const diaDe = (iso: string) => fechaYHoraEnZona(iso, timezone).date;
@@ -165,10 +230,10 @@ export function CalendarPage() {
       (d) => d.professionalId === profId && d.dateKey === dateKey
     );
 
-  const columnas: Columna[] =
+  const columnasDelDia: Columna[] =
     vista === "dia"
       ? profesionales
-          .filter((p) => profesionalId === TODOS || p.id === profesionalId)
+          .filter((p) => idsElegidos.length === 0 || idsElegidos.includes(p.id))
           .map((p) => ({
             id: p.id,
             titulo: p.name,
@@ -197,6 +262,17 @@ export function CalendarPage() {
               : disponibilidadDe(profesionalId, dateKey),
         }));
 
+  /*
+   * Con muchos profesionales, los que no atienden ese día (vacaciones, su día libre, un visitante sin visita) ocupan lugar y no sirven. Se
+   * ocultan solo si no se eligió a nadie en particular (quien eligió a alguien lo quiere ver), y **nunca** a uno que tenga una cita o un
+   * bloqueo ese día: esconder una cita guardada saltando una regla blanda sería peor. Si todos están cerrados (un feriado), se muestran todos.
+   */
+  const sinAtender = (c: Columna) => c.disponibilidad?.cerrado === true && c.citas.length === 0 && (c.bloqueos ?? []).length === 0;
+  const aplicarOcultar = vista === "dia" && ocultarCerrados && idsElegidos.length === 0;
+  const visibles = aplicarOcultar ? columnasDelDia.filter((c) => !sinAtender(c)) : columnasDelDia;
+  const columnas = visibles.length === 0 ? columnasDelDia : visibles;
+  const ocultos = columnas === columnasDelDia ? 0 : columnasDelDia.length - columnas.length;
+
   /** Dónde cayó algo que se soltó: otro profesional (día) u otro día (semana). */
   function destinoDe(columnaId: string, minuto: number) {
     const time = minutesToTime(minuto);
@@ -211,7 +287,7 @@ export function CalendarPage() {
       modo: "crear",
       inicial: {
         professionalId:
-          "professionalId" in d ? d.professionalId : profesionalId !== TODOS ? profesionalId : undefined,
+          "professionalId" in d ? d.professionalId : profesionalPorDefecto,
         date: d.date,
         time: d.time,
       },
@@ -312,7 +388,15 @@ export function CalendarPage() {
       >
         <div className="field" style={{ marginBottom: 0 }}>
           <Label htmlFor="vista">Vista</Label>
-          <Select value={vista} onValueChange={(v) => v && setVista(v as "dia" | "semana")}>
+          <Select
+            value={vista}
+            onValueChange={(v) => {
+              if (!v) return;
+              // De día a semana, si había un solo profesional a la vista, la semana es la suya (no «Elige un profesional»).
+              if (v === "semana" && profesionalId === TODOS && idsElegidos.length === 1) setProfesionalId(idsElegidos[0]);
+              setVista(v as "dia" | "semana");
+            }}
+          >
             <SelectTrigger id="vista" style={{ minWidth: 120 }}>
               <SelectValue>{vista === "dia" ? "Día" : "Semana"}</SelectValue>
             </SelectTrigger>
@@ -323,27 +407,87 @@ export function CalendarPage() {
           </Select>
         </div>
 
-        <div className="field" style={{ marginBottom: 0, flex: "1 1 200px" }}>
-          <Label htmlFor="profesional">Profesional</Label>
-          <Select value={profesionalId} onValueChange={(v) => v && setProfesionalId(v)}>
-            <SelectTrigger id="profesional">
-              <SelectValue>
-                {profesionalId === TODOS
-                  ? "Todos"
-                  : profesionales.find((p) => p.id === profesionalId)?.name}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {/* En semana no tiene sentido "Todos": las columnas son los días. */}
-              {vista === "dia" && <SelectItem value={TODOS}>Todos</SelectItem>}
-              {profesionales.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {vista === "semana" ? (
+          <div className="field" style={{ marginBottom: 0, flex: "1 1 200px" }}>
+            <Label htmlFor="profesional">Profesional</Label>
+            <Select value={profesionalId} onValueChange={(v) => v && setProfesionalId(v)}>
+              <SelectTrigger id="profesional">
+                <SelectValue>
+                  {profesionalId === TODOS ? "Todos" : profesionales.find((p) => p.id === profesionalId)?.name}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {profesionales.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          <div className="field" style={{ marginBottom: 0, flex: "1 1 200px" }}>
+            <Label htmlFor="profesional">Profesional</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" id="profesional" className="agenda-filtro-prof" aria-haspopup="listbox">
+                  <span>
+                    {idsElegidos.length === 0
+                      ? `Todos (${profesionales.length})`
+                      : idsElegidos.length === 1
+                        ? profesionales.find((p) => p.id === idsElegidos[0])?.name
+                        : `${idsElegidos.length} de ${profesionales.length} profesionales`}
+                  </span>
+                  <ChevronDown size={16} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="agenda-filtro-prof__contenido">
+                {profesionales.length > 6 && (
+                  <Input
+                    placeholder="Buscar profesional"
+                    aria-label="Buscar profesional"
+                    value={busquedaProf}
+                    onChange={(e) => setBusquedaProf(e.target.value)}
+                  />
+                )}
+                <div className="agenda-filtro-prof__acciones">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => cambiarSeleccion([])} disabled={idsElegidos.length === 0}>
+                    Mostrar todos
+                  </Button>
+                </div>
+                <div className="agenda-filtro-prof__lista" role="listbox" aria-label="Profesionales">
+                  {profesionales
+                    .filter((p) => p.name.toLowerCase().includes(busquedaProf.trim().toLowerCase()))
+                    .map((p) => {
+                      const marcado = idsElegidos.length === 0 || idsElegidos.includes(p.id);
+                      return (
+                        <label key={p.id} className="agenda-filtro-prof__fila">
+                          <Checkbox checked={marcado} onCheckedChange={() => alternarProfesional(p.id)} aria-label={p.name} />
+                          <span>{p.name}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+        )}
+
+        {vista === "dia" && (
+          <div className="field agenda-ocultar" style={{ marginBottom: 0 }}>
+            <label className="agenda-ocultar__etiqueta">
+              <Checkbox
+                id="ocultar-cerrados"
+                checked={ocultarCerrados}
+                onCheckedChange={(v) => {
+                  setOcultarCerrados(v === true);
+                  guardar(claveOcultar(clinicId), v === true ? "si" : "no");
+                }}
+              />
+              <span>Ocultar a quien no atiende hoy</span>
+            </label>
+          </div>
+        )}
 
         {puedeGestionar && opciones && (
           <div style={{ display: "flex", gap: 8 }}>
@@ -353,7 +497,7 @@ export function CalendarPage() {
                 setDialogoCita({
                   modo: "crear",
                   inicial: {
-                    professionalId: profesionalId !== TODOS ? profesionalId : undefined,
+                    professionalId: profesionalPorDefecto,
                     date: desde,
                     time: "",
                   },
@@ -368,7 +512,7 @@ export function CalendarPage() {
               onClick={() =>
                 setDialogoBloqueo({
                   inicial: {
-                    professionalId: profesionalId !== TODOS ? profesionalId : undefined,
+                    professionalId: profesionalPorDefecto,
                     date: desde,
                     time: "",
                   },
@@ -383,7 +527,7 @@ export function CalendarPage() {
                 variant="outline"
                 onClick={() =>
                   setDialogoVisita({
-                    professionalId: profesionalId !== TODOS ? profesionalId : undefined,
+                    professionalId: profesionalPorDefecto,
                     date: desde,
                   })
                 }
@@ -417,6 +561,22 @@ export function CalendarPage() {
         </h2>
         {data && <span className="agenda-periodo__citas">{etiquetaDeCitas(data.citas.length)}</span>}
       </div>
+
+      {!loading && !error && ocultos > 0 && (
+        <p className="muted agenda-ocultos">
+          {ocultos === 1 ? "Se oculta 1 profesional que no atiende" : `Se ocultan ${ocultos} profesionales que no atienden`} este día.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              setOcultarCerrados(false);
+              guardar(claveOcultar(clinicId), "no");
+            }}
+          >
+            Mostrarlos
+          </button>
+        </p>
+      )}
 
       {loading ? (
         <PageSkeleton />

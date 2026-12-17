@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, ApiError } from "../api/client";
+import { api, apiFetch, ApiError } from "../api/client";
 import { PageContainer } from "../components/shell/PageContainer";
 import { Badge, type BadgeVariant } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -86,7 +86,8 @@ export function MonitoringPage() {
 
   const load = useCallback(async () => {
     try {
-      setData(await api.get<Snapshot>("/platform/monitoring"));
+      // Es un refresco automático: no cuenta como actividad (si nadie está mirando, la sesión debe poder vencer por inactividad).
+      setData(await apiFetch<Snapshot>("/platform/monitoring", { headers: { "X-Actividad": "automatica" } }));
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el monitoreo");

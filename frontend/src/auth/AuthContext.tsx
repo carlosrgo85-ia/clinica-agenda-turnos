@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError } from "../api/client";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, ApiError, setUnauthorizedHandler } from "../api/client";
 
 export interface SessionUser {
   id: string;
@@ -31,6 +31,8 @@ const VIEWING_CLINIC_STORAGE_KEY = "viewingClinic";
 interface AuthContextValue {
   user: SessionUser | null;
   loading: boolean;
+  /** La sesión estaba abierta y venció (la API contestó 401): se pide volver a entrar y se explica por qué. */
+  sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
@@ -54,6 +56,10 @@ function readStoredViewingClinic(): ViewingClinic | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  // El manejador del 401 se registra una sola vez y tiene que ver el usuario de ahora, no el de cuando se registró.
+  const userRef = useRef<SessionUser | null>(null);
+  userRef.current = user;
   const [viewingClinic, setViewingClinicState] = useState<ViewingClinic | null>(readStoredViewingClinic);
 
   useEffect(() => {
@@ -69,14 +75,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
+  // Cualquier pedido a la API que conteste 401 con la sesión abierta: la sesión venció. Se cierra del lado del navegador y
+  // `RequireAuth` manda al inicio de sesión, con un aviso y volviendo a la misma pantalla al entrar.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (!userRef.current) return;
+      setSessionExpired(true);
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   const login = useCallback(async (email: string, password: string) => {
     const loggedInUser = await api.post<SessionUser>("/auth/login", { email, password });
     setUser(loggedInUser);
+    setSessionExpired(false);
   }, []);
 
   const logout = useCallback(async () => {
     await api.post("/auth/logout");
     setUser(null);
+    setSessionExpired(false);
     setViewingClinicState(null);
     sessionStorage.removeItem(VIEWING_CLINIC_STORAGE_KEY);
   }, []);
@@ -109,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, logout, hasPermission, viewingClinic, setViewingClinic, clearViewingClinic }}
+      value={{ user, loading, sessionExpired, login, logout, hasPermission, viewingClinic, setViewingClinic, clearViewingClinic }}
     >
       {children}
     </AuthContext.Provider>

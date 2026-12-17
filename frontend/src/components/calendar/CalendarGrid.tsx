@@ -1,4 +1,4 @@
-import { estadoDeCita } from "../../lib/cita-status";
+import { confirmacionDeCita, estadoDeCita } from "../../lib/cita-status";
 import { useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { minutesToTime } from "../../lib/weekdays";
 import { bandasCerradas, type Disponibilidad } from "../../lib/closed-bands";
@@ -41,6 +41,8 @@ export interface CitaEnGrilla {
   packageId?: string | null;
   /** Cuándo una persona confirmó que se cumplió (es lo que descuenta la sesión). */
   attendedAt?: string | null;
+  /** Cuándo el PACIENTE confirmó por WhatsApp que va a ir (respondió «sí» al recordatorio). */
+  confirmedByPatientAt?: string | null;
   /** Cuándo se le avisó al paciente que no asistió (si se le avisó). */
   noShowNoticeSentAt?: string | null;
   /** Es la primera cita del paciente (y no viene migrado con historia previa). */
@@ -219,7 +221,7 @@ export function CalendarGrid(props: Props) {
   }
 
   return (
-    <div className="card" style={{ overflowX: "auto" }}>
+    <div className="card calendar-grid-scroll">
       <div className="calendar-grid" style={{ minWidth: 120 + columnas.length * 160 }}>
         <div className="calendar-grid__header">
           <div className="calendar-grid__gutter" />
@@ -330,6 +332,7 @@ export function CalendarGrid(props: Props) {
                 const movible = Boolean(props.onMoverCita) && cita.status === "confirmado";
                 const forzada = (cita.forcedRules ?? []).length > 0;
                 const estado = estadoDeCita(cita);
+                const confirmacion = confirmacionDeCita(cita);
                 const altura = Math.max(((fin - inicio) / 60) * PX_POR_HORA - 2, 18);
                 const faltan = cita.patient.faltan ?? [];
                 const faltas = cita.patient.noShows ?? 0;
@@ -368,6 +371,8 @@ export function CalendarGrid(props: Props) {
                     title={[
                       `${minutesToTime(inicio)}–${minutesToTime(fin)}`,
                       estado.etiqueta,
+                      confirmacion === "confirmo" ? "El paciente confirmó su asistencia" : null,
+                      confirmacion === "sin_confirmar" ? "El paciente todavía no confirmó su asistencia" : null,
                       cita.primeraVez ? "Primera vez" : null,
                       faltas > 0 ? `Ha faltado a ${faltas} cita${faltas === 1 ? "" : "s"}` : null,
                       faltan.length > 0 ? `Faltan datos del paciente: ${faltan.join(", ")}` : null,
@@ -410,6 +415,8 @@ export function CalendarGrid(props: Props) {
                     {/* Las etiquetas van en su propia línea: solo se ven si el bloque es lo bastante alto (una cita de 15' no las muestra; están en el tooltip). */}
                     <div className="calendar-cita__etiquetas">
                       <span className={`calendar-cita__estado calendar-cita__estado--${estado.clave}`}>{estado.etiqueta}</span>
+                      {confirmacion === "confirmo" && <span className="calendar-cita__chip calendar-cita__chip--confirmo">Confirmó</span>}
+                      {confirmacion === "sin_confirmar" && <span className="calendar-cita__chip calendar-cita__chip--sin-confirmar">Sin confirmar</span>}
                       {cita.primeraVez && <span className="calendar-cita__chip calendar-cita__chip--primera">1ª vez</span>}
                       {faltas > 0 && <span className="calendar-cita__chip calendar-cita__chip--faltas">{faltas} falta{faltas === 1 ? "" : "s"}</span>}
                       {faltan.length > 0 && <span className="calendar-cita__chip" title={`Faltan: ${faltan.join(", ")}`}>datos</span>}

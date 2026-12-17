@@ -18,3 +18,21 @@ describe("estado visible de una cita", () => {
     expect(estadoDeCita({ status: "cancelado", ...fin("2030-06-17T11:30:00Z") }, AHORA).clave).toBe("cancelada");
   });
 });
+
+import { confirmacionDeCita } from "./cita-status";
+
+describe("confirmación del paciente en la Agenda", () => {
+  const cita = (over: object) => ({ status: "confirmado", startTime: "2030-06-18T10:00:00Z", endTime: "2030-06-18T10:30:00Z", ...over });
+  it("confirmó: se ve aunque falten varios días", () => {
+    expect(confirmacionDeCita(cita({ confirmedByPatientAt: "2030-06-16T09:00:00Z", startTime: "2030-06-25T10:00:00Z", endTime: "2030-06-25T10:30:00Z" }), AHORA)).toBe("confirmo");
+  });
+  it("sin confirmar solo cuando faltan 48 h o menos (antes todavía no se le preguntó)", () => {
+    expect(confirmacionDeCita(cita({}), AHORA)).toBe("sin_confirmar");
+    expect(confirmacionDeCita(cita({ startTime: "2030-06-25T10:00:00Z", endTime: "2030-06-25T10:30:00Z" }), AHORA)).toBeNull();
+  });
+  it("no aplica a citas que ya pasaron, canceladas ni atendidas", () => {
+    expect(confirmacionDeCita(cita({ startTime: "2030-06-17T10:00:00Z", endTime: "2030-06-17T10:30:00Z" }), AHORA)).toBeNull();
+    expect(confirmacionDeCita(cita({ status: "cancelado" }), AHORA)).toBeNull();
+    expect(confirmacionDeCita(cita({ status: "atendido" }), AHORA)).toBeNull();
+  });
+});

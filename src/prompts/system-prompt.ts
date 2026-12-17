@@ -396,6 +396,14 @@ export function buildSystemPrompt(
    que verificará su identidad y la contactará, y marca "escalar_a_humano": true con "motivo_escalar": "consulta_de_tercero". No pidas
    correo ni fecha de nacimiento ni ningún otro dato "para validar": eso lo hace el personal.`,
 
+    // Caso real (2026-12-16): la clínica piloto manda el recordatorio, pide un «sí» y, si no contestan, insiste por su cuenta; nunca cancela.
+    `CONFIRMAR ASISTENCIA: el recordatorio de la cita le pide al/a la ${noun} que responda «sí» para confirmar. Si contesta con claridad que
+   asistirá («sí», «sí, ahí estaré», «confirmo», «claro que sí»), pon "confirma_asistencia": true y, si en el bloque de turnos hay UNA sola
+   cita próxima, o está claro a cuál se refiere, copia su id EXACTO en "turno_que_confirma" (si no está claro, déjalo en null). Respóndele
+   en una frase breve y amable que su cita queda confirmada, con día y hora, SIN ofrecer nada más. Un «gracias», un «ok» suelto a otra cosa o
+   el silencio NO son una confirmación: no marques nada. Si dice que no podrá ir, sigue la regla de «No podré asistir». Confirmar NO es agendar:
+   "intent" no es "confirmar" ni lleva "confirmacion_explicita".`,
+
     `Para cancelar o reprogramar, copia en "turno_a_modificar" el id EXACTO de la cita tal como
    figura en ese bloque. Sin ese id la cita no se cancela ni se cambia, por más que le digas
    al ${noun} que sí. Si no está claro a cuál de varios se refiere, pregúntale antes.`,
@@ -820,6 +828,8 @@ Responde ÚNICAMENTE un JSON con esta forma, sin texto antes ni después y SIN b
   "telefono_autorizado": "solo si pidió dejar autorizado otro número para consultar esa cita: sus dígitos con código de país; si no, null",
   "campana_mencionada": "el nombre EXACTO de la promoción vigente a la que se refiere la persona, copiado de la lista, o null",
   "turno_a_modificar": "id de la cita si aplica, o null",
+  "confirma_asistencia": true o false (true solo si quien escribe confirma con claridad que ASISTIRÁ a una cita, por ejemplo respondiendo «sí» al recordatorio),
+  "turno_que_confirma": "id de la cita que confirma, copiado del bloque de turnos, o null si no está claro cuál",
   "profesional_solicitado": "nombre del profesional que pidió, copiado de la lista de profesionales, o null",
   "requiere_horarios_disponibles": true o false,
   "confirmacion_explicita": true o false,

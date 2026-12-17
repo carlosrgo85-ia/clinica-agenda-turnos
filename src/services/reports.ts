@@ -43,8 +43,8 @@ import {
  * servidor: "el lunes 17" son las 24 horas del 17 en hora local.
  */
 
-export type ReportKind = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "espera" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar";
-export const REPORT_KINDS: ReportKind[] = ["resumen", "ocupacion", "pacientes", "servicios", "origen", "campanas", "derivaciones", "espera", "motivos", "cancelaciones", "reagendadas", "atendidos", "sin-confirmar"];
+export type ReportKind = "resumen" | "ocupacion" | "pacientes" | "servicios" | "origen" | "campanas" | "derivaciones" | "espera" | "motivos" | "cancelaciones" | "reagendadas" | "atendidos" | "sin-confirmar" | "confirmaciones";
+export const REPORT_KINDS: ReportKind[] = ["resumen", "ocupacion", "pacientes", "servicios", "origen", "campanas", "derivaciones", "espera", "motivos", "cancelaciones", "reagendadas", "atendidos", "sin-confirmar", "confirmaciones"];
 
 /** `evento`: cuándo pasó (se canceló, se reagendó). `cita`: de qué día era la cita. */
 export type ReportBase = "evento" | "cita";
@@ -1681,6 +1681,116 @@ async function motivos(ctx: Contexto): Promise<ReportResult> {
   };
 }
 
+/**
+ * **Confirmaciones** (2026-12-16): ¿sirve la cadena de mensajes de confirmación? Por el día de la cita, de las citas que YA pasaron, no canceladas y a
+ * las que se les mandó el recordatorio. Dice cuántos confirmaron con el mensaje 1, cuántos necesitaron el 2 o el 3, cuántos **nunca confirmaron**, y de
+ * esos cuántos **asistieron igual**: si ese grupo es grande, la cadena genera ruido y conviene recortarla (`Clinic.confirmationFollowUps`).
+ *
+ * «Asistió» es solo lo que una persona de la clínica marcó (`attendedAt`): el sistema da por atendidas las citas a las 24 h sin saber si el paciente fue,
+ * y eso va aparte en «Sin dato». El cuándo confirmó se atribuye al último mensaje que ya había salido en ese momento.
+ */
+async function confirmaciones(ctx: Contexto): Promise<ReportResult> {
+  const { clinic, filters: f, now } = ctx;
+  const citas = await prisma.appointment.findMany({
+    where: {
+      clinicId: clinic.id,
+      status: { in: ["confirmado", "atendido", "no_asistio"] },
+      reminder24SentAt: { not: null },
+      startTime: { gte: f.from, lt: f.toExclusive, lte: now },
+      ...scope(f),
+    },
+    orderBy: { startTime: "desc" },
+    select: {
+      startTime: true, service: true, status: true, attendedAt: true, confirmedByPatientAt: true,
+      reminder24SentAt: true, confirmNotice2SentAt: true, confirmNotice3SentAt: true,
+      professional: { select: { name: true } },
+      patient: { select: { name: true, phone: true } },
+    },
+  });
+
+  type Cita = (typeof citas)[number];
+  const cuandoConfirmo = (c: Cita): "mensaje_1" | "mensaje_2" | "mensaje_3" | "por_su_cuenta" | "nunca" => {
+    if (!c.confirmedByPatientAt) return "nunca";
+    const t = c.confirmedByPatientAt.getTime();
+    if (c.confirmNotice3SentAt && t >= c.confirmNotice3SentAt.getTime()) return "mensaje_3";
+    if (c.confirmNotice2SentAt && t >= c.confirmNotice2SentAt.getTime()) return "mensaje_2";
+    if (c.reminder24SentAt && t >= c.reminder24SentAt.getTime()) return "mensaje_1";
+    return "por_su_cuenta";
+  };
+  const resultado = (c: Cita): "asistio" | "no_asistio" | "sin_dato" =>
+    c.status === "no_asistio" ? "no_asistio" : c.attendedAt ? "asistio" : "sin_dato";
+  const ETIQUETA_CUANDO = { mensaje_1: "Con el mensaje 1", mensaje_2: "Con el mensaje 2", mensaje_3: "Con el mensaje 3", por_su_cuenta: "Por su cuenta (antes del recordatorio)", nunca: "Nunca confirmó" } as const;
+  const ETIQUETA_RESULTADO = { asistio: "Asistió (lo marcó una persona)", no_asistio: "No asistió", sin_dato: "Sin dato (nadie lo marcó)" } as const;
+
+  const total = citas.length;
+  const confirmaron = citas.filter((c) => c.confirmedByPatientAt).length;
+  const nunca = citas.filter((c) => !c.confirmedByPatientAt);
+  const cuenta = (k: ReturnType<typeof cuandoConfirmo>) => citas.filter((c) => cuandoConfirmo(c) === k).length;
+  const asistieronSinConfirmar = nunca.filter((c) => resultado(c) === "asistio").length;
+  const grupo = (lista: Cita[]) => [
+    lista.filter((c) => resultado(c) === "asistio").length,
+    lista.filter((c) => resultado(c) === "no_asistio").length,
+    lista.filter((c) => resultado(c) === "sin_dato").length,
+    lista.length,
+  ];
+
+  const filas: Cell[][] = citas.map((c) => [
+    cuando(c.startTime, clinic.timezone),
+    c.patient.name ?? c.patient.phone,
+    c.service,
+    c.professional.name,
+    ETIQUETA_CUANDO[cuandoConfirmo(c)],
+    ETIQUETA_RESULTADO[resultado(c)],
+  ]);
+
+  return {
+    informe: "confirmaciones",
+    titulo: "Confirmaciones de asistencia",
+    periodo: { desde: f.fromKey, hasta: f.toKey, base: "cita" },
+    desdeDatos: await desdeDatos(clinic.id, clinic.timezone),
+    kpis: [
+      { clave: "con_aviso", etiqueta: "Citas con recordatorio", valor: total, formato: "numero", ayuda: "Citas ya pasadas, no canceladas, a las que se les mandó el recordatorio." },
+      { clave: "confirmaron", etiqueta: "Confirmaron", valor: confirmaron, formato: "numero", ayuda: "El paciente respondió que sí iba a asistir." },
+      { clave: "tasa_confirmacion", etiqueta: "Tasa de confirmación", valor: porcentaje(confirmaron, total), formato: "porcentaje" },
+      { clave: "con_mensaje_1", etiqueta: "Confirmaron con el mensaje 1", valor: cuenta("mensaje_1"), formato: "numero" },
+      { clave: "con_mensaje_2", etiqueta: "Necesitaron el mensaje 2", valor: cuenta("mensaje_2"), formato: "numero" },
+      { clave: "con_mensaje_3", etiqueta: "Necesitaron el mensaje 3", valor: cuenta("mensaje_3"), formato: "numero" },
+      { clave: "nunca_confirmaron", etiqueta: "Nunca confirmaron", valor: nunca.length, formato: "numero" },
+      {
+        clave: "nunca_pero_asistieron",
+        etiqueta: "Nunca confirmaron pero asistieron",
+        valor: asistieronSinConfirmar,
+        formato: "numero",
+        ayuda: "Solo cuenta las citas que una persona de la clínica marcó como atendidas. Si es un grupo grande, la cadena de mensajes genera ruido y conviene recortarla.",
+      },
+    ],
+    tablas: [
+      {
+        clave: "cuando_confirmaron",
+        titulo: "Cuándo confirmaron",
+        columnas: ["Cuándo", "Citas"],
+        filas: (Object.keys(ETIQUETA_CUANDO) as Array<keyof typeof ETIQUETA_CUANDO>).map((k) => [ETIQUETA_CUANDO[k], cuenta(k)]),
+        visual: "barras",
+      },
+      {
+        clave: "resultado_por_confirmacion",
+        titulo: "Qué pasó con la cita, según si confirmó",
+        columnas: ["Grupo", "Asistieron", "No asistieron", "Sin dato", "Total"],
+        filas: [
+          ["Confirmaron", ...grupo(citas.filter((c) => c.confirmedByPatientAt))],
+          ["Nunca confirmaron", ...grupo(nunca)],
+        ],
+      },
+    ],
+    detalle: armarDetalle("Detalle de las citas", ["Día de la cita", "Paciente", "Servicio", "Profesional", "Cuándo confirmó", "Qué pasó"], filas),
+    notas: [
+      "«Asistió» es solo lo que una persona de la clínica marcó. El sistema da por atendidas las citas a las 24 horas sin saber si el paciente fue: eso queda en «Sin dato».",
+      "Solo entran las citas a las que se les mandó el recordatorio. Antes del 2026-12-16 nadie podía confirmar, así que ese período no tiene confirmaciones.",
+      "Nunca se cancela una cita por no haber confirmado. El detalle trae nombre del paciente: verlo y exportarlo queda auditado como cualquier reporte.",
+    ],
+  };
+}
+
 const GENERADORES: Record<ReportKind, (ctx: Contexto) => Promise<ReportResult>> = {
   resumen,
   ocupacion,
@@ -1695,6 +1805,7 @@ const GENERADORES: Record<ReportKind, (ctx: Contexto) => Promise<ReportResult>> 
   reagendadas,
   atendidos,
   "sin-confirmar": sinConfirmar,
+  confirmaciones,
 };
 
 export async function buildReport(params: {

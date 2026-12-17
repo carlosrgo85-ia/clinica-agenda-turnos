@@ -1,6 +1,6 @@
 # Solicitud de retención cero (ZDR) a Anthropic
 
-Documento INTERNO. Lo que Anthropic decide (si aprueba y bajo qué condiciones) no depende de nosotros: ZDR **se pide a su equipo comercial** y se activa **por organización**. Anthropic: <https://claude.com/contact-sales>. Estado: **no enviada** (2026-11-20).
+Documento INTERNO. Lo que Anthropic decide (si aprueba y bajo qué condiciones) no depende de nosotros: ZDR **se pide a su equipo comercial** y se activa **por organización**. Anthropic: <https://claude.com/contact-sales>. Estado: **enviada el 2026-12-16**, a la espera de la respuesta de Anthropic (organización de producción `6e0b9745-8702-4ae5-84b4-77fe39d9ce4d`).
 
 ## 1. Antes de enviar: preparar la cuenta de Anthropic
 
