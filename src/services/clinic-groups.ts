@@ -132,7 +132,7 @@ export function listGroups() {
     orderBy: { name: "asc" },
     include: {
       clinics: { select: { id: true, name: true, active: true, createdAt: true }, orderBy: { createdAt: "asc" } },
-      users: { select: { id: true, email: true, name: true, active: true }, orderBy: { createdAt: "asc" } },
+      users: { select: { id: true, email: true, name: true, active: true, passwordHash: true }, orderBy: { createdAt: "asc" } },
     },
   });
 }
@@ -193,4 +193,23 @@ export function listGroupClinics(groupId: string) {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
+}
+
+/**
+ * Un usuario del grupo, acotado al grupo del pedido: el id de la URL nunca basta solo (uno de otro grupo, de una
+ * clínica o de plataforma «no existe»).
+ */
+export function findGroupUser(groupId: string, userId: string) {
+  return prisma.user.findFirst({
+    where: { id: userId, groupId },
+    select: { id: true, email: true, name: true, active: true, passwordHash: true },
+  });
+}
+
+/** Activar o desactivar a un usuario del grupo. Desactivado, su sesión deja de valer en su siguiente pedido (`authenticate` lo revisa). */
+export async function setGroupUserActive(groupId: string, userId: string, active: boolean): Promise<boolean> {
+  const user = await findGroupUser(groupId, userId);
+  if (!user) return false;
+  await prisma.user.update({ where: { id: user.id }, data: { active } });
+  return true;
 }

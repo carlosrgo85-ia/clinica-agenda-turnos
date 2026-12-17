@@ -82,8 +82,10 @@ import {
   addClinicToGroup,
   createGroup,
   ensureGroupAdminRole,
+  findGroupUser,
   listGroups,
   removeClinicFromGroup,
+  setGroupUserActive,
   suggestGroupPrice,
   updateGroup,
 } from "../services/clinic-groups";
@@ -1165,7 +1167,8 @@ platformRouter.get("/groups", requirePermission(PERMISSIONS.CLINICAS_VER), async
       name: g.name,
       additionalClinicDiscountPct: g.additionalClinicDiscountPct,
       clinics: g.clinics.map((c) => ({ id: c.id, name: c.name, active: c.active })),
-      users: g.users,
+      // `invitacionPendiente`: todavía no eligió su contraseña (nunca se expone el hash).
+      users: g.users.map((u) => ({ id: u.id, email: u.email, name: u.name, active: u.active, invitacionPendiente: u.passwordHash === null })),
     }))
   );
 });
@@ -1250,6 +1253,46 @@ platformRouter.post("/groups/:groupId/users", requirePermission(PERMISSIONS.CLIN
   const invitacionEnviada = await trySendUserInvitation(user, null);
   enrichAudit(res, { resourceId: user.id, details: { grupo: group.id } });
   res.status(201).json({ ...user, invitacionEnviada });
+});
+
+/** Reenviar la invitación a un usuario del grupo que todavía no eligió su contraseña. */
+platformRouter.post("/groups/:groupId/users/:userId/invitation", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const user = await findGroupUser(req.params.groupId, req.params.userId);
+  if (!user) {
+    res.status(404).json({ error: "Usuario no encontrado en este grupo." });
+    return;
+  }
+  if (!user.active) {
+    res.status(409).json({ error: "El usuario está desactivado: actívalo antes de reenviarle la invitación." });
+    return;
+  }
+  if (user.passwordHash !== null) {
+    res.status(409).json({ error: "Este usuario ya eligió su contraseña: no tiene una invitación pendiente." });
+    return;
+  }
+  const enviada = await trySendUserInvitation(user, null);
+  enrichAudit(res, { resourceId: user.id, details: { grupo: req.params.groupId, enviada } });
+  if (!enviada) {
+    res.status(502).json({ error: "No se pudo enviar el correo. Revisa Monitoreo e inténtalo de nuevo." });
+    return;
+  }
+  res.status(204).end();
+});
+
+/** Activar o desactivar a un usuario del grupo (no se borra: queda su historial de auditoría). */
+platformRouter.put("/groups/:groupId/users/:userId", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const { active } = req.body ?? {};
+  if (typeof active !== "boolean") {
+    res.status(400).json({ error: "Falta active (true o false)." });
+    return;
+  }
+  const ok = await setGroupUserActive(req.params.groupId, req.params.userId, active);
+  if (!ok) {
+    res.status(404).json({ error: "Usuario no encontrado en este grupo." });
+    return;
+  }
+  enrichAudit(res, { resourceId: req.params.userId, details: { grupo: req.params.groupId, activo: active } });
+  res.status(204).end();
 });
 
 /** Qué precio le corresponde a una clínica por su grupo. Solo sugiere: se aplica con el PUT de membresía. */

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth, isPlatformUser } from "../auth/AuthContext";
 import { api, ApiError } from "../api/client";
@@ -9,13 +10,25 @@ import { Badge } from "../components/ui/badge";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { PageSkeleton } from "../components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 
 interface GroupRow {
   id: string;
   name: string;
   additionalClinicDiscountPct: number | null;
   clinics: { id: string; name: string; active: boolean }[];
-  users: { id: string; email: string; name: string; active: boolean }[];
+  users: { id: string; email: string; name: string; active: boolean; invitacionPendiente: boolean }[];
 }
 
 interface ClinicOption {
@@ -164,10 +177,40 @@ function GroupCard({
   const [clinicaId, setClinicaId] = useState("");
   const [email, setEmail] = useState("");
   const [nombre, setNombre] = useState("");
+  const [aSacar, setASacar] = useState<{ id: string; name: string } | null>(null);
+  const [aDesactivar, setADesactivar] = useState<{ id: string; name: string } | null>(null);
+  const { setViewingClinic } = useAuth();
+  const navigate = useNavigate();
+  const principal = group.clinics[0];
+  const pendientes = group.users.filter((u) => u.invitacionPendiente && u.active).length;
+  const pctGuardado = group.additionalClinicDiscountPct?.toString() ?? "";
 
   return (
     <div className="card" style={{ marginBottom: 16 }}>
-      <h2>{group.name}</h2>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <h2 style={{ marginBottom: 4 }}>{group.name}</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            {group.clinics.length} {group.clinics.length === 1 ? "clínica" : "clínicas"} · {group.users.length}{" "}
+            {group.users.length === 1 ? "usuario" : "usuarios"}
+            {pendientes > 0 && ` (${pendientes} con invitación pendiente)`}
+            {group.additionalClinicDiscountPct ? ` · ${group.additionalClinicDiscountPct} % de descuento en las adicionales` : ""}
+          </p>
+        </div>
+        {principal && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // El resumen se ve «dentro» de una sede del grupo: se entra a la principal, como con «Entrar a esta clínica».
+              setViewingClinic({ id: principal.id, name: principal.name });
+              navigate("/group-summary");
+            }}
+          >
+            Ver resumen del grupo
+          </Button>
+        )}
+      </div>
 
       <div className="field" style={{ maxWidth: 320 }}>
         <Label htmlFor={`pct-${group.id}`}>Descuento de la 2.ª clínica en adelante (%)</Label>
@@ -177,7 +220,7 @@ function GroupCard({
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={busy || pct === pctGuardado}
               onClick={() =>
                 run(
                   () => api.put(`/platform/groups/${group.id}`, { additionalClinicDiscountPct: pct.trim() === "" ? null : Number(pct) }),
@@ -194,64 +237,192 @@ function GroupCard({
         </p>
       </div>
 
-      <h3 style={{ marginTop: 16 }}>Clínicas</h3>
-      {group.clinics.length === 0 ? (
-        <p className="muted">Sin clínicas todavía.</p>
-      ) : (
-        <ul style={{ listStyle: "none", padding: 0 }}>
+      <h3 style={{ marginTop: 16 }}>Clínicas ({group.clinics.length})</h3>
+      <Table aria-label={`Clínicas de ${group.name}`}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Clínica</TableHead>
+            <TableHead>Rol</TableHead>
+            <TableHead>Precio de membresía</TableHead>
+            {canEdit && <TableHead style={{ textAlign: "right" }}>Acciones</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {group.clinics.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={canEdit ? 4 : 3} className="muted">
+                Sin clínicas todavía.
+              </TableCell>
+            </TableRow>
+          )}
           {group.clinics.map((c, i) => (
-            <li key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0" }}>
-              <span>{c.name}</span>
-              {i === 0 && <Badge variant="secondary">Principal</Badge>}
-              {!c.active && <Badge variant="outline">Inactiva</Badge>}
+            <TableRow key={c.id}>
+              <TableCell>
+                <Link to={`/platform/clinics/${c.id}`}>{c.name}</Link> {!c.active && <Badge variant="outline">Inactiva</Badge>}
+              </TableCell>
+              <TableCell>{i === 0 ? <Badge variant="secondary">Principal</Badge> : "Adicional"}</TableCell>
+              <TableCell>
+                {i === 0
+                  ? "Precio normal"
+                  : group.additionalClinicDiscountPct
+                    ? `${group.additionalClinicDiscountPct} % de descuento`
+                    : "Sin descuento"}
+              </TableCell>
               {canEdit && (
+                <TableCell style={{ textAlign: "right" }}>
+                  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setASacar({ id: c.id, name: c.name })}>
+                    Sacar
+                  </Button>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+          {canEdit && libres.length > 0 && (
+            <TableRow>
+              <TableCell colSpan={3}>
+                <Select value={clinicaId} onValueChange={(v) => v && setClinicaId(v)}>
+                  <SelectTrigger aria-label="Clínica a agregar">
+                    <SelectValue placeholder="Agregar una clínica…">
+                      {libres.find((c) => c.id === clinicaId)?.name ?? "Agregar una clínica…"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {libres.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </TableCell>
+              <TableCell style={{ textAlign: "right" }}>
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => run(() => api.delete(`/platform/groups/${group.id}/clinics/${c.id}`), `${c.name} salió del grupo.`)}
+                  variant="outline"
+                  disabled={busy || !clinicaId}
+                  onClick={() => run(() => api.put(`/platform/groups/${group.id}/clinics/${clinicaId}`), "Clínica agregada.").then(() => setClinicaId(""))}
                 >
-                  Sacar
+                  Agregar
                 </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit && libres.length > 0 && (
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <select aria-label="Clínica a agregar" value={clinicaId} onChange={(e) => setClinicaId(e.target.value)}>
-            <option value="">Agregar una clínica…</option>
-            {libres.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || !clinicaId}
-            onClick={() => run(() => api.put(`/platform/groups/${group.id}/clinics/${clinicaId}`), "Clínica agregada.").then(() => setClinicaId(""))}
-          >
-            Agregar
-          </Button>
-        </div>
-      )}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+
+      <AlertDialog open={aSacar !== null} onOpenChange={(abierto) => !abierto && setASacar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Sacar «{aSacar?.name}» del grupo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Los usuarios del grupo perderán el acceso a esta clínica al instante y sus doctores vinculados dejarán de ocuparse entre
+              sedes. La clínica conserva sus datos y su contrato; si vuelve a tener un precio de grupo, hay que revisar su membresía.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const c = aSacar;
+                setASacar(null);
+                if (c) run(() => api.delete(`/platform/groups/${group.id}/clinics/${c.id}`), `${c.name} salió del grupo.`);
+              }}
+            >
+              Sacar del grupo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <h3 style={{ marginTop: 16 }}>Usuarios del grupo</h3>
-      {group.users.length === 0 ? (
-        <p className="muted">Sin usuarios: nadie entra a todas las clínicas todavía.</p>
-      ) : (
-        <ul style={{ listStyle: "none", padding: 0 }}>
+      <Table aria-label={`Usuarios de ${group.name}`}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Nombre</TableHead>
+            <TableHead>Correo</TableHead>
+            <TableHead>Estado</TableHead>
+            {canEdit && <TableHead style={{ textAlign: "right" }}>Acciones</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {group.users.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={canEdit ? 4 : 3} className="muted">
+                Sin usuarios: nadie entra a todas las clínicas todavía.
+              </TableCell>
+            </TableRow>
+          )}
           {group.users.map((u) => (
-            <li key={u.id}>
-              {u.name} · {u.email} {!u.active && <Badge variant="outline">Inactivo</Badge>}
-            </li>
+            <TableRow key={u.id}>
+              <TableCell>{u.name}</TableCell>
+              <TableCell>{u.email}</TableCell>
+              <TableCell>
+                {!u.active ? (
+                  <Badge variant="outline">Inactivo</Badge>
+                ) : u.invitacionPendiente ? (
+                  <Badge variant="outline">Invitación pendiente</Badge>
+                ) : (
+                  <Badge variant="secondary">Activo</Badge>
+                )}
+              </TableCell>
+              {canEdit && (
+                <TableCell style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  {u.active && u.invitacionPendiente && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => run(() => api.post(`/platform/groups/${group.id}/users/${u.id}/invitation`), `Invitación reenviada a ${u.email}.`)}
+                    >
+                      Reenviar invitación
+                    </Button>
+                  )}
+                  {u.active ? (
+                    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setADesactivar({ id: u.id, name: u.name })}>
+                      Desactivar
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => run(() => api.put(`/platform/groups/${group.id}/users/${u.id}`, { active: true }), `${u.name} quedó activo.`)}
+                    >
+                      Activar
+                    </Button>
+                  )}
+                </TableCell>
+              )}
+            </TableRow>
           ))}
-        </ul>
-      )}
+        </TableBody>
+      </Table>
+      <AlertDialog open={aDesactivar !== null} onOpenChange={(abierto) => !abierto && setADesactivar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Desactivar a {aDesactivar?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dejará de poder entrar a todas las clínicas del grupo en su siguiente pedido (una sesión abierta se cae). No se borra nada: queda su
+              historial y se puede volver a activar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const u = aDesactivar;
+                setADesactivar(null);
+                if (u) run(() => api.put(`/platform/groups/${group.id}/users/${u.id}`, { active: false }), `${u.name} quedó desactivado.`);
+              }}
+            >
+              Desactivar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {canEdit && (
         <form
           style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}

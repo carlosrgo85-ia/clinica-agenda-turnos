@@ -1325,6 +1325,11 @@ cambia su cobertura a **Auto**.
 | GR-06 | La clínica principal | No muestra descuento |
 | GR-07 | Sacar una clínica del grupo | El usuario de grupo pierde el acceso al instante |
 | GR-08 | Usuario de una sola clínica del grupo | Sigue viendo solo la suya |
+| GR-09 | Catálogos → Grupos | Clínicas y usuarios en tablas; «Agregar» es la última fila de la tabla de clínicas y solo ofrece clínicas sin grupo |
+| GR-10 | «Sacar» una clínica | Pide confirmación y explica que el usuario de grupo pierde el acceso; «Cancelar» no escribe nada |
+| GR-11 | Usuario del grupo recién creado | Figura «Invitación pendiente»; «Reenviar invitación» manda un correo nuevo; al elegir su contraseña pasa a «Activo» y el botón desaparece |
+| GR-12 | Desactivar a un usuario del grupo con sesión abierta | Pide confirmación; en su siguiente pedido lo manda al login; «Activar» lo devuelve |
+| GR-13 | Encabezado del grupo | Dice «N clínicas · N usuarios (N con invitación pendiente)»; «Ver resumen del grupo» abre el resumen de sus sedes |
 
 ## Un doctor en varias sedes del grupo (TR)
 
