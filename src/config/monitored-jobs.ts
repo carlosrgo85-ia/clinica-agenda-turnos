@@ -27,6 +27,7 @@ export const MONITORED_JOBS: MonitoredJob[] = [
   { name: "two-hour-reminders", label: "Recordatorios de 2 horas", schedule: "cada hora", maxGapMs: HOUR },
   { name: "post-visit-followup", label: "Seguimiento post-visita", schedule: "cada hora", maxGapMs: HOUR },
   { name: "calendar-access-alerts", label: "Avisos de calendario revocado", schedule: "cada hora de 8 a 20", maxGapMs: 12 * HOUR },
+  { name: "billing-dunning", label: "Ciclo de cobro de la membresía", schedule: "cada hora de 8 a 18", maxGapMs: 14 * HOUR },
   { name: "secret-expiry-alerts", label: "Avisos de vencimiento de secretos", schedule: "cada hora de 8 a 18", maxGapMs: 14 * HOUR },
   { name: "google-oauth-health", label: "Verificación de la app de OAuth de Google", schedule: "08:10", maxGapMs: 24 * HOUR },
   { name: "daily-report", label: "Reporte diario", schedule: "07:00", maxGapMs: 24 * HOUR },

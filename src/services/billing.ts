@@ -1,0 +1,269 @@
+import { Prisma, type ClinicBillingState } from "@prisma/client";
+import { prisma } from "../db/client";
+import { env } from "../config/env";
+import { listPlatformAdminEmails } from "../repositories/platform-secrets.repository";
+import { recordSystemAudit } from "./audit";
+import { sendBillingNoticeEmail } from "./email";
+import { describeError, recordSystemEvent, SYSTEM_EVENT_KINDS } from "./system-events";
+import { daysToNextCut, dunningStateFor, isBillable, noticeDue, type NoticeStage } from "./billing-rules";
+
+/**
+ * El ciclo de cobro de la membresía (2026-12-17). **Es independiente de la pasarela**: quien cobra (Stripe, Fintoc o una
+ * transferencia registrada a mano) solo le avisa a este servicio «pagó» o «falló», y de ahí sale todo: el estado de la
+ * clínica, los avisos y qué se apaga. Las reglas de plazos viven en `billing-rules.ts`.
+ *
+ * - `pago_fallido`: todo sigue funcionando, con avisos.
+ * - `suspendida` (día 7): se apaga lo que INICIA la clínica (`listOutreachClinics()`); el asistente sigue contestando.
+ * - `inactiva` (día 14): `Clinic.active` pasa a false. Al pagar se revierte, **solo si la inactivamos nosotros**.
+ *
+ * Todo evento de la pasarela es idempotente (`BillingEvent.providerEventId` único): un webhook repetido no se aplica dos veces.
+ * **Nada de esto guarda datos de tarjeta ni de cuenta.**
+ */
+
+export interface BillingEventMeta {
+  /** El id del evento en la pasarela. Sin él (un pago manual) no hay idempotencia por id. */
+  providerEventId?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  now?: Date;
+}
+
+export type BillingResult =
+  | { ok: true; state: ClinicBillingState; duplicate?: false }
+  | { ok: true; duplicate: true; state: ClinicBillingState }
+  | { ok: false; reason: "clinica_no_encontrada" | "no_facturable" };
+
+/** Registra el evento; devuelve false si ese `providerEventId` ya se había aplicado. */
+async function registerEvent(
+  tx: Prisma.TransactionClient,
+  clinicId: string,
+  kind: string,
+  meta: BillingEventMeta,
+  details?: Prisma.InputJsonValue
+): Promise<boolean> {
+  try {
+    await tx.billingEvent.create({
+      data: {
+        clinicId,
+        kind,
+        providerEventId: meta.providerEventId ?? null,
+        amount: meta.amount ?? null,
+        currency: meta.currency ?? null,
+        details: details ?? Prisma.JsonNull,
+      },
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+    throw error;
+  }
+}
+
+async function loadClinic(clinicId: string) {
+  return prisma.clinic.findUnique({
+    where: { id: clinicId },
+    select: { id: true, name: true, email: true, active: true, membershipPricing: true, billing: true },
+  });
+}
+
+/** Un cobro falló. Arranca (o continúa) la racha: de `firstFailureAt` se cuentan los plazos. */
+export async function recordPaymentFailed(clinicId: string, meta: BillingEventMeta = {}, provider?: string): Promise<BillingResult> {
+  const now = meta.now ?? new Date();
+  const clinic = await loadClinic(clinicId);
+  if (!clinic) return { ok: false, reason: "clinica_no_encontrada" };
+  if (!isBillable(clinic)) return { ok: false, reason: "no_facturable" };
+
+  const result = await prisma.$transaction(async (tx) => {
+    if (!(await registerEvent(tx, clinicId, "pago_fallido", meta))) {
+      return { duplicate: true as const, state: clinic.billing?.state ?? ("sin_cobro" as ClinicBillingState) };
+    }
+    const actual = clinic.billing;
+    // Una clínica ya suspendida o inactiva no «vuelve» a pago_fallido: la racha sigue donde estaba.
+    const state: ClinicBillingState = actual && (actual.state === "suspendida" || actual.state === "inactiva") ? actual.state : "pago_fallido";
+    await tx.clinicBilling.upsert({
+      where: { clinicId },
+      create: { clinicId, provider: provider ?? null, state, firstFailureAt: now, lastFailureAt: now, failureCount: 1 },
+      update: {
+        state,
+        firstFailureAt: actual?.firstFailureAt ?? now,
+        lastFailureAt: now,
+        failureCount: { increment: 1 },
+        ...(provider ? { provider } : {}),
+      },
+    });
+    return { duplicate: false as const, state };
+  });
+
+  if (result.duplicate) return { ok: true, duplicate: true, state: result.state };
+  await processClinicDunning(clinicId, now);
+  const actualizada = await prisma.clinicBilling.findUnique({ where: { clinicId }, select: { state: true } });
+  return { ok: true, state: actualizada?.state ?? result.state };
+}
+
+/**
+ * Un cobro salió (o se registró un pago manual). Limpia la racha y **deshace lo que apagamos**: si la clínica estaba
+ * inactiva por falta de pago, vuelve a estar activa; si estaba suspendida, se le devuelven los mensajes.
+ */
+export async function recordPaymentSucceeded(
+  clinicId: string,
+  meta: BillingEventMeta & {
+    paidThrough?: Date | null;
+    provider?: string;
+    providerCustomerId?: string | null;
+    providerSubscriptionId?: string | null;
+    cardBrand?: string | null;
+    cardLast4?: string | null;
+    /** Quién lo registró, si fue una persona (un pago manual). */
+    byUserId?: string | null;
+  } = {}
+): Promise<BillingResult> {
+  const clinic = await loadClinic(clinicId);
+  if (!clinic) return { ok: false, reason: "clinica_no_encontrada" };
+  if (!isBillable(clinic)) return { ok: false, reason: "no_facturable" };
+  const eraInactivaPorNosotros = !!clinic.billing?.inactivatedAt;
+  const estabaEn = clinic.billing?.state ?? "sin_cobro";
+
+  const duplicado = await prisma.$transaction(async (tx) => {
+    const kind = meta.provider === "manual" ? "pago_manual" : "pago_exitoso";
+    if (!(await registerEvent(tx, clinicId, kind, meta, meta.byUserId ? { registradoPor: meta.byUserId } : undefined))) return true;
+    const datos = {
+      state: "al_corriente" as ClinicBillingState,
+      firstFailureAt: null,
+      lastFailureAt: null,
+      failureCount: 0,
+      suspendedAt: null,
+      inactivatedAt: null,
+      lastNoticeStage: null,
+      ...(meta.paidThrough !== undefined ? { paidThrough: meta.paidThrough } : {}),
+      ...(meta.provider ? { provider: meta.provider } : {}),
+      ...(meta.providerCustomerId !== undefined ? { providerCustomerId: meta.providerCustomerId } : {}),
+      ...(meta.providerSubscriptionId !== undefined ? { providerSubscriptionId: meta.providerSubscriptionId } : {}),
+      ...(meta.cardBrand !== undefined ? { cardBrand: meta.cardBrand } : {}),
+      ...(meta.cardLast4 !== undefined ? { cardLast4: meta.cardLast4 } : {}),
+    };
+    await tx.clinicBilling.upsert({ where: { clinicId }, create: { clinicId, ...datos }, update: datos });
+    if (eraInactivaPorNosotros) {
+      await tx.clinic.update({ where: { id: clinicId }, data: { active: true } });
+      await registerEvent(tx, clinicId, "reactivacion", {}, { motivo: "pago" });
+    }
+    return false;
+  });
+
+  if (duplicado) return { ok: true, duplicate: true, state: clinic.billing?.state ?? "sin_cobro" };
+  if (eraInactivaPorNosotros || estabaEn === "suspendida" || estabaEn === "pago_fallido") {
+    await recordSystemAudit({
+      origin: meta.byUserId ? "panel" : "sistema",
+      userId: meta.byUserId ?? null,
+      clinicId,
+      action: "billing.recovered",
+      resourceType: "ClinicBilling",
+      resourceId: clinic.billing?.id ?? clinicId,
+      details: { desde: estabaEn, reactivada: eraInactivaPorNosotros },
+    });
+  }
+  return { ok: true, state: "al_corriente" };
+}
+
+export interface DunningDeps {
+  sendNotice: typeof sendBillingNoticeEmail;
+  listAdminEmails: () => Promise<string[]>;
+}
+
+const defaultDeps: DunningDeps = { sendNotice: sendBillingNoticeEmail, listAdminEmails: listPlatformAdminEmails };
+
+/**
+ * Lleva a una clínica con un cobro fallido al estado que le corresponde por el tiempo transcurrido (suspender, inactivar) y
+ * manda el aviso que toque. Se llama al fallar un cobro y desde el job diario; es seguro repetirla.
+ */
+export async function processClinicDunning(clinicId: string, now = new Date(), deps: DunningDeps = defaultDeps): Promise<void> {
+  const clinic = await loadClinic(clinicId);
+  const billing = clinic?.billing;
+  if (!clinic || !billing || !billing.firstFailureAt || !isBillable(clinic)) return;
+  if (billing.state === "al_corriente" || billing.state === "sin_cobro") return;
+
+  const objetivo = dunningStateFor(billing.firstFailureAt, now);
+  let estado: ClinicBillingState = billing.state;
+
+  if (objetivo === "suspendida" && estado === "pago_fallido") {
+    await prisma.$transaction(async (tx) => {
+      await tx.clinicBilling.update({ where: { clinicId }, data: { state: "suspendida", suspendedAt: now } });
+      await registerEvent(tx, clinicId, "suspension", {}, { dias: "7" });
+    });
+    estado = "suspendida";
+    await auditar(clinic.id, billing.id, "billing.suspend");
+  }
+  if (objetivo === "inactiva" && estado !== "inactiva") {
+    await prisma.$transaction(async (tx) => {
+      await tx.clinicBilling.update({
+        where: { clinicId },
+        data: { state: "inactiva", suspendedAt: billing.suspendedAt ?? now, inactivatedAt: now },
+      });
+      // Solo la desactivamos si estaba activa: una clínica dada de baja por otro motivo no se toca ni se «reactiva» después.
+      if (clinic.active) await tx.clinic.update({ where: { id: clinicId }, data: { active: false } });
+      else await tx.clinicBilling.update({ where: { clinicId }, data: { inactivatedAt: null } });
+      await registerEvent(tx, clinicId, "inactivacion", {}, { dias: "14" });
+    });
+    estado = "inactiva";
+    await auditar(clinic.id, billing.id, "billing.inactivate");
+  }
+
+  const aviso = noticeDue(billing.firstFailureAt, billing.lastNoticeStage, now);
+  if (aviso) await sendNotice(clinic, aviso, billing.firstFailureAt, now, deps);
+  void estado;
+}
+
+async function auditar(clinicId: string, billingId: string, action: string) {
+  await recordSystemAudit({ origin: "sistema", clinicId, action, resourceType: "ClinicBilling", resourceId: billingId });
+}
+
+async function sendNotice(
+  clinic: { id: string; name: string; email: string },
+  stage: NoticeStage,
+  firstFailureAt: Date,
+  now: Date,
+  deps: DunningDeps
+) {
+  try {
+    const admins = await deps.listAdminEmails();
+    await deps.sendNotice({
+      clinicName: clinic.name,
+      to: [clinic.email],
+      cc: admins,
+      stage,
+      diasParaElCorte: daysToNextCut(firstFailureAt, now),
+      billingUrl: `${env.frontendUrl}/app/settings`,
+    });
+    // Solo se marca avisado si el correo salió: un SMTP caído se reintenta en la siguiente pasada.
+    await prisma.clinicBilling.update({ where: { clinicId: clinic.id }, data: { lastNoticeStage: stage } });
+    await registerNotice(clinic.id, stage);
+  } catch (error) {
+    console.error(`No se pudo mandar el aviso de cobro (${stage}) a la clínica ${clinic.id}:`, describeError(error));
+    await recordSystemEvent({
+      kind: SYSTEM_EVENT_KINDS.CORREO_ENVIO,
+      clinicId: clinic.id,
+      message: `Aviso de cobro (${stage}) no enviado: ${describeError(error)}`,
+    });
+  }
+}
+
+async function registerNotice(clinicId: string, stage: NoticeStage) {
+  await prisma.billingEvent.create({ data: { clinicId, kind: "aviso", details: { etapa: stage } } });
+}
+
+/** El job diario: avanza todas las clínicas con un cobro fallido. Una clínica con problemas no frena a las demás. */
+export async function advanceAllDunning(now = new Date(), deps: DunningDeps = defaultDeps): Promise<number> {
+  const pendientes = await prisma.clinicBilling.findMany({
+    where: { state: { in: ["pago_fallido", "suspendida", "inactiva"] }, firstFailureAt: { not: null } },
+    select: { clinicId: true },
+  });
+  let procesadas = 0;
+  for (const { clinicId } of pendientes) {
+    try {
+      await processClinicDunning(clinicId, now, deps);
+      procesadas++;
+    } catch (error) {
+      console.error(`Error avanzando el cobro de la clínica ${clinicId}:`, describeError(error));
+    }
+  }
+  return procesadas;
+}

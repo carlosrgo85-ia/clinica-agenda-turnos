@@ -1354,3 +1354,17 @@ cambia su cobertura a **Auto**.
 | RG-04 | Buscar en la respuesta o en la pantalla nombres o teléfonos de pacientes | No hay ninguno: solo conteos |
 | RG-05 | Auditoría (plataforma) | Queda «Vio el resumen del grupo de clínicas», con fechas y cantidad de sedes, sin cifras |
 | RG-06 | Doctor con el mismo calendario personal en dos clínicas SIN vincular | La cita de una aparece como bloqueo (solo horario) en la otra |
+
+
+## Cobro de la membresía (CB)
+
+| Caso | Qué se hace | Resultado esperado |
+|---|---|---|
+| CB-01 | Detalle de una clínica con precio → «Cobro de la membresía» | Muestra «Sin cobro automático», el monto sin IVA y que es cobrable; una exonerada o sin precio dice que no entra al ciclo |
+| CB-02 | «Registrar un pago» (con o sin fecha e importe) | Queda «Al corriente», el pago figura en los últimos hechos como «registrado a mano» |
+| CB-03 | Simular un cobro fallido (por tests o en la base) | «Pago fallido»; todo sigue funcionando; llega un correo a la clínica con copia a los administradores |
+| CB-04 | Pasados 7 días del primer fallo, corre el job | «Mensajes automáticos suspendidos»: no salen recordatorios ni seguimientos; el asistente sigue contestando por WhatsApp |
+| CB-05 | Pasados 14 días | La clínica queda inactiva; el asistente deja de contestar |
+| CB-06 | Registrar un pago a una clínica suspendida o inactiva por falta de pago | Vuelve a «Al corriente» y a estar activa; una clínica dada de baja por otro motivo NO se reactiva |
+| CB-07 | En el panel de la clínica con el pago fallido | Aparece el aviso «pago pendiente» (advertencia; bloqueante si está suspendida o inactiva) |
+| CB-08 | El mismo evento de la pasarela llega dos veces | Se aplica una sola vez |

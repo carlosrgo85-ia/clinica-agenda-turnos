@@ -6,6 +6,7 @@ import { scheduleCalendarSync } from "./jobs/calendar-sync";
 import { scheduleConfigAlerts } from "./jobs/config-alerts";
 import { scheduleInboundSweeper } from "./jobs/inbound-sweeper";
 import { scheduleCalendarAccessAlerts } from "./jobs/calendar-access-alerts";
+import { scheduleBillingDunning } from "./jobs/billing-dunning";
 import { scheduleSecretExpiryAlerts } from "./jobs/secret-expiry-alerts";
 import { scheduleGoogleOAuthHealth } from "./jobs/google-oauth-health";
 import { scheduleSystemEventsCleanup } from "./jobs/system-events-cleanup";
@@ -54,6 +55,7 @@ scheduleCalendarSync(); // importa bloqueos de Calendar → Postgres, cada 15'
 scheduleConfigAlerts(); // avisa a las clínicas sin horario de atención cargado
 scheduleInboundSweeper(); // rescata mensajes que dejó colgando una instancia caída
 scheduleCalendarAccessAlerts(); // avisa a las clínicas que hay que reconectar un calendario revocado
+scheduleBillingDunning(); // cobro de la membresía: suspende a los 7 días sin pago, inactiva a los 14 y avisa
 scheduleSecretExpiryAlerts(); // avisa a los admins de plataforma que vence un secreto
 scheduleGoogleOAuthHealth(); // verifica contra Google que la app de OAuth de la plataforma siga valiendo
 scheduleSystemEventsCleanup(); // borra los eventos de monitoreo que pasaron la retención

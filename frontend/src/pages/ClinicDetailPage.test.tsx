@@ -75,6 +75,24 @@ function membresia(over: Record<string, unknown> = {}) {
   };
 }
 
+function cobro(over: Record<string, unknown> = {}) {
+  return {
+    cobrable: true,
+    estado: "al_corriente",
+    proveedor: "stripe",
+    tarjeta: { marca: "visa", ultimos4: "4242" },
+    pagadoHasta: "2026-12-31T00:00:00.000Z",
+    primerFalloEn: null,
+    fallos: 0,
+    suspendidaEn: null,
+    inactivadaEn: null,
+    proximoCorteEnDias: null,
+    monto: { importe: 800, moneda: "MXN", periodo: "mensual" },
+    eventos: [{ id: "e1", tipo: "pago_exitoso", en: "2026-12-01T10:00:00.000Z", importe: 800, moneda: "MXN" }],
+    ...over,
+  };
+}
+
 const edita = usuario({ clinicId: null, permissions: ["clinicas.ver", "clinicas.editar"] });
 const soloVer = usuario({ clinicId: null, permissions: ["clinicas.ver"] });
 
@@ -87,6 +105,7 @@ function rutas(extra: Record<string, unknown> = {}, c: Record<string, unknown> =
     "GET /platform/plans/:plan/prices": { filas: [] },
     "GET /platform/titles": [{ id: "t1", name: "Dra.", active: true }, { id: "t2", name: "Lic.", active: true }, { id: "t3", name: "Viejo", active: false }],
     "GET /platform/clinics/c1/titles": { habilitados: ["t1"] },
+    "GET /platform/clinics/c1/billing": cobro(),
     "GET /platform/clinics/c1/voice-status": { enabled: false, speechConfigured: false, speechProblem: null, planIncludes: false, planName: "Plus", missing: ["Google Speech no está configurado en el servidor"] },
     ...extra,
   } as never;
@@ -527,6 +546,56 @@ describe("Detalle de la clínica (plataforma)", () => {
       const { user } = abrir(edita, { "GET /platform/clinics/c1/whatsapp/number-status": { status: 502, body: { error: "Meta no responde" } } });
       await user.click(await screen.findByRole("button", { name: "Consultar en Meta" }));
       expect(await screen.findByText("Meta no responde")).toBeInTheDocument();
+    });
+  });
+
+  describe("cobro de la membresía", () => {
+    it("muestra el estado, la tarjeta (solo marca y últimos 4) y los últimos hechos", async () => {
+      abrir();
+      expect(await screen.findByText("Al corriente")).toBeInTheDocument();
+      expect(screen.getByText(/visa terminada en 4242/)).toBeInTheDocument();
+      expect(screen.getByText(/800 MXN \(mensual, sin IVA\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Pago recibido/)).toBeInTheDocument();
+    });
+
+    it("una clínica con el pago fallido explica qué pasa y cuántos días faltan", async () => {
+      abrir(edita, {
+        "GET /platform/clinics/c1/billing": cobro({ estado: "pago_fallido", primerFalloEn: "2026-12-10T10:00:00.000Z", fallos: 2, proximoCorteEnDias: 4 }),
+      });
+      expect(await screen.findByText("Pago fallido (en reintentos)")).toBeInTheDocument();
+      expect(screen.getByText(/2 intento\(s\) fallido\(s\)/)).toBeInTheDocument();
+      expect(screen.getByText("En 4 día(s)")).toBeInTheDocument();
+    });
+
+    it("suspendida e inactiva dicen qué dejó de funcionar", async () => {
+      abrir(edita, { "GET /platform/clinics/c1/billing": cobro({ estado: "suspendida", proximoCorteEnDias: 3 }) });
+      expect(await screen.findByText(/No salen recordatorios, seguimientos ni avisos de la clínica; el asistente sigue contestando/)).toBeInTheDocument();
+    });
+
+    it("una clínica exonerada o sin precio no entra al ciclo", async () => {
+      abrir(edita, { "GET /platform/clinics/c1/billing": cobro({ cobrable: false, estado: "sin_cobro" }) });
+      expect(await screen.findByText(/no tiene un precio que cobrar/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Registrar un pago" })).not.toBeInTheDocument();
+    });
+
+    it("registrar un pago a mano manda el importe y recarga el estado", async () => {
+      const { api, user } = abrir(edita, { "POST /platform/clinics/c1/billing/payment": { estado: "al_corriente" } });
+      await user.type(await screen.findByLabelText("Importe (opcional)"), "800");
+      await user.click(screen.getByRole("button", { name: "Registrar un pago" }));
+      expect(await screen.findByText("Pago registrado.")).toBeInTheDocument();
+      expect(api.de("POST /platform/clinics/c1/billing/payment")[0].cuerpo).toEqual({ paidThrough: null, amount: 800 });
+      expect(api.de("GET /platform/clinics/c1/billing").length).toBeGreaterThan(1);
+    });
+
+    it("quien solo puede ver no tiene el botón de registrar un pago", async () => {
+      abrir(soloVer);
+      await screen.findByText("Al corriente");
+      expect(screen.queryByRole("button", { name: "Registrar un pago" })).not.toBeInTheDocument();
+    });
+
+    it("si la API falla lo muestra", async () => {
+      abrir(edita, { "GET /platform/clinics/c1/billing": { status: 500, body: { error: "Base caída" } } });
+      expect(await screen.findByText("Base caída")).toBeInTheDocument();
     });
   });
 

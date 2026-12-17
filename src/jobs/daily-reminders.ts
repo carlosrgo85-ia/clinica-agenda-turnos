@@ -5,7 +5,7 @@ import {
   sendTemplateMessage,
   type ClinicWhatsAppCreds,
 } from "../services/whatsapp";
-import { listActiveClinics } from "../repositories/clinics.repository";
+import { excludeOutreachSuspended, listActiveClinics } from "../repositories/clinics.repository";
 import { SANDBOX_PATIENT_FILTER } from "../services/sandbox-phone";
 import { rememberTemplateSent } from "../services/template-history";
 import { sendPatientReminderEmail } from "../services/email";
@@ -51,7 +51,7 @@ export async function runReminderRound(params: {
   now?: Date;
 }): Promise<void> {
   try {
-    const clinics = (await listActiveClinics()).filter((c) => params.appliesTo?.(c) ?? true);
+    const clinics = (await excludeOutreachSuspended(await listActiveClinics())).filter((c) => params.appliesTo?.(c) ?? true);
     for (const clinic of clinics) {
       try {
         await sendRemindersForWindow(

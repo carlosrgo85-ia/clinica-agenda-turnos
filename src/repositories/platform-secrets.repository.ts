@@ -121,11 +121,11 @@ export async function markSecretReminded(key: string, today: string): Promise<vo
 /**
  * A quién se le avisa: los administradores de la plataforma (usuarios sin
  * clínica). No es el mail de ninguna clínica: el secreto es de la plataforma
- * y quien lo tiene que renovar es quien la opera.
+ * y quien lo tiene que renovar es quien la opera. **Sin `groupId`**: un usuario de grupo también tiene `clinicId` null y no es de plataforma.
  */
 export async function listPlatformAdminEmails(): Promise<string[]> {
   const users = await prisma.user.findMany({
-    where: { clinicId: null, active: true },
+    where: { clinicId: null, groupId: null, active: true },
     select: { email: true },
     orderBy: { email: "asc" },
   });

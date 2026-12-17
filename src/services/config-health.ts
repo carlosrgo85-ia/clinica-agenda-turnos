@@ -2,6 +2,7 @@ import { prisma } from "../db/client";
 import { suggestCountryFromTimezone } from "../data/holidays";
 import { isSupportedCountry, supportedCountries } from "../repositories/countries.repository";
 import { pendingHolidaysByYear } from "./holidays";
+import { daysToNextCut } from "./billing-rules";
 
 /**
  * Qué le falta configurar a una clínica.
@@ -18,6 +19,7 @@ export type ConfigIssueCode =
   | "sin_pais_configurado"
   | "sin_calendario_enlazado"
   | "calendario_revocado"
+  | "pago_pendiente"
   | "sin_destinatario_de_urgencias"
   | "profesional_sin_servicios"
   | "servicio_sin_profesional"
@@ -192,6 +194,28 @@ export async function getConfigHealth(
       mensaje: `El acceso al calendario fue revocado (${revocadas.join(", ")}). Hasta que se reconecte, el asistente no ve los horarios ocupados y puede ofrecer uno encima de otro compromiso.`,
       accion: "Reconectar la cuenta desde Calendarios.",
       datos: { cuentas: revocadas },
+    });
+  }
+
+  // 4 bis. El cobro de la membresía (`services/billing.ts`): con un pago fallido la clínica tiene que enterarse en su propio panel,
+  // no solo por correo. Solo avisa; la suspensión y la inactivación las decide el tiempo (`billing-rules.ts`).
+  const cobro = await prisma.clinicBilling.findUnique({
+    where: { clinicId },
+    select: { state: true, firstFailureAt: true },
+  });
+  if (cobro && (cobro.state === "pago_fallido" || cobro.state === "suspendida" || cobro.state === "inactiva")) {
+    const faltan = cobro.firstFailureAt ? daysToNextCut(cobro.firstFailureAt, new Date()) : null;
+    issues.push({
+      code: "pago_pendiente",
+      severidad: cobro.state === "pago_fallido" ? "advertencia" : "bloqueante",
+      mensaje:
+        cobro.state === "pago_fallido"
+          ? `No pudimos cobrar la membresía de Pontic. Se reintenta automáticamente${faltan !== null ? `; en ${faltan} día(s) se suspenden los mensajes automáticos` : ""}.`
+          : cobro.state === "suspendida"
+            ? `La membresía sigue sin pagarse: se suspendieron los mensajes automáticos (recordatorios, seguimientos y avisos)${faltan !== null ? `; en ${faltan} día(s) la clínica queda inactiva` : ""}. El asistente sigue contestando.`
+            : "La clínica está inactiva por falta de pago: el asistente no contesta a los pacientes.",
+      accion: "Actualizar la tarjeta o regularizar el pago con quien administra la plataforma.",
+      datos: { estado: cobro.state, diasParaElCorte: faltan },
     });
   }
 

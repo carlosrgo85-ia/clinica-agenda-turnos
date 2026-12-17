@@ -8,7 +8,7 @@ import {
   type WaitlistPromptEntry,
   type WaitlistPromptOffer,
 } from "../prompts/waitlist-context";
-import { appendConversationMessage } from "../repositories/clinics.repository";
+import { appendConversationMessage, clinicMayInitiateMessages } from "../repositories/clinics.repository";
 import { recordSystemAudit } from "./audit";
 import { findSlotsForPatient } from "./availability-slots";
 import { findServiceInCatalog } from "./catalog";
@@ -536,6 +536,8 @@ export async function onSlotFreed(
 
     const clinic = await prisma.clinic.findUnique({ where: { id: params.clinicId } });
     if (!clinic || !clinic.active || !clinic.waitlistOffersEnabled) return { ofrecidos: 0, motivo: "apagado" };
+    // Suspendida por falta de pago: no se le escribe a nadie por iniciativa de la clínica.
+    if (!(await clinicMayInitiateMessages(clinic.id))) return { ofrecidos: 0, motivo: "apagado" };
 
     const hoy = clinicDateKey(now, clinic.timezone);
     const candidatos = await prisma.waitlistEntry.findMany({

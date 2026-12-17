@@ -1,6 +1,6 @@
 import { PLAN_FEATURES, planIncludes } from "../config/plan-features";
 import { prisma } from "../db/client";
-import { appendConversationMessage, listActiveClinics } from "../repositories/clinics.repository";
+import { appendConversationMessage, excludeOutreachSuspended, listActiveClinics } from "../repositories/clinics.repository";
 import { recordSystemAudit } from "../services/audit";
 import { closeLead } from "../services/campaigns";
 import { sanitizeTemplateParam } from "../services/next-visit";
@@ -73,7 +73,7 @@ export async function runCampaignFollowUp(
   deps: CampaignFollowUpDeps = defaultDeps,
   options?: { clinicIds?: string[] }
 ): Promise<number> {
-  const clinics = await listActiveClinics();
+  const clinics = await excludeOutreachSuspended(await listActiveClinics());
   let enviados = 0;
 
   for (const clinic of clinics) {

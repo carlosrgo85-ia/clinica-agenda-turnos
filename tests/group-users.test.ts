@@ -7,6 +7,7 @@ import { prisma } from "../src/db/client";
 import { platformRouter } from "../src/routes/platform";
 import { hashPassword, SESSION_COOKIE_NAME, signSession } from "../src/services/auth";
 import { ensureGroupAdminRole } from "../src/services/clinic-groups";
+import { listPlatformAdminEmails } from "../src/repositories/platform-secrets.repository";
 
 const enviados = vi.hoisted(() => ({ lista: [] as { toEmail: string }[], falla: false }));
 vi.mock("../src/services/email", async (importOriginal) => ({
@@ -168,5 +169,16 @@ describe("activar y desactivar", () => {
     expect((await llamar("PUT", `/groups/${g1.id}/users/${u.id}`, cookie, { active: "no" })).status).toBe(400);
     expect((await llamar("PUT", `/groups/${g2.id}/users/${u.id}`, cookie, { active: false })).status).toBe(404);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).active).toBe(true);
+  });
+});
+
+describe("avisos de plataforma", () => {
+  it("un usuario de grupo (clinicId null) NO recibe los avisos de los administradores de la plataforma", async () => {
+    const g = await grupo();
+    const deGrupo = await usuarioDeGrupo(g.id, true);
+    await superAdmin();
+    const correos = await listPlatformAdminEmails();
+    expect(correos).not.toContain(deGrupo.email);
+    expect(correos.length).toBeGreaterThan(0);
   });
 });

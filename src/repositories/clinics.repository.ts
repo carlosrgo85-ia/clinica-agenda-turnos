@@ -34,6 +34,29 @@ export function listActiveClinics() {
 }
 
 /**
+ * Saca a las clínicas **suspendidas por falta de pago** (`ClinicBilling.state = suspendida`): a esas se les apaga todo
+ * lo que INICIA la clínica (recordatorios, seguimientos, avisos). Lo usan los jobs que le escriben a un paciente; el
+ * sync de calendario y el reporte siguen con `listActiveClinics()` (apagarlos dejaría bloqueos viejos y el asistente
+ * podría agendar encima de algo ocupado). Una clínica inactiva ya no sale de `listActiveClinics()`.
+ */
+export async function excludeOutreachSuspended<T extends { id: string }>(clinics: T[]): Promise<T[]> {
+  if (clinics.length === 0) return clinics;
+  const suspendidas = await prisma.clinicBilling.findMany({
+    where: { clinicId: { in: clinics.map((c) => c.id) }, state: "suspendida" },
+    select: { clinicId: true },
+  });
+  if (suspendidas.length === 0) return clinics;
+  const fuera = new Set(suspendidas.map((b) => b.clinicId));
+  return clinics.filter((c) => !fuera.has(c.id));
+}
+
+/** ¿Se le pueden mandar mensajes por iniciativa de esta clínica? (false si está suspendida por falta de pago). */
+export async function clinicMayInitiateMessages(clinicId: string): Promise<boolean> {
+  const b = await prisma.clinicBilling.findUnique({ where: { clinicId }, select: { state: true } });
+  return b?.state !== "suspendida" && b?.state !== "inactiva";
+}
+
+/**
  * Saca el token de WhatsApp de una clínica antes de que salga hacia afuera.
  *
  * Va acá y no en la ruta a propósito: lo que devuelven `listAllClinics()` y

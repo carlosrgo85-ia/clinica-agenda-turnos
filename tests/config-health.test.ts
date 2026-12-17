@@ -326,6 +326,41 @@ describe("salud de configuración", () => {
   });
 });
 
+describe("pago de la membresía en la salud de configuración", () => {
+  const codigos = async (id: string) => (await getConfigHealth(id)).issues.map((i) => i.code);
+  const cobro = async (clinicId: string, state: "al_corriente" | "pago_fallido" | "suspendida" | "inactiva") =>
+    prisma.clinicBilling.upsert({
+      where: { clinicId },
+      create: { clinicId, state, firstFailureAt: new Date(Date.now() - 8 * 86400_000) },
+      update: { state, firstFailureAt: new Date(Date.now() - 8 * 86400_000) },
+    });
+
+  it("al corriente o sin cobro no avisa nada", async () => {
+    const c = await crearClinica();
+    expect(await codigos(c.id)).not.toContain("pago_pendiente");
+    await cobro(c.id, "al_corriente");
+    expect(await codigos(c.id)).not.toContain("pago_pendiente");
+  });
+
+  it("con el pago fallido es una advertencia; suspendida o inactiva, bloqueante", async () => {
+    const c = await crearClinica();
+    const sev = async () => (await getConfigHealth(c.id)).issues.find((i) => i.code === "pago_pendiente")?.severidad;
+    await cobro(c.id, "pago_fallido");
+    expect(await sev()).toBe("advertencia");
+    await cobro(c.id, "suspendida");
+    expect(await sev()).toBe("bloqueante");
+    await cobro(c.id, "inactiva");
+    expect(await sev()).toBe("bloqueante");
+  });
+
+  it("dice cuántos días faltan para el siguiente corte", async () => {
+    const c = await crearClinica();
+    await cobro(c.id, "suspendida"); // 8 días desde el primer fallo: faltan 6 para inactivarse
+    const aviso = (await getConfigHealth(c.id)).issues.find((i) => i.code === "pago_pendiente")!;
+    expect(aviso.mensaje).toMatch(/en 6 día\(s\) la clínica queda inactiva/);
+  });
+});
+
 describe("aviso de feriados pendientes", () => {
   it("no avisa si no quedan feriados por cargar", async () => {
     const clinic = await crearClinica();

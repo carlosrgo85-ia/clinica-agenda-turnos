@@ -3,7 +3,7 @@ import { recordAppointmentEvent } from "../services/appointment-events";
 import { prisma } from "../db/client";
 import { clinicWhatsAppCreds, sendTemplateMessage } from "../services/whatsapp";
 import { PLAN_FEATURES } from "../config/plan-features";
-import { listActiveClinics } from "../repositories/clinics.repository";
+import { excludeOutreachSuspended, listActiveClinics } from "../repositories/clinics.repository";
 import { updatePatientStage } from "../repositories/patients.repository";
 import { rememberTemplateSent } from "../services/template-history";
 import { SANDBOX_PATIENT_FILTER } from "../services/sandbox-phone";
@@ -41,7 +41,7 @@ export async function runPostVisitFollowUp(
   options?: { clinicIds?: string[] }
 ): Promise<void> {
   try {
-    const clinics = (await listActiveClinics()).filter(
+    const clinics = (await excludeOutreachSuspended(await listActiveClinics())).filter(
       (c) => !options?.clinicIds || options.clinicIds.includes(c.id)
     );
 

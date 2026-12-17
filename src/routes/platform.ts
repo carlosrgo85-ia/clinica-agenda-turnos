@@ -90,6 +90,8 @@ import {
   updateGroup,
 } from "../services/clinic-groups";
 import { trySendUserInvitation } from "../services/invitations";
+import { recordPaymentSucceeded } from "../services/billing";
+import { daysToNextCut, isBillable } from "../services/billing-rules";
 import { fetchGoogleBusinessData } from "../services/google-places";
 import {
   WorkingHoursValidationError,
@@ -1253,6 +1255,67 @@ platformRouter.post("/groups/:groupId/users", requirePermission(PERMISSIONS.CLIN
   const invitacionEnviada = await trySendUserInvitation(user, null);
   enrichAudit(res, { resourceId: user.id, details: { grupo: group.id } });
   res.status(201).json({ ...user, invitacionEnviada });
+});
+
+/**
+ * Cobro de la membresía de una clínica (2026-12-17): estado del ciclo, últimos eventos y registrar un pago a mano
+ * (una clínica que paga por transferencia, o regularizar una suspendida). **Nunca devuelve datos de tarjeta**: solo
+ * la marca y los últimos 4 dígitos que guarda la pasarela. Ver `services/billing.ts`.
+ */
+platformRouter.get("/clinics/:id/billing", requirePermission(PERMISSIONS.CLINICAS_VER), async (req, res) => {
+  const clinic = await prisma.clinic.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, active: true, membershipPricing: true, membershipCost: true, membershipCurrency: true, membershipBillingPeriod: true },
+  });
+  if (!clinic) {
+    res.status(404).json({ error: "Clínica no encontrada" });
+    return;
+  }
+  const [billing, eventos] = await Promise.all([
+    prisma.clinicBilling.findUnique({ where: { clinicId: clinic.id } }),
+    prisma.billingEvent.findMany({ where: { clinicId: clinic.id }, orderBy: { createdAt: "desc" }, take: 20 }),
+  ]);
+  res.json({
+    cobrable: isBillable(clinic),
+    estado: billing?.state ?? "sin_cobro",
+    proveedor: billing?.provider ?? null,
+    tarjeta: billing?.cardLast4 ? { marca: billing.cardBrand, ultimos4: billing.cardLast4 } : null,
+    pagadoHasta: billing?.paidThrough ?? null,
+    primerFalloEn: billing?.firstFailureAt ?? null,
+    fallos: billing?.failureCount ?? 0,
+    suspendidaEn: billing?.suspendedAt ?? null,
+    inactivadaEn: billing?.inactivatedAt ?? null,
+    proximoCorteEnDias: billing?.firstFailureAt ? daysToNextCut(billing.firstFailureAt, new Date()) : null,
+    monto: clinic.membershipCost ? { importe: Number(clinic.membershipCost), moneda: clinic.membershipCurrency, periodo: clinic.membershipBillingPeriod } : null,
+    eventos: eventos.map((e) => ({ id: e.id, tipo: e.kind, en: e.createdAt, importe: e.amount ? Number(e.amount) : null, moneda: e.currency })),
+  });
+});
+
+platformRouter.post("/clinics/:id/billing/payment", requirePermission(PERMISSIONS.CLINICAS_EDITAR), async (req, res) => {
+  const { paidThrough, amount } = req.body ?? {};
+  const hasta = paidThrough === undefined || paidThrough === null || paidThrough === "" ? null : new Date(paidThrough);
+  if (hasta && Number.isNaN(hasta.getTime())) {
+    res.status(400).json({ error: "La fecha «pagado hasta» no es válida." });
+    return;
+  }
+  if (amount !== undefined && amount !== null && (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0)) {
+    res.status(400).json({ error: "El importe tiene que ser un número mayor a cero." });
+    return;
+  }
+  const r = await recordPaymentSucceeded(req.params.id, {
+    provider: "manual",
+    paidThrough: hasta,
+    amount: amount ?? null,
+    byUserId: req.user!.id,
+  });
+  if (!r.ok) {
+    res.status(r.reason === "clinica_no_encontrada" ? 404 : 409).json({
+      error: r.reason === "clinica_no_encontrada" ? "Clínica no encontrada" : "Esta clínica no tiene un precio que cobrar (exonerada o sin precio).",
+    });
+    return;
+  }
+  enrichAudit(res, { resourceId: req.params.id });
+  res.json({ estado: r.state });
 });
 
 /** Reenviar la invitación a un usuario del grupo que todavía no eligió su contraseña. */

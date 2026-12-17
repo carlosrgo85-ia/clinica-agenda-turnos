@@ -175,7 +175,7 @@ alcanzaba para mandar WhatsApps en su nombre.
 ## Dos procesos: servidor web y worker de tareas programadas
 
 `src/index.ts` es **solo** Express (webhook, dashboard, OAuth, la SPA).
-`src/worker.ts` es el que programa los quince crons, y **tiene que haber una
+`src/worker.ts` es el que programa los crons, y **tiene que haber una
 sola instancia corriendo**.
 
 Antes los crons se programaban adentro del callback de `app.listen()`, así
@@ -2125,6 +2125,20 @@ apagado, así que se avisa antes.
   eterno aun en una plataforma que no usa Outlook.
 - **Sin fecha registrada no hay aviso posible.** La pantalla lo marca como
   "Sin registrar": hay que cargar la fecha al crear el secreto en Entra ID.
+
+## Cobro de la membresía: ciclo de pago, reintentos y suspensión (2026-12-17)
+
+**Qué hay construido (el núcleo, sin pasarela todavía).** `ClinicBilling` (estado y ciclo de cada clínica) y `BillingEvent` (historial, solo se agrega, sin FK a `Clinic`). `services/billing.ts` es **independiente de la pasarela**: quien cobre (Stripe, Fintoc o una transferencia registrada a mano) solo le avisa `recordPaymentFailed()` / `recordPaymentSucceeded()`, **idempotentes** por `providerEventId` (un webhook repetido no se aplica dos veces). **No guarda datos de tarjeta ni de cuenta**: solo los identificadores de la pasarela y marca + últimos 4 dígitos. Las reglas de plazos son puras (`services/billing-rules.ts`). **Solo se cobra a quien tiene un precio** (`lista` o `especial`): la exonerada y la sin precio no entran (`isBillable()`).
+
+**Los plazos (decididos el 2026-12-17), contados desde el PRIMER cobro fallido** (los reintentos fallidos no los mueven): día 0 `pago_fallido` (todo sigue funcionando, con aviso); reintentos de la pasarela a los días 3, 5 y 7; **día 7 `suspendida`**: se apaga lo que INICIA la clínica (recordatorios, confirmaciones, seguimientos, contacto por próxima cita, lista de espera) y **el asistente sigue contestando a quien escribe**; **día 14 `inactiva`**: `Clinic.active = false`. **Pagar en cualquier punto la devuelve a `al_corriente`** y deshace lo apagado; **solo se reactiva la que inactivamos nosotros** (`inactivatedAt`): una clínica dada de baja por otro motivo no vuelve sola.
+
+**Dónde se aplica la suspensión (un solo punto):** `excludeOutreachSuspended()` / `clinicMayInitiateMessages()` (`clinics.repository.ts`), usados por los jobs que le escriben a un paciente (`daily-reminders` —24 h, 2 h y las confirmaciones—, `post-visit-followup`, `next-visit-outreach`, `campaign-followup`, `lead-followup`) y por `onSlotFreed()` de la lista de espera. **`calendar-sync` y `daily-report` siguen con `listActiveClinics()` a propósito:** apagarlos dejaría bloqueos viejos y el asistente podría agendar encima de algo ocupado. **Un job nuevo que le escriba a un paciente tiene que pasar por `excludeOutreachSuspended()`.** No cubre: los avisos que dispara una persona del panel (avisar al paciente un cambio o un «no asistió»), que no se bloquean.
+
+**Avisos:** el job `billing-dunning` (cada hora de 8 a 18, `jobs/billing-dunning.ts`) lleva a cada clínica al estado que le toca y manda UN mail por etapa (`fallo`, `suspension_proxima` a los 5 días, `suspendida`, `inactivacion_proxima` a los 12, `inactiva`) a `Clinic.email`, **con copia a los administradores de la plataforma**; solo se marca avisado si el correo salió (un SMTP caído se reintenta a la hora siguiente y deja un `correo_envio` en Monitoreo). Si el job estuvo caído manda el aviso vigente, no los atrasados. En el panel de la clínica sale como issue `pago_pendiente` de `config-health` (advertencia con el pago fallido; bloqueante suspendida o inactiva).
+
+**Plataforma:** tarjeta «Cobro de la membresía» en el detalle de la clínica (estado, monto sin IVA, tarjeta registrada, próximo paso y últimos hechos) y **«Registrar un pago»** (`POST /platform/clinics/:id/billing/payment`, `CLINICAS_EDITAR`, auditado `billing.manual_payment`): sirve a quien paga por transferencia y para regularizar. `GET /platform/clinics/:id/billing` (`CLINICAS_VER`). Las transiciones del job quedan auditadas con origen `sistema` (`billing.suspend`, `billing.inactivate`, `billing.recovered`). Pruebas: `tests/billing-rules.test.ts`, `billing.test.ts`, `billing-routes.test.ts`, `config-health.test.ts` y la tarjeta en `ClinicDetailPage.test.tsx`.
+
+**Lo que FALTA (la pasarela):** conectar quien cobre. **Decidido:** el modelo es tarjeta guardada con cobro recurrente y reintentos (no hay domiciliación bancaria real en Stripe, Mercado Pago ni Conekta; sí existe con Fintoc o Belvo, a evaluar si se pide). Pendiente de Carlos: abrir la cuenta (Stripe México, persona física con actividad empresarial en RESICO, firma electrónica del SAT; el nombre legal debe coincidir con el RFC) y confirmar tarifas por escrito. Falta: el adaptador de la pasarela detrás de una interfaz común (como los calendarios), la ruta pública del webhook con firma verificada (fuera de la API auditada: registrar con `recordSystemAudit()`), la página alojada para que la clínica registre su tarjeta (**nunca capturarla en Pontic: fuera de PCI**), el portal para cambiarla, y el cobro de excedentes de WhatsApp como líneas extra. **Fiscal (a resolver con el contador):** el recibo de la pasarela no es un CFDI; hay que decidir cómo se factura, y la **retención de ISR de RESICO** (1,25 % cuando paga una persona moral) no ocurre sola con un pago con tarjeta. **Legal (regla 3):** la pasarela entra como subencargado (recibe contacto y facturación de las clínicas, no datos de pacientes): sumarla a la política de privacidad, avisar a las clínicas y reflejar en los términos cómo se cobra, qué pasa si falla un pago (plazos de arriba) y la baja. Ver `docs/legal/pendientes-antes-de-publicar.md`.
 
 ## Cuánto paga cada clínica
 

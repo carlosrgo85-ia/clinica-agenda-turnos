@@ -302,6 +302,8 @@ model Clinic {
   /// Cuántas veces y cada cuánto lo define cada campaña. Lo prende el super-admin.
   campaignFollowUpEnabled Boolean           @default(false)
   packageTemplates        PackageTemplate[]
+  /// Estado del cobro de la membresía (`services/billing.ts`). Null = todavía no se configuró cobro automático.
+  billing                 ClinicBilling?
 
   // Última vez que se le avisó que tiene feriados del año sin cargar.
   // Separado del anterior porque son dos avisos distintos con cadencias
@@ -1287,13 +1289,13 @@ model Appointment {
   /// Cuándo una PERSONA de la clínica confirmó que la cita se cumplió. Es lo que
   /// descuenta la sesión del paquete. **No es lo mismo que `status: atendido`**:
   /// ese lo pone solo el job de seguimiento a las 24 horas, y no prueba nada.
-  attendedAt       DateTime?
+  attendedAt           DateTime?
   /// Cuándo se le mandó el recordatorio de 24 h / de 2 h por ESTA hora de cita. Es lo que evita el aviso
   /// doble si el cron corre dos veces en la misma hora (un reinicio, o dos instancias del worker). Se
   /// RECLAMA antes de mandar (UPDATE condicionado a null) y se libera si el envío falla. Al mover la cita
   /// de hora se borran: es otro horario y corresponde un aviso nuevo.
-  reminder24SentAt DateTime?
-  reminder2hSentAt DateTime?
+  reminder24SentAt     DateTime?
+  reminder2hSentAt     DateTime?
   /// Cuándo el PACIENTE confirmó por WhatsApp que va a ir (respondió «sí» al recordatorio). Solo una respuesta clara cuenta: el silencio
   /// NO confirma. Nunca cancela ni libera el lugar. Al mover la cita de hora se borra (es otro horario).
   confirmedByPatientAt DateTime?
@@ -1302,12 +1304,12 @@ model Appointment {
   confirmNotice2SentAt DateTime?
   confirmNotice3SentAt DateTime?
   /// Id de `User`, sin relación (auditoría).
-  attendedByUserId String?
-  service          String // nombre del servicio en texto libre, siempre presente
-  startTime        DateTime
-  endTime          DateTime
-  status           AppointmentStatus @default(confirmado)
-  depositPaid      Boolean           @default(false)
+  attendedByUserId     String?
+  service              String // nombre del servicio en texto libre, siempre presente
+  startTime            DateTime
+  endTime              DateTime
+  status               AppointmentStatus @default(confirmado)
+  depositPaid          Boolean           @default(false)
 
   // El profesional tenía un espacio preferido y estaba ocupado, así que se
   // le asignó otro. Se guarda para poder explicarlo en la agenda: sin esto,
@@ -2204,4 +2206,71 @@ model ClinicTravelTime {
   minutes   Int
 
   @@unique([groupId, clinicAId, clinicBId])
+}
+
+/// En qué punto del ciclo de cobro está una clínica. Lo decide el **tiempo desde el primer pago fallido**
+/// (`services/billing-rules.ts`): a los 7 días se apaga lo que INICIA la clínica y a los 14 queda inactiva.
+enum ClinicBillingState {
+  /// Todavía no tiene cobro automático configurado (o es una clínica exonerada). No se le suspende nada.
+  sin_cobro
+  /// Pagó su último período.
+  al_corriente
+  /// Falló un cobro y está en reintentos: todo sigue funcionando, con avisos.
+  pago_fallido
+  /// Siguen los reintentos sin éxito: se apagan los mensajes que INICIA la clínica; el asistente sigue contestando.
+  suspendida
+  /// Sin pago: `Clinic.active` pasa a false (el asistente deja de contestar). Se revierte sola al pagar.
+  inactiva
+}
+
+/// El cobro de la membresía de una clínica. **No guarda datos de tarjeta ni de cuenta**: solo los identificadores
+/// que da la pasarela y los últimos 4 dígitos para que la clínica reconozca cuál tarjeta tiene registrada.
+/// Qué se cobra sale de `Clinic.membership*` (copiado); acá solo está CÓMO va el cobro.
+model ClinicBilling {
+  id       String @id @default(cuid())
+  clinicId String @unique
+  clinic   Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  state ClinicBillingState @default(sin_cobro)
+
+  /// Quién cobra: "stripe", "fintoc"… o "manual" (la clínica paga por transferencia y se registra a mano).
+  provider               String?
+  providerCustomerId     String?
+  providerSubscriptionId String?
+  cardBrand              String?
+  cardLast4              String?
+
+  /// Hasta cuándo está pagado.
+  paidThrough DateTime?
+
+  /// Cuándo falló el primer cobro de la racha actual: de ahí se cuentan los plazos. Se borra al pagar.
+  firstFailureAt  DateTime?
+  lastFailureAt   DateTime?
+  failureCount    Int       @default(0)
+  suspendedAt     DateTime?
+  /// Cuándo la INACTIVAMOS nosotros: es lo que permite reactivarla al pagar sin pisar una baja hecha por otro motivo.
+  inactivatedAt   DateTime?
+  /// Último aviso mandado de la racha (`NOTICE_STAGES`): evita repetirlo cada vez que corre el job.
+  lastNoticeStage String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Historial de lo que pasó con el cobro de cada clínica (pagos, fallas, suspensiones). Solo se agrega.
+/// Sin FK a `Clinic` a propósito: sobrevive al borrado de la clínica, como `MembershipPriceChange`.
+/// **No guarda datos de tarjeta, de cuenta ni de personas.**
+model BillingEvent {
+  id              String   @id @default(cuid())
+  clinicId        String
+  /// `pago_exitoso`, `pago_fallido`, `suspension`, `inactivacion`, `reactivacion`, `pago_manual`, `aviso`…
+  kind            String
+  /// El id del evento en la pasarela: único, así un webhook repetido no se aplica dos veces.
+  providerEventId String?  @unique
+  amount          Decimal? @db.Decimal(12, 2)
+  currency        String?
+  details         Json?
+  createdAt       DateTime @default(now())
+
+  @@index([clinicId, createdAt])
 }

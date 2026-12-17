@@ -1,6 +1,6 @@
 import { PLAN_FEATURES, planIncludes } from "../config/plan-features";
 import { prisma } from "../db/client";
-import { listActiveClinics, appendConversationMessage } from "../repositories/clinics.repository";
+import { excludeOutreachSuspended, listActiveClinics, appendConversationMessage } from "../repositories/clinics.repository";
 import { recordSystemAudit } from "../services/audit";
 import { recordSystemEvent, describeError, SYSTEM_EVENT_KINDS } from "../services/system-events";
 import { findPatientsDueForOutreach, groupByPhone, joinNames, sanitizeTemplateParam } from "../services/next-visit";
@@ -54,7 +54,7 @@ export async function runNextVisitOutreach(
   deps: OutreachDeps = defaultDeps,
   options?: { clinicIds?: string[] }
 ): Promise<number> {
-  const clinics = await listActiveClinics();
+  const clinics = await excludeOutreachSuspended(await listActiveClinics());
   let enviados = 0;
 
   for (const clinic of clinics) {
