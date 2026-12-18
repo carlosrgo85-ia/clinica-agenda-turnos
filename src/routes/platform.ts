@@ -253,6 +253,18 @@ platformRouter.post("/clinics", requirePermission(PERMISSIONS.CLINICAS_CREAR), a
     return;
   }
 
+  // Lo que la base impone como ÚNICO se comprueba ANTES de crear nada. Antes se creaba la clínica y después el administrador: con un correo
+  // que ya existía la base rechazaba el usuario, la excepción tiraba el servidor entero y la clínica quedaba creada a medias.
+  const correoAdmin = typeof adminEmail === "string" ? adminEmail.trim().toLowerCase() : "";
+  if (correoAdmin && (await prisma.user.findFirst({ where: { email: { equals: correoAdmin, mode: "insensitive" } }, select: { id: true } }))) {
+    res.status(409).json({ error: "Ya existe un usuario con ese correo: usa otro para el administrador de la clínica.", code: "email_admin_en_uso" });
+    return;
+  }
+  if (await prisma.clinic.findUnique({ where: { whatsappPhoneNumberId }, select: { id: true } })) {
+    res.status(409).json({ error: "Ese número de WhatsApp ya está asignado a otra clínica.", code: "numero_en_uso" });
+    return;
+  }
+
   // Toda clínica nueva arranca en el plan "Base" salvo que no exista
   // (ambiente sin seedear todavía) — no se bloquea el alta por esto.
   const basePlan = await findPlanByName("Base");
@@ -294,10 +306,10 @@ platformRouter.post("/clinics", requirePermission(PERMISSIONS.CLINICAS_CREAR), a
   const adminRole = await ensureClinicAdminRole(clinic.id);
 
   let admin = null;
-  if (typeof adminEmail === "string" && adminEmail && typeof adminName === "string" && adminName) {
+  if (correoAdmin && typeof adminName === "string" && adminName) {
     admin = await createUser({
       clinicId: clinic.id,
-      email: adminEmail,
+      email: correoAdmin,
       name: adminName,
       roleIds: [adminRole.id],
     });

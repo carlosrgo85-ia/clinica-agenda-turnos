@@ -172,6 +172,13 @@ alcanzaba para mandar WhatsApps en su nombre.
 - La clave pasó a ser necesaria para operar, no solo para los calendarios:
   sin ella no se puede descifrar el token y no sale ningún mensaje.
 
+## Una excepción en una ruta ya no tumba el servidor (2026-12-18)
+
+**Express 4 no atrapa las promesas rechazadas de un handler `async`**, y Node ≥ 15 las convierte en un proceso caído. En producción dar de alta una clínica con el correo de un usuario que ya existía tiró el servidor web entero («Exited with status 1») y dejó la clínica creada a medias. Dos arreglos:
+- **Red de seguridad global** (`middleware/async-errors.ts`, instalada ANTES de las rutas en `src/index.ts`): `installAsyncErrorHandling()` parchea el `Layer` de Express como hace `express-async-errors`, así una excepción dentro de cualquier ruta llega a **`apiErrorHandler`**, el último middleware: un duplicado de la base (`P2002`) es un **409**, un registro inexistente (`P2025`) un **404**, un JSON mal formado un **400**, y lo demás un **500 genérico** con un evento `error_api` en Monitoreo (**solo la ruta y el tipo de error, nunca el mensaje ni el cuerpo**: un error de Prisma puede traer valores). `installProcessSafetyNet()` registra (sin salir) las promesas rechazadas fuera de un pedido. Sigue valiendo lo de los crons: cada uno se protege solo.
+- **El alta de una clínica comprueba antes lo que la base exige único** (`POST /platform/clinics`): correo del administrador (sin distinguir mayúsculas, ahora guardado en minúsculas) → **409 `email_admin_en_uso`**, y número de WhatsApp → **409 `numero_en_uso`**, ANTES de crear nada.
+- **Una ruta nueva no necesita `try/catch` para no tumbar el servidor**, pero SÍ debe validar lo previsible y contestar el 4xx que corresponda: el 500 genérico es la última red, no una respuesta de diseño. Pruebas: `tests/async-errors.test.ts` y `tests/platform-clinic-create.test.ts`.
+
 ## Dos procesos: servidor web y worker de tareas programadas
 
 `src/index.ts` es **solo** Express (webhook, dashboard, OAuth, la SPA).

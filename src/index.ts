@@ -11,7 +11,11 @@ import { usersRouter } from "./routes/users";
 import { rolesRouter } from "./routes/roles";
 import { platformRouter } from "./routes/platform";
 import { auditRequests } from "./middleware/audit";
+import { apiErrorHandler, installAsyncErrorHandling, installProcessSafetyNet } from "./middleware/async-errors";
 
+// Express 4 no atrapa las promesas rechazadas de un handler `async` y Node las convierte en un proceso caído: se instala ANTES de las rutas.
+installAsyncErrorHandling();
+installProcessSafetyNet();
 const app = express();
 if (env.trustProxyHops > 0) app.set("trust proxy", env.trustProxyHops);
 // El webhook de la pasarela de pagos necesita el cuerpo CRUDO para verificar la firma: va ANTES del parser de JSON (que lo saltea
@@ -70,6 +74,9 @@ app.get("/privacidad", (_req, res) => res.sendFile(path.join(sitio, "privacidad.
 app.get("/terminos", (_req, res) => res.sendFile(path.join(sitio, "terminos.html")));
 
 app.get("/health", (_req, res) => res.send("ok"));
+
+// El último de todos: contesta los errores que se escaparon de una ruta (500, o 409 / 400 cuando el error lo dice).
+app.use(apiErrorHandler);
 
 /**
  * Acá NO se programa ningún cron, a propósito: las tareas programadas viven

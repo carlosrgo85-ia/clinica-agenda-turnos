@@ -38,6 +38,8 @@ export const SYSTEM_EVENT_KINDS = {
   TRANSCRIPCION_INACTIVA: "transcripcion_inactiva",
   /** No se pudo procesar un aviso de la pasarela de pagos (webhook de Stripe): el cobro de una clínica puede estar desactualizado. */
   COBRO_WEBHOOK: "cobro_webhook",
+  /** Una ruta de la API tiró una excepción que nadie atrapó (se contestó 500) o hubo una promesa rechazada sin manejar. Solo la ruta y el tipo de error. */
+  ERROR_API: "error_api",
 } as const;
 
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[keyof typeof SYSTEM_EVENT_KINDS];
@@ -56,6 +58,7 @@ export const SYSTEM_EVENT_LABELS: Record<SystemEventKind, string> = {
   transcripcion_fallo: "No se pudo transcribir una nota de voz",
   transcripcion_inactiva: "Llegó una nota de voz y la transcripción no está activa",
   cobro_webhook: "No se pudo procesar un aviso de la pasarela de pagos",
+  error_api: "Error inesperado en la API (se contestó 500)",
 };
 
 const MAX_MESSAGE_LENGTH = 500;
