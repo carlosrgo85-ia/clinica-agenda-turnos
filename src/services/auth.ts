@@ -30,8 +30,26 @@ export function parseDurationMs(valor: string): number {
   return n * unidad;
 }
 
-/** Tope absoluto de una sesión (`JWT_EXPIRES_IN`) y plazo de inactividad (`SESSION_IDLE_MINUTES`), en milisegundos. */
-export const sessionAbsoluteMs = () => parseDurationMs(env.jwtExpiresIn);
+const DEFAULT_ABSOLUTE_MS = 12 * 3_600_000;
+let avisado: string | null = null;
+
+/**
+ * Tope absoluto de una sesión (`JWT_EXPIRES_IN`) en milisegundos. **Un tope menor que el plazo de inactividad es un error de
+ * configuración y se ignora**: el caso real fue `JWT_EXPIRES_IN=9` (sin la «h»), que son 9 SEGUNDOS: todo el mundo quedaba afuera con
+ * la primera acción después de entrar, sin ningún aviso. Cae en 12 horas y deja un aviso en el log (una vez por valor).
+ */
+export const sessionAbsoluteMs = () => {
+  const ms = parseDurationMs(env.jwtExpiresIn);
+  if (ms >= sessionIdleMs()) return ms;
+  if (avisado !== env.jwtExpiresIn) {
+    avisado = env.jwtExpiresIn;
+    console.warn(
+      `JWT_EXPIRES_IN="${env.jwtExpiresIn}" son ${Math.round(ms / 1000)} segundos, menos que el plazo de inactividad: se ignora y se usan 12 horas. ` +
+        `Falta la unidad (por ejemplo «12h»; un número solo son segundos).`
+    );
+  }
+  return DEFAULT_ABSOLUTE_MS;
+};
 export const sessionIdleMs = () => {
   const min = env.sessionIdleMinutes;
   // Un valor inválido o absurdo (0, negativo, no numérico) se ignora: sin un mínimo, nadie podría usar la aplicación.

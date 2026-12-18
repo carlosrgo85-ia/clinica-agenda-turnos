@@ -2,7 +2,7 @@ import http from "node:http";
 import express from "express";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "../src/db/client";
 import { env } from "../src/config/env";
 import { authenticate } from "../src/middleware/authenticate";
@@ -24,6 +24,36 @@ describe("duración de la sesión: reglas", () => {
     expect(parseDurationMs("2d")).toBe(2 * 86_400_000);
     expect(parseDurationMs("90")).toBe(90_000);
     expect(parseDurationMs("mucho")).toBe(12 * 3_600_000);
+  });
+
+  it("un JWT_EXPIRES_IN sin unidad (el «9» que eran 9 segundos) se ignora: la sesión no se corta a los segundos", () => {
+    const original = env.jwtExpiresIn;
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      for (const malo of ["9", "9s", "5m", "0", "29m"]) {
+        env.jwtExpiresIn = malo;
+        expect(sessionAbsoluteMs(), malo).toBe(12 * 3_600_000);
+        const t = decode(signSession({ userId: "u1", clinicId: null }));
+        expect(t.exp - t.iat, malo).toBe(30 * 60); // dura lo que dura la inactividad, no 9 segundos
+      }
+      expect(aviso).toHaveBeenCalled();
+      expect(String(aviso.mock.calls[0][0])).toMatch(/JWT_EXPIRES_IN="9".*9 segundos/);
+    } finally {
+      env.jwtExpiresIn = original;
+      aviso.mockRestore();
+    }
+  });
+
+  it("un tope válido se respeta: 9h son 9 horas, y 30m justo el plazo de inactividad", () => {
+    const original = env.jwtExpiresIn;
+    try {
+      env.jwtExpiresIn = "9h";
+      expect(sessionAbsoluteMs()).toBe(9 * 3_600_000);
+      env.jwtExpiresIn = "30m";
+      expect(sessionAbsoluteMs()).toBe(30 * MIN);
+    } finally {
+      env.jwtExpiresIn = original;
+    }
   });
 
   it("un token nuevo vence por inactividad (30 min por defecto), no a las 12 horas", () => {
