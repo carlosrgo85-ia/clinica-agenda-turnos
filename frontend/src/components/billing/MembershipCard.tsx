@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { api, ApiError } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../ui/button";
-import { formatDateTime } from "../../lib/format";
+import { formatDate } from "../../lib/format";
 
 interface BillingForClinic {
   cobrable: boolean;
@@ -120,7 +120,7 @@ export function MembershipCard({
         {vista.pagadoHasta && (
           <>
             <dt>Pagado hasta</dt>
-            <dd>{formatDateTime(vista.pagadoHasta)}</dd>
+            <dd>{formatDate(vista.pagadoHasta)}</dd>
           </>
         )}
         {vista.proximoCorteEnDias !== null && vista.estado !== "al_corriente" && vista.estado !== "inactiva" && (

@@ -2074,6 +2074,10 @@ const TIPO_EVENTO: Record<string, string> = {
   inactivacion: "Clínica inactivada",
   reactivacion: "Clínica reactivada",
   suscripcion_cancelada: "Suscripción cancelada",
+  tarjeta_actualizada: "Tarjeta actualizada",
+  requiere_autenticacion: "El banco pidió confirmar el cobro",
+  reembolso: "Reembolso",
+  contracargo: "Contracargo (la clínica desconoció un cobro)",
   aviso: "Aviso enviado",
 };
 

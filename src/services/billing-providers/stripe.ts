@@ -2,7 +2,8 @@ import Stripe from "stripe";
 import { prisma } from "../../db/client";
 import { env } from "../../config/env";
 import { recordSystemAudit } from "../audit";
-import { linkBillingProvider, recordPaymentFailed, recordPaymentSucceeded, recordSubscriptionCanceled } from "../billing";
+import { linkBillingProvider, recordBillingNote, recordCardChange, recordPaymentFailed, recordPaymentSucceeded, recordSubscriptionCanceled } from "../billing";
+import { recordSystemEvent, SYSTEM_EVENT_KINDS } from "../system-events";
 import { isBillable } from "../billing-rules";
 
 /**
@@ -227,6 +228,58 @@ export async function handleStripeEvent(event: Stripe.Event, client: Stripe = ge
       if (!r.ok) return { handled: false, reason: r.reason };
       if (!r.duplicate) await audit(clinicId, "billing.payment_event", event.type);
       return { handled: true, kind: "suscripcion_cancelada" };
+    }
+    case "customer.subscription.updated": {
+      // Llega por muchas razones (cada renovación, un cambio de plan…). Solo interesa si cambió la TARJETA: la clínica la cambió en el portal.
+      const sub = event.data.object;
+      const clinicId = await clinicIdFor(sub.metadata, sub.customer);
+      if (!clinicId) return { handled: false, reason: "sin_clinica" };
+      const r = await recordCardChange(clinicId, await cardDetails(client, sub.id), { providerEventId: event.id });
+      if (!r.changed) return { handled: false, reason: "sin_cambios" };
+      await audit(clinicId, "billing.payment_event", event.type);
+      return { handled: true, kind: "tarjeta_actualizada" };
+    }
+    case "payment_method.automatically_updated": {
+      // El banco renovó la tarjeta sola (servicio de actualización automática): se vuelve a leer la tarjeta de la suscripción.
+      const pm = event.data.object;
+      const clinicId = await clinicIdFor(null, pm.customer);
+      if (!clinicId) return { handled: false, reason: "sin_clinica" };
+      const billing = await prisma.clinicBilling.findUnique({ where: { clinicId }, select: { providerSubscriptionId: true } });
+      const r = await recordCardChange(clinicId, await cardDetails(client, billing?.providerSubscriptionId ?? null), { providerEventId: event.id });
+      if (!r.changed) return { handled: false, reason: "sin_cambios" };
+      await audit(clinicId, "billing.payment_event", event.type);
+      return { handled: true, kind: "tarjeta_actualizada" };
+    }
+    case "invoice.payment_action_required": {
+      // El banco pide que la persona confirme el cobro (autenticación 3-D Secure): Stripe le manda su propio correo. Queda anotado para verlo.
+      const inv = event.data.object;
+      const clinicId = await clinicIdFor(inv.parent?.subscription_details?.metadata, inv.customer);
+      if (!clinicId) return { handled: false, reason: "sin_clinica" };
+      const r = await recordBillingNote(clinicId, "requiere_autenticacion", { providerEventId: event.id, amount: inv.amount_due / 100, currency: inv.currency.toUpperCase() });
+      return r.ok ? { handled: true, kind: "requiere_autenticacion" } : { handled: false, reason: r.reason };
+    }
+    case "charge.refunded": {
+      const ch = event.data.object;
+      const clinicId = await clinicIdFor(ch.metadata, ch.customer);
+      if (!clinicId) return { handled: false, reason: "sin_clinica" };
+      const r = await recordBillingNote(clinicId, "reembolso", { providerEventId: event.id, amount: ch.amount_refunded / 100, currency: ch.currency.toUpperCase() });
+      return r.ok ? { handled: true, kind: "reembolso" } : { handled: false, reason: r.reason };
+    }
+    case "charge.dispute.created": {
+      // Un contracargo: la clínica (o su banco) desconoce un cobro. Hay plazo para responder en Stripe, así que se avisa en Monitoreo.
+      const d = event.data.object;
+      const chargeId = idOf(d.charge as StripeId);
+      const ch = chargeId ? await client.charges.retrieve(chargeId) : null;
+      const clinicId = ch ? await clinicIdFor(ch.metadata, ch.customer) : null;
+      if (!clinicId) return { handled: false, reason: "sin_clinica" };
+      await recordBillingNote(clinicId, "contracargo", { providerEventId: event.id, amount: d.amount / 100, currency: d.currency.toUpperCase() });
+      await recordSystemEvent({
+        kind: SYSTEM_EVENT_KINDS.COBRO_WEBHOOK,
+        clinicId,
+        message: "Contracargo: una clínica desconoció un cobro de la membresía. Hay que responder la disputa en Stripe antes de la fecha límite.",
+      });
+      await audit(clinicId, "billing.payment_event", event.type);
+      return { handled: true, kind: "contracargo" };
     }
     default:
       return { handled: false, reason: "evento_no_usado" };

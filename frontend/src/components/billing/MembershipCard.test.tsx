@@ -39,6 +39,13 @@ describe("Membresía de Pontic (panel de la clínica)", () => {
     expect(screen.getByText("Pagado hasta")).toBeInTheDocument();
   });
 
+  it("«Pagado hasta» va solo con la fecha, sin la hora (la hora del cobro no le sirve a la clínica)", async () => {
+    abrir(admin, { "GET /dashboard/clinics/c1/billing": vista({ pagadoHasta: "2027-01-18T16:00:00.000Z" }) });
+    const fila = (await screen.findByText("Pagado hasta")).nextElementSibling!;
+    expect(fila.textContent).toMatch(/^\d{2}\/\d{2}\/2027$/);
+    expect(fila.textContent).not.toMatch(/\d{1,2}:\d{2}/);
+  });
+
   it("con la tarjeta ya registrada el botón es «Cambiar mi tarjeta» y lleva al portal de Stripe", async () => {
     const { api, user, redirigir } = abrir(admin, { "POST /dashboard/clinics/c1/billing/portal": { url: "https://billing.stripe.com/p/session/xyz" } });
     await user.click(await screen.findByRole("button", { name: "Cambiar mi tarjeta" }));

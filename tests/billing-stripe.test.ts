@@ -83,6 +83,9 @@ function fakeStripe(over: { taxRates?: unknown[]; sessionUrl?: string | null; ca
         },
       },
     },
+    charges: {
+      retrieve: async (id: string) => ({ id, customer: "cus_123", metadata: {}, currency: "mxn" }),
+    },
     subscriptions: {
       retrieve: async (id: string, opts: unknown) => {
         llamadas.subscriptions.push({ id, opts });
@@ -300,7 +303,7 @@ describe("los avisos de Stripe (webhook)", () => {
   it("ignora lo que no es de una clínica de Pontic o no usamos, sin lanzar", async () => {
     const { client } = fakeStripe();
     expect(await handleStripeEvent(evento("invoice.paid", facturaPagada("x", { customer: "cus_desconocido", parent: { subscription_details: { metadata: {} } } })), client)).toEqual({ handled: false, reason: "sin_clinica" });
-    expect(await handleStripeEvent(evento("charge.refunded", {}), client)).toEqual({ handled: false, reason: "evento_no_usado" });
+    expect(await handleStripeEvent(evento("customer.created", {}), client)).toEqual({ handled: false, reason: "evento_no_usado" });
     expect(await handleStripeEvent(evento("checkout.session.completed", { mode: "payment", metadata: {} }), client)).toEqual({ handled: false, reason: "no_es_suscripcion" });
   });
 
@@ -310,6 +313,91 @@ describe("los avisos de Stripe (webhook)", () => {
     const todo = JSON.stringify([await prisma.clinicBilling.findMany({ where: { clinicId: c.id } }), await prisma.billingEvent.findMany({ where: { clinicId: c.id } })]);
     expect(todo).not.toContain("4242424242424242");
     expect(todo).not.toContain("FP123SECRETO");
+  });
+});
+
+describe("otros avisos de Stripe que importan", () => {
+  const tarjeta = (last4: string, mes = 3, anio = 2027) => ({ card: { brand: "visa", last4, exp_month: mes, exp_year: anio } });
+  const conTarjeta = async (c: { id: string }) => handleStripeEvent(evento("invoice.paid", facturaPagada(c.id)), fakeStripe().client); // deja visa 4242 · 03/2027
+
+  it("la clínica cambia la tarjeta en el portal: la que se muestra y el aviso de vencimiento pasan a ser la nueva, sin esperar al próximo pago", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    const r = await handleStripeEvent(evento("customer.subscription.updated", { id: "sub_1", customer: "cus_123", metadata: { clinicId: c.id } }), fakeStripe({ card: tarjeta("9999", 8, 2030) }).client);
+    expect(r).toEqual({ handled: true, kind: "tarjeta_actualizada" });
+    expect(await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).toMatchObject({ cardLast4: "9999", cardExpMonth: 8, cardExpYear: 2030 });
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "tarjeta_actualizada" } })).toBe(1);
+  });
+
+  it("customer.subscription.updated llega por muchas razones: si la tarjeta es la misma no cambia nada ni llena el historial", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    for (let i = 0; i < 3; i++) {
+      const r = await handleStripeEvent(evento("customer.subscription.updated", { id: "sub_1", customer: "cus_123", metadata: { clinicId: c.id } }), fakeStripe({ card: tarjeta("4242") }).client);
+      expect(r).toEqual({ handled: false, reason: "sin_cambios" });
+    }
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "tarjeta_actualizada" } })).toBe(0);
+  });
+
+  it("el mismo aviso de cambio de tarjeta repetido no se aplica dos veces", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    const e = evento("customer.subscription.updated", { id: "sub_1", customer: "cus_123", metadata: { clinicId: c.id } }, "evt_tarjeta_repetido");
+    await handleStripeEvent(e, fakeStripe({ card: tarjeta("1111") }).client);
+    await handleStripeEvent(e, fakeStripe({ card: tarjeta("1111") }).client);
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "tarjeta_actualizada" } })).toBe(1);
+  });
+
+  it("el banco renovó la tarjeta solo (actualización automática): se vuelve a leer la tarjeta de la suscripción", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    const r = await handleStripeEvent(evento("payment_method.automatically_updated", { id: "pm_1", customer: "cus_123" }), fakeStripe({ card: tarjeta("4242", 11, 2031) }).client);
+    expect(r).toEqual({ handled: true, kind: "tarjeta_actualizada" });
+    expect(await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).toMatchObject({ cardLast4: "4242", cardExpMonth: 11, cardExpYear: 2031 });
+  });
+
+  it("el banco pide autenticar el cobro: queda anotado y la clínica NO cambia de estado", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    const r = await handleStripeEvent(evento("invoice.payment_action_required", facturaPagada(c.id)), fakeStripe().client);
+    expect(r).toEqual({ handled: true, kind: "requiere_autenticacion" });
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "requiere_autenticacion" } })).toBe(1);
+    expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).state).toBe("al_corriente");
+  });
+
+  it("un reembolso queda en el historial con su importe y no cambia el estado", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    const r = await handleStripeEvent(evento("charge.refunded", { customer: "cus_123", metadata: { clinicId: c.id }, amount_refunded: 92800, currency: "mxn" }), fakeStripe().client);
+    expect(r).toEqual({ handled: true, kind: "reembolso" });
+    const ev = await prisma.billingEvent.findFirstOrThrow({ where: { clinicId: c.id, kind: "reembolso" } });
+    expect(Number(ev.amount)).toBe(928);
+    expect((await prisma.clinicBilling.findUniqueOrThrow({ where: { clinicId: c.id } })).state).toBe("al_corriente");
+  });
+
+  it("un contracargo queda en el historial Y deja un aviso en Monitoreo para responder a tiempo", async () => {
+    const c = await clinica();
+    await conTarjeta(c);
+    await prisma.systemEvent.deleteMany({ where: { clinicId: c.id } });
+    const r = await handleStripeEvent(evento("charge.dispute.created", { charge: "ch_1", amount: 92800, currency: "mxn" }), fakeStripe().client);
+    expect(r).toEqual({ handled: true, kind: "contracargo" });
+    expect(await prisma.billingEvent.count({ where: { clinicId: c.id, kind: "contracargo" } })).toBe(1);
+    const aviso = await prisma.systemEvent.findFirstOrThrow({ where: { clinicId: c.id, kind: "cobro_webhook" } });
+    expect(aviso.message).toMatch(/Contracargo.*responder la disputa/);
+    await prisma.systemEvent.deleteMany({ where: { clinicId: c.id } });
+  });
+
+  it("si no son de una clínica de Pontic se ignoran, sin lanzar", async () => {
+    const { client } = fakeStripe();
+    for (const [tipo, obj] of [
+      ["customer.subscription.updated", { id: "sub_x", customer: "cus_nadie", metadata: {} }],
+      ["payment_method.automatically_updated", { id: "pm_x", customer: "cus_nadie" }],
+      ["invoice.payment_action_required", { customer: "cus_nadie", amount_due: 100, currency: "mxn", parent: null }],
+      ["charge.refunded", { customer: "cus_nadie", metadata: {}, amount_refunded: 100, currency: "mxn" }],
+      ["charge.dispute.created", { charge: "ch_x", amount: 100, currency: "mxn" }],
+    ] as const) {
+      expect(await handleStripeEvent(evento(tipo, obj as unknown as Record<string, unknown>), client), tipo).toEqual({ handled: false, reason: "sin_clinica" });
+    }
   });
 });
 
@@ -349,7 +437,7 @@ describe("la ruta pública del webhook", () => {
   });
 
   it("un evento que no nos importa también contesta 200 (para que Stripe no reintente)", async () => {
-    const cuerpo = JSON.stringify({ id: `evt_${sufijo()}`, object: "event", type: "charge.refunded", data: { object: {} } });
+    const cuerpo = JSON.stringify({ id: `evt_${sufijo()}`, object: "event", type: "customer.created", data: { object: {} } });
     const r = await enviar(cuerpo, firmar(cuerpo));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ handled: false, reason: "evento_no_usado" });

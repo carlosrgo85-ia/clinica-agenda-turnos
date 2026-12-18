@@ -461,3 +461,43 @@ export async function getBillingView(clinicId: string, pasarelaConfigurada: bool
     eventos: eventos.map(eventRow),
   };
 }
+
+/**
+ * Anota un hecho del cobro que NO cambia el estado de la clínica: un reembolso, un contracargo, un pedido de autenticación al banco. Queda
+ * en el historial para que plataforma lo vea. Idempotente por `providerEventId`. **No guarda datos de tarjeta ni de personas.**
+ */
+export async function recordBillingNote(
+  clinicId: string,
+  kind: "reembolso" | "contracargo" | "requiere_autenticacion",
+  meta: BillingEventMeta = {}
+): Promise<{ ok: true; duplicate: boolean } | { ok: false; reason: "clinica_no_encontrada" }> {
+  if (!(await prisma.clinic.findUnique({ where: { id: clinicId }, select: { id: true } }))) return { ok: false, reason: "clinica_no_encontrada" };
+  const nueva = await prisma.$transaction((tx) => registerEvent(tx, clinicId, kind, meta));
+  return { ok: true, duplicate: !nueva };
+}
+
+/**
+ * La tarjeta registrada cambió (la clínica la cambió en el portal, o el banco la renovó con el servicio de actualización automática). Sin
+ * esto la tarjeta que se muestra —y el aviso de «vence pronto»— seguirían siendo los del último PAGO, hasta un mes después. Solo se
+ * escribe (y se anota) si de verdad cambió: `customer.subscription.updated` llega por muchas razones.
+ */
+export async function recordCardChange(
+  clinicId: string,
+  card: { cardBrand?: string | null; cardLast4?: string | null; cardExpMonth?: number | null; cardExpYear?: number | null },
+  meta: BillingEventMeta = {}
+): Promise<{ changed: boolean }> {
+  if (!card.cardLast4) return { changed: false };
+  const billing = await prisma.clinicBilling.findUnique({ where: { clinicId } });
+  if (!billing) return { changed: false };
+  if (billing.cardLast4 === card.cardLast4 && billing.cardExpMonth === (card.cardExpMonth ?? null) && billing.cardExpYear === (card.cardExpYear ?? null)) {
+    return { changed: false };
+  }
+  return prisma.$transaction(async (tx) => {
+    if (!(await registerEvent(tx, clinicId, "tarjeta_actualizada", meta))) return { changed: false };
+    await tx.clinicBilling.update({
+      where: { clinicId },
+      data: { cardBrand: card.cardBrand ?? null, cardLast4: card.cardLast4, cardExpMonth: card.cardExpMonth ?? null, cardExpYear: card.cardExpYear ?? null },
+    });
+    return { changed: true };
+  });
+}
