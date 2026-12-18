@@ -216,7 +216,7 @@ export async function warnExpiringCards(now = new Date(), deps: CardExpiryDeps =
         cc: await deps.listAdminEmails(),
         vence: `${String(f.cardExpMonth).padStart(2, "0")}/${f.cardExpYear}`,
         diasRestantes: dias,
-        cambiarUrl: env.stripe.portalLoginUrl ?? `${env.frontendUrl}/app/settings`,
+        cambiarUrl: env.stripe.portalLoginUrl ?? `${env.frontendUrl}/app/configuration`,
       });
       await prisma.clinicBilling.update({ where: { clinicId: f.clinicId }, data: { cardExpiryNoticeFor: clave } });
       avisadas++;
@@ -292,7 +292,7 @@ async function sendNotice(
       cc: admins,
       stage,
       diasParaElCorte: daysToNextCut(firstFailureAt, now),
-      billingUrl: `${env.frontendUrl}/app/settings`,
+      billingUrl: `${env.frontendUrl}/app/configuration`,
     });
     // Solo se marca avisado si el correo salió: un SMTP caído se reintenta en la siguiente pasada.
     await prisma.clinicBilling.update({ where: { clinicId: clinic.id }, data: { lastNoticeStage: stage, lastNoticeAt: now } });

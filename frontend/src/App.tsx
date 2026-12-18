@@ -20,6 +20,7 @@ import { ServicesPage } from "./pages/ServicesPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { HolidaysPage } from "./pages/HolidaysPage";
 import { ConfigurationPage } from "./pages/ConfigurationPage";
+import { NotFoundPage, RedirectToConfiguration } from "./pages/NotFoundPage";
 import { CountriesPage } from "./pages/CountriesPage";
 import { ClinicsPage } from "./pages/ClinicsPage";
 import { ClinicDetailPage } from "./pages/ClinicDetailPage";
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/configuration" element={<ConfigurationPage />} />
+              <Route path="/settings" element={<RedirectToConfiguration />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/roles" element={<RolesPage />} />
               <Route path="/insurers" element={<InsurersPage />} />
@@ -102,6 +104,8 @@ export default function App() {
               <Route path="/platform/catalogs/insurers" element={<PlatformInsurersPage />} />
               <Route path="/platform/catalogs/groups" element={<PlatformGroupsPage />} />
               <Route path="/platform/catalogs/countries" element={<CountriesPage />} />
+              {/* Cualquier otra dirección: un mensaje, no una pantalla en blanco. Va dentro del menú para que se pueda seguir navegando. */}
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
           <Toaster />

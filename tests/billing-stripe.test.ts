@@ -113,6 +113,17 @@ describe("el enlace de pago (Checkout)", () => {
     expect(llamadas.taxCreate[0]).toMatchObject({ display_name: "IVA", percentage: 16, inclusive: false });
   });
 
+  it("el regreso desde Stripe apunta a Configuración (que existe), con ?cobro=ok o ?cobro=cancelado", async () => {
+    const c = await clinica();
+    const { client, llamadas } = fakeStripe();
+    await createCheckoutLink(c.id, client);
+    const s = llamadas.sessions[0] as Record<string, string>;
+    expect(new URL(s.success_url).pathname).toBe("/app/configuration");
+    expect(new URL(s.success_url).search).toBe("?cobro=ok");
+    expect(new URL(s.cancel_url).pathname).toBe("/app/configuration");
+    expect(new URL(s.cancel_url).search).toBe("?cobro=cancelado");
+  });
+
   it("no hay período de prueba: el primer cobro es al registrar la tarjeta", async () => {
     const c = await clinica();
     const { client, llamadas } = fakeStripe();
@@ -161,11 +172,12 @@ describe("el enlace de pago (Checkout)", () => {
 describe("el portal para cambiar la tarjeta", () => {
   it("necesita que la clínica ya sea cliente de Stripe", async () => {
     const c = await clinica();
-    const { client } = fakeStripe();
+    const { client, llamadas } = fakeStripe();
     expect(await createPortalLink(c.id, client)).toEqual({ ok: false, reason: "sin_cliente" });
     await prisma.clinicBilling.create({ data: { clinicId: c.id, provider: "stripe", providerCustomerId: "cus_9" } });
     const r = await createPortalLink(c.id, client);
     expect(r).toEqual({ ok: true, url: "https://billing.stripe.com/p/session/xyz" });
+    expect(new URL((llamadas.portal[0] as { return_url: string }).return_url).pathname).toBe("/app/configuration");
   });
 });
 

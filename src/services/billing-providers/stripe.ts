@@ -104,8 +104,8 @@ export async function createCheckoutLink(clinicId: string, client: Stripe = getS
     ],
     metadata: { clinicId: clinic.id },
     subscription_data: { metadata: { clinicId: clinic.id } },
-    success_url: `${env.frontendUrl}/app/settings?cobro=ok`,
-    cancel_url: `${env.frontendUrl}/app/settings?cobro=cancelado`,
+    success_url: `${env.frontendUrl}/app/configuration?cobro=ok`,
+    cancel_url: `${env.frontendUrl}/app/configuration?cobro=cancelado`,
   });
   if (!session.url) throw new Error("Stripe no devolvió la dirección del pago.");
   return { ok: true, url: session.url };
@@ -117,7 +117,7 @@ export async function createPortalLink(clinicId: string, client: Stripe = getStr
   if (!billing?.providerCustomerId) return { ok: false, reason: "sin_cliente" };
   const session = await client.billingPortal.sessions.create({
     customer: billing.providerCustomerId,
-    return_url: `${env.frontendUrl}/app/settings`,
+    return_url: `${env.frontendUrl}/app/configuration`,
   });
   return { ok: true, url: session.url };
 }

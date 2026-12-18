@@ -172,6 +172,10 @@ alcanzaba para mandar WhatsApps en su nombre.
 - La clave pasó a ser necesaria para operar, no solo para los calendarios:
   sin ella no se puede descifrar el token y no sale ningún mensaje.
 
+## Los enlaces del servidor hacia la aplicación tienen que existir (2026-12-18)
+
+Los correos de cobro, el regreso desde Stripe (`success_url` / `cancel_url`) y el portal (`return_url`) apuntaban a **`/app/settings`**, que no existe: la pantalla es **`/configuration`**. La persona que acababa de pagar vio una **pantalla en blanco**, porque la aplicación no tenía ninguna ruta «comodín». Corregido en tres capas: (1) los enlaces del servidor apuntan a `/app/configuration`; (2) `/settings` redirige a Configuración **conservando** el `?cobro=ok` (hay pagos y correos que ya salieron con la dirección vieja); (3) **cualquier dirección desconocida muestra «Esta página no existe»** con un camino de vuelta (`NotFoundPage`, dentro del menú) en vez de una pantalla en blanco. **`tests/frontend-links.test.ts` recorre `src/` y falla si un `/app/<ruta>` armado por el servidor no es una ruta de `frontend/src/App.tsx`** (la redirección `/settings` no cuenta). **Al renombrar o quitar una pantalla, o al armar un enlace nuevo hacia la aplicación, esa prueba es la red.**
+
 ## Una excepción en una ruta ya no tumba el servidor (2026-12-18)
 
 **Express 4 no atrapa las promesas rechazadas de un handler `async`**, y Node ≥ 15 las convierte en un proceso caído. En producción dar de alta una clínica con el correo de un usuario que ya existía tiró el servidor web entero («Exited with status 1») y dejó la clínica creada a medias. Dos arreglos:
